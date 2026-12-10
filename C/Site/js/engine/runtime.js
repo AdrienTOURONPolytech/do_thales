@@ -176,8 +176,11 @@ class Runtime {
       for (let f = this.frames.length - 1; f >= 0; f--) {
         const fr = this.frames[f];
         if (a < fr.sp || a >= fr.hi) continue;
-        for (const o of fr.objs) if (a >= o.base && (a < o.end || (o.size === 0 && a === o.base))) return o;
-        if (fr.vlas) for (const o of fr.vlas) if (a >= o.base && a < o.end) return o;
+        // plusieurs variables peuvent partager la même case (blocs disjoints) : on préfère celle qui existe
+        let alt = null;
+        for (const o of fr.objs) if (a >= o.base && (a < o.end || (o.size === 0 && a === o.base))) { if (o.st === LIVE) return o; if (!alt) alt = o; }
+        if (fr.vlas) for (const o of fr.vlas) if (a >= o.base && a < o.end) { if (o.st === LIVE) return o; if (!alt) alt = o; }
+        if (alt) return alt;
       }
       if (this.argvObjs) for (const o of this.argvObjs) if (a >= o.base && a < o.end) return o;
       // cadres déjà terminés (pointeur vers une variable locale disparue)
@@ -500,8 +503,10 @@ class Runtime {
       ret: undefined, seek: null, gotoT: null, vlaN: null, depth: this.frames.length, callSite };
     for (let i = 0; i < n; i++) {
       const s = fn.slots[i];
-      const o = { id: ++this.objId, kind: 'stack', base: fp + s.off, size: s.size, end: fp + s.off + s.size, seg, st: s.param ? LIVE : OUTSCOPE,
-        name: s.name, type: s.type, fnName: fn.name, frame: fr, hidden: s.hidden, param: s.param };
+      // tableau à taille variable : sa place n'est réservée qu'à la déclaration (allocVLA)
+      const b = s.vla ? 0 : fp + s.off;
+      const o = { id: ++this.objId, kind: 'stack', base: b, size: s.size, end: b + s.size, seg, st: s.param ? LIVE : OUTSCOPE,
+        name: s.name, type: s.type, fnName: fn.name, frame: fr, hidden: s.hidden || s.vla, param: s.param, anon: s.anon };
       fr.objs[i] = o;
       fr.ptrs[i] = P(o.base, o);
     }
