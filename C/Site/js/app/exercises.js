@@ -260,10 +260,19 @@ R.lines = function (ex, done) {
   el.appendChild(area);
   let k = 0, errors = 0, stepErr = 0;
   const lines = [];
+  // ex.pre / ex.post : code fourni avant et après les lignes à écrire (par exemple les #include et le main)
+  const given = { pre: false, post: false };
+  const givenBox = (k, label, code) => {
+    const d = h('details.lines-given', given[k] ? { open: true } : null, h('summary', label), UI.codeView(code.replace(/\n$/, '')));
+    d.addEventListener('toggle', () => { given[k] = d.open; });
+    return d;
+  };
   const showCode = () => {
     UI.clear(written);
-    if (!lines.length) written.appendChild(h('p.muted', 'Ton programme apparaîtra ici, ligne après ligne.'));
+    if (ex.pre) written.appendChild(givenBox('pre', 'Début du programme (fourni)', ex.pre));
+    if (!lines.length) written.appendChild(h('p.muted', ex.pre ? 'Tes lignes apparaîtront ici, à la suite du code fourni.' : 'Ton programme apparaîtra ici, ligne après ligne.'));
     else written.appendChild(UI.codeView(lines.join('\n')));
+    if (ex.post) written.appendChild(givenBox('post', 'Suite du programme (fournie)', ex.post));
   };
   const step = () => {
     UI.clear(area);
@@ -274,7 +283,7 @@ R.lines = function (ex, done) {
       area.appendChild(h('div.fb-ok', 'Programme terminé !'));
       if (ex.final) area.appendChild(h('div.md', { html: UI.md(ex.final) }));
       if (ex.runnable !== false) {
-        const prog = lines.join('\n');
+        const prog = (ex.pre || '') + lines.join('\n') + '\n' + (ex.post || '');
         const r = CC.exec([{ name: 'main.c', src: prog }], { stdin: ex.stdin || '', stdinClosed: true, seed: 3, echoInput: true, Wall: true });
         if (r.run) area.appendChild(h('div.md', h('p', 'Et voici ce qu\'il affiche quand on le compile et qu\'on l\'exécute :'), h('pre.code.plain.term', (r.run.terminal || '') + (r.run.shell ? r.run.shell + '\n' : ''))));
       }
@@ -312,7 +321,7 @@ R.lines = function (ex, done) {
         else if ((v.match(/"/g) || []).length % 2) msg = 'Il manque un guillemet " : une chaîne de caractères commence ET se termine par ".';
         else msg += 'Relis la consigne attentivement.';
       }
-      fb.appendChild(h('div.fb-ko', msg));
+      fb.appendChild(h('div.fb-ko.md', { html: UI.md(msg) }));
       if (stepErr >= 2 && st.hint) { UI.clear(hintBox); hintBox.appendChild(h('div.md.hint', { html: UI.md('**Indice :** ' + st.hint) })); }
       if (stepErr >= 4) { UI.clear(hintBox); hintBox.appendChild(h('div.md.hint', { html: UI.md('**La ligne attendue :** `' + (st.show || st.expect[0]) + '` — recopie-la pour continuer, puis relis l\'explication.') })); }
     };
@@ -375,7 +384,7 @@ R.code = function (ex, done, ctx) {
     }
     const warns = b.diags.filter((d) => d.sev === 'warning');
     let pass = 0;
-    const tests = ex.tests || [];
+    const tests = (ex.tests || []).map((t) => t.outSol ? Object.assign({}, t, { out: UI.solutionOutput(ex, t) }) : t);
     for (const t of tests) {
       const r = CC.run(b.prog, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + ws.file.replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
       let got = r.stdout;
@@ -396,7 +405,7 @@ R.code = function (ex, done, ctx) {
     const score = (total ? pass / total : 1) * (reqFails.length ? 0.7 : 1) * (ex.noWarnings && warns.length ? 0.8 : 1) * (shown ? Math.max(0.6, 1 - 0.1 * shown) : 1);
     ws.testsEl.appendChild(h('div.fb-' + (allOk ? 'ok' : 'ko'), allOk ? `Bravo, tous les tests passent (${pass}/${total}) !` : `${pass} test${pass > 1 ? 's' : ''} sur ${total} réussi${pass > 1 ? 's' : ''}.`));
     if (warns.length) ws.testsEl.appendChild(h('div.fb-warn', `gcc affiche ${warns.length} avertissement${warns.length > 1 ? 's' : ''} : lis-le${warns.length > 1 ? 's' : ''} (terminal), un avertissement cache souvent un vrai bug.`));
-    for (const m of reqFails) ws.testsEl.appendChild(h('div.fb-ko', m));
+    for (const m of reqFails) ws.testsEl.appendChild(h('div.fb-ko.md', { html: UI.md(m) }));
     res.forEach((x, i) => {
       const row = h('details.test' + (x.ok ? '.ok' : '.ko'), !x.ok && !res.slice(0, i).some((y) => !y.ok) ? { open: true } : null,
         h('summary', h('span.test-dot'), `Test ${i + 1}${x.t.name ? ' — ' + x.t.name : ''}`, x.ok ? '' : ' : échec'));

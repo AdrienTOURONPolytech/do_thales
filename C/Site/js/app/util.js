@@ -188,6 +188,16 @@ UI.icon = function (name) {
 };
 
 /* comparaison tolérante d'une sortie (espaces en fin de ligne, dernière ligne vide) */
+// sortie attendue d'un test calculée en exécutant la solution (pour les longues sorties, ex. un plateau de jeu)
+UI.solutionOutput = (ex, t) => {
+  if (!ex._solProg) {
+    const b = G.CC.build([{ name: ex.file || 'main.c', src: ex.solution }], { lm: true });
+    ex._solProg = b.ok ? b.prog : null;
+  }
+  if (!ex._solProg) return '';
+  const r = G.CC.run(ex._solProg, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + (ex.file || 'main.c').replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
+  return r.stdout;
+};
 UI.normOut = (s) => String(s).replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
 
 UI.fmtDate = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });

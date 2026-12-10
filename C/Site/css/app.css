@@ -152,6 +152,8 @@ pre.code.term { background: #0c0c0c; color: #cccccc; }
 .fb-ok, .fb-ko, .fb-warn { padding: 8px 12px; border-radius: 4px; margin: 8px 0; font-weight: 500; }
 .fb-ok { background: #183a2e; color: #7ee2b8; border: 1px solid #2d6a50; }
 .fb-ko { background: #3a1d1d; color: #f8a59a; border: 1px solid #6a2d2d; }
+.fb-ko.md p, .fb-ok.md p, .fb-warn.md p { margin: 0; }
+.fb-ko.md code { color: #ffd0c8; }
 .fb-warn { background: #3a331a; color: #e6cd73; border: 1px solid #6a5d2d; }
 .qcm-list { display: grid; gap: 8px; margin: 12px 0; }
 .qcm-choice { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
@@ -174,6 +176,9 @@ pre.code.term { background: #0c0c0c; color: #cccccc; }
 details.mem-details, details.solution { margin: 12px 0; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; }
 details > summary { cursor: pointer; color: var(--accent); }
 .lines-code { margin: 12px 0; }
+.lines-given { margin: 6px 0; }
+.lines-given > summary { cursor: pointer; font-size: 12.5px; color: var(--fg2); padding: 2px 0; }
+.lines-given .codeview { opacity: 0.85; }
 .lines-n { font-size: 12px; color: var(--fg2); font-weight: 600; }
 .lines-row { display: flex; gap: 8px; margin: 8px 0; }
 .lines-row .lines-in { flex: 1; }
