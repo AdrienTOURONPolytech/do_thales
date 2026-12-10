@@ -136,12 +136,14 @@ P.expr = function () {
   return e;
 };
 P.assign = function () {
+  const st0 = this.tok;
   const l = this.condExpr();
   const t = this.tok;
   if (t.k === 'p') {
-    if (t.s === '=') { this.next(); const r = this.assign(); return this.mkAssign(l, r, t); }
+    // seqLoc : toute l'expression, curseur sur l'opérateur (emplacement des avertissements -Wsequence-point)
+    if (t.s === '=') { this.next(); const r = this.assign(); const n = this.mkAssign(l, r, t); n.seqLoc = spanLoc(t, st0, this.prev); return n; }
     const op = ASSIGN_OPS[t.s];
-    if (op) { this.next(); const r = this.assign(); return this.mkOpAssign(op, l, r, t); }
+    if (op) { this.next(); const r = this.assign(); const n = this.mkOpAssign(op, l, r, t); n.seqLoc = spanLoc(t, st0, this.prev); return n; }
   }
   return l;
 };
@@ -265,21 +267,21 @@ P.unary = function () {
         if (c.op === 'num') return { op: 'num', type: pt, v: CC.normInt(~CC.big(c.v), pt), loc: L(t) };
         return { op: 'bnot', type: pt, e: c, loc: L(t) };
       }
-      case '*': {
+      case '*': case '&': {
         this.next();
         const e = this.cast();
-        return this.mkDeref(e, t);
-      }
-      case '&': {
-        this.next();
-        const e = this.cast();
-        return this.mkAddr(e, t);
+        const r = t.s === '*' ? this.mkDeref(e, t) : this.mkAddr(e, t);
+        // plage de l'expression entière (« &loc », « *p++ ») pour l'affichage des avertissements
+        if (r.loc && r.loc.line === t.line && r.loc.col === t.col && this.prev.line === t.line) r.loc = Object.assign({}, r.loc, { ecol: this.prev.ecol });
+        return r;
       }
       case '&&': this.err(L(t), '« && » est le ET logique ; pour l\'adresse d\'une adresse, sépare : « & &x » n\'a pas de sens en C (on ne peut prendre l\'adresse que d\'une variable).', `expected expression before '&&' token`); break;
       case '++': case '--': {
         this.next();
         const e = this.unary();
-        return this.mkIncDec(e, t.s === '++' ? 1 : -1, true, t);
+        const n = this.mkIncDec(e, t.s === '++' ? 1 : -1, true, t);
+        n.seqLoc = spanLoc(t, t, this.prev);
+        return n;
       }
     }
   }
@@ -292,16 +294,20 @@ P.unary = function () {
       if (this.is('{')) { e = this.postfix(this.compoundLiteral(ty, t)); ty = e.type; }
     } else {
       this.inSizeof = (this.inSizeof || 0) + 1;
+      const est = this.tok;
       try { e = this.unary(); } finally { this.inSizeof--; }
       ty = e.type;
       if (e.op === 'var' && e.sym.kind === 'param' && e.sym.wasArray && !isAlign) {
-        this.warn(e.loc, 'sizeof-array-argument', `Piège : « ${e.sym.name} » est un paramètre déclaré comme tableau, mais en C un tableau passé à une fonction devient un POINTEUR. sizeof(${e.sym.name}) donne donc la taille d'un pointeur (${this.M.ptr} octets), pas celle du tableau. Passe la taille en paramètre.`, `'sizeof' on array function parameter '${e.sym.name}' will return size of ${gt(e.type)}`);
-        this.note(e.sym.tok, 'Déclaré ici.', 'declared here');
+        // gcc pointe le début de l'opérande (la parenthèse de « sizeof(tab) »)
+        const sl = e.paren ? Object.assign(L(est), { ecol: est.col + 1 }) : e.loc;
+        this.warn(sl, 'sizeof-array-argument', `Piège : « ${e.sym.name} » est un paramètre déclaré comme tableau, mais en C un tableau passé à une fonction devient un POINTEUR. sizeof(${e.sym.name}) donne donc la taille d'un pointeur (${this.M.ptr} octets), pas celle du tableau. Passe la taille en paramètre.`, `'sizeof' on array function parameter '${e.sym.name}' will return size of ${gt(e.type)}`);
+        this.note(e.sym.declLoc || e.sym.tok, 'Déclaré ici.', 'declared here');
       }
     }
     return this.mkSizeof(ty, e, t, isAlign);
   }
-  return this.postfix(this.primary());
+  const st0 = this.tok;
+  return this.postfix(this.primary(), st0);
 };
 P.mkSizeof = function (ty, e, t, isAlign) {
   const T = this.T;
@@ -313,7 +319,7 @@ P.mkSizeof = function (ty, e, t, isAlign) {
   if (ty.vm) return { op: 'vlasize', type: T.size_t, t: ty, e, loc: L(t) };
   return { op: 'num', type: T.size_t, v: ty.size, loc: L(t), isSizeof: true, sizeofOf: ty, sizeofExpr: e };
 };
-P.postfix = function (e) {
+P.postfix = function (e, st0) {
   for (;;) {
     const t = this.tok;
     if (t.k !== 'p') return e;
@@ -340,6 +346,7 @@ P.postfix = function (e) {
     if (t.s === '++' || t.s === '--') {
       this.next();
       e = this.mkIncDec(e, t.s === '++' ? 1 : -1, false, t);
+      if (st0) e.seqLoc = spanLoc(t, st0, this.prev);
       continue;
     }
     return e;
@@ -398,6 +405,7 @@ P.primary = function () {
     this.next();
     const pe = Object.assign({}, e, { paren: (e.paren || 0) + 1 });
     if (e.aggRoot && e.aggRoot.acc === e) e.aggRoot.acc = pe;
+    if (e.seqLoc && e.seqLoc.rcol != null && t.line === e.seqLoc.line && this.prev.line === e.seqLoc.line) pe.seqLoc = Object.assign({}, e.seqLoc, { rcol: t.col, ecol: this.prev.ecol });
     return pe;
   }
   if (t.k === 'num') {
@@ -845,7 +853,7 @@ P.mkCompare = function (op, a, b, t, lraw, rraw) {
     if (isNullConst(pi)) {
       if (op !== '==' && op !== '!=') this.warn(L(t), 'pedantic', 'Comparaison d\'ordre (<, >) entre un pointeur et 0.', 'ordered comparison of pointer with integer zero');
     } else {
-      this.warn(L(t), 'int-conversion', `Comparaison entre un pointeur et un entier (${ts(at)} et ${ts(bt)}) : est-ce bien voulu ? ${isPtr(at) && at.to.isChar && pi.isChar ? `Pour comparer le caractère pointé, écris *${exprName(a)} ${op} ${pi.lit}.` : ''}`, 'comparison between pointer and integer');
+      this.warn(L(t), 'excess', `Comparaison entre un pointeur et un entier (${ts(at)} et ${ts(bt)}) : est-ce bien voulu ? ${isPtr(at) && at.to.isChar && pi.isChar ? `Pour comparer le caractère pointé, écris *${exprName(a)} ${op} ${pi.lit}.` : ''}`, 'comparison between pointer and integer');
     }
     const pa = isPtr(at) ? a : this.conv(a, bt, true), pb = isPtr(bt) ? b : this.conv(b, at, true);
     return { op: 'pcmp', bop: op, type: T.int, l: pa, r: pb, loc: L(t) };
@@ -930,7 +938,16 @@ P.convAssign = function (dt, src, ctx) {
   const desc = () => K === 'assign' ? `assignment to ${gt(d)} from ${gt(st)}` : K === 'init' ? `initialization of ${gt(d)} from ${gt(st)}`
     : K === 'return' ? `returning ${gt(st)} from a function with return type ${gt(d)}` : `passing argument ${ctx.argn} of '${ctx.fname}'`;
   const frWhere = K === 'assign' ? 'Dans cette affectation' : K === 'init' ? 'Dans cette initialisation' : K === 'return' ? `Dans ce return (la fonction renvoie ${ts(d)})` : `Argument ${ctx.argn} de « ${ctx.fname} »`;
-  const argNote = (forErr) => { if (K === 'arg' && ctx.param) this[forErr ? 'enote' : 'note'](ctx.param.tok, `Le paramètre attend ${ts(d)}, tu donnes ${ts(st)}.`, `expected ${gt(d)} but argument is of type ${gt(st)}`); };
+  const argNote = (forErr) => { if (K === 'arg' && ctx.param) this[forErr ? 'enote' : 'note']((ctx.param.sym && ctx.param.sym.declLoc) || ctx.param.tok, `Le paramètre attend ${ts(d)}, tu donnes ${ts(st)}.`, `expected ${gt(d)} but argument is of type ${gt(st)}`); };
+  // argument : gcc souligne tout l'argument et écrit son type dessous
+  let wl = loc, wx;
+  if ((K === 'arg' || K === 'return') && ctx.span && ctx.span.line === loc.line && ctx.span.eline === loc.line) {
+    wl = Object.assign({}, loc, { rcol: ctx.span.col, ecol: ctx.span.ecol });
+    if (K === 'arg') wx = { labels: [{ line: loc.line, col: loc.col, text: gt(st).replace(/^'|'$/g, '') }] };
+  }
+  // initialisation : gcc pointe le premier mot (token) de la valeur
+  if (K === 'init' && ctx.start) wl = ctx.start;
+  const warnA = (flag, fr, g) => this.warn(wl, flag, fr, g, wx);
   const incompatErr = () => {
     const g = K === 'assign' ? `incompatible types when assigning to type ${gt(d)} from type ${gt(st)}` : K === 'init' ? `incompatible types when initializing type ${gt(d)} using type ${gt(st)}`
       : K === 'return' ? `incompatible types when returning type ${gt(st)} but ${gt(d)} was expected` : `incompatible type for argument ${ctx.argn} of '${ctx.fname}'`;
@@ -948,8 +965,8 @@ P.convAssign = function (dt, src, ctx) {
     if (isPtr(st)) {
       if (d.isBool) return this.conv(e, d, true);
       if (isFlt(d)) incompatErr();
-      if (K === 'arg') { this.warn(loc, 'int-conversion', `${frWhere} : la fonction attend un nombre (${ts(d)}) et tu lui donnes un pointeur (${ts(st)}).${st.to.isChar && d.isChar ? ` Pour un caractère, utilise des apostrophes : 'x' et non "x".` : ''}`, `${desc()} makes integer from pointer without a cast`); argNote(); }
-      else this.warn(loc, 'int-conversion', `${frWhere} : un pointeur (adresse, ${ts(st)}) est rangé dans un nombre (${ts(d)}).${st.to.isChar && d.isChar ? ` Pour un caractère, utilise des apostrophes : 'x' et non "x".` : e.op === 'decay' && e.e.op === 'str' ? ' Une chaîne entre guillemets est une adresse.' : ' Il manque peut-être une étoile * pour lire la valeur pointée.'}`, `${desc()} makes integer from pointer without a cast`);
+      if (K === 'arg') { warnA('int-conversion', `${frWhere} : la fonction attend un nombre (${ts(d)}) et tu lui donnes un pointeur (${ts(st)}).${st.to.isChar && d.isChar ? ` Pour un caractère, utilise des apostrophes : 'x' et non "x".` : ''}`, `${desc()} makes integer from pointer without a cast`); argNote(); }
+      else warnA('int-conversion', `${frWhere} : un pointeur (adresse, ${ts(st)}) est rangé dans un nombre (${ts(d)}).${st.to.isChar && d.isChar ? ` Pour un caractère, utilise des apostrophes : 'x' et non "x".` : e.op === 'decay' && e.e.op === 'str' ? ' Une chaîne entre guillemets est une adresse.' : ' Il manque peut-être une étoile * pour lire la valeur pointée.'}`, `${desc()} makes integer from pointer without a cast`);
       return this.conv(e, d, true);
     }
     incompatErr();
@@ -962,7 +979,7 @@ P.convAssign = function (dt, src, ctx) {
       if (compatible || voidOk) {
         if (sto.cnst && !dto.cnst) {
           const g = K === 'assign' ? 'assignment' : K === 'init' ? 'initialization' : K === 'return' ? 'return' : `passing argument ${ctx.argn} of '${ctx.fname}'`;
-          this.warn(loc, 'discarded-qualifiers', `${frWhere} : la donnée pointée est « const » (non modifiable), mais le pointeur d'arrivée (${ts(d)}) permettrait de la modifier.`, `${g} discards 'const' qualifier from pointer target type`);
+          warnA('discarded-qualifiers', `${frWhere} : la donnée pointée est « const » (non modifiable), mais le pointeur d'arrivée (${ts(d)}) permettrait de la modifier.`, `${g} discards 'const' qualifier from pointer target type`);
           argNote();
         }
         if (compatible && dto.k === 'ptr' && sto.k === 'ptr' && !CC.sameType(dto.to, sto.to)) { /* ok */ }
@@ -971,7 +988,7 @@ P.convAssign = function (dt, src, ctx) {
       if (isInt(dto) && isInt(sto) && dto.size === sto.size && dto.signed !== sto.signed && !dto.isBool) {
         const g = K === 'assign' ? `pointer targets in assignment from ${gt(st)} to ${gt(d)} differ in signedness` : K === 'init' ? `pointer targets in initialization of ${gt(d)} from ${gt(st)} differ in signedness`
           : K === 'return' ? `pointer targets in returning ${gt(st)} from a function with return type ${gt(d)} differ in signedness` : `pointer targets in passing argument ${ctx.argn} of '${ctx.fname}' differ in signedness`;
-        this.warn(loc, 'pointer-sign', `${frWhere} : pointeurs vers des entiers de signes différents (${ts(st)} et ${ts(d)}).`, g);
+        warnA('pointer-sign', `${frWhere} : pointeurs vers des entiers de signes différents (${ts(st)} et ${ts(d)}).`, g);
         argNote();
         return this.conv(e, d, true);
       }
@@ -981,7 +998,7 @@ P.convAssign = function (dt, src, ctx) {
       if (e.op === 'addr' && e.e.type.k === 'array') fr += ` « &${exprName(e.e)} » est l'adresse du tableau ENTIER ; pour l'adresse de la première case, écris simplement « ${exprName(e.e)} » (sans &).`;
       else if (sto.k === 'ptr' && CC.sameType(CC.unqual(sto.to), CC.unqual(dto))) fr += ' Il y a une étoile de trop (ou un & en trop).';
       else if (dto.k === 'ptr' && CC.sameType(CC.unqual(dto.to), CC.unqual(sto))) fr += ' Il manque un & (adresse) ou il y a une étoile en moins.';
-      this.warn(loc, 'incompatible-pointer-types', fr, g);
+      warnA('incompatible-pointer-types', fr, g);
       argNote();
       return this.conv(e, d, true);
     }
@@ -990,7 +1007,7 @@ P.convAssign = function (dt, src, ctx) {
       let fr = `${frWhere} : un nombre (${ts(st)}) est utilisé comme adresse (${ts(d)}).`;
       if (K === 'arg' && e.op === 'var' && CC.sameType(CC.unqual(d.to), CC.unqual(st))) fr += ` Il manque sûrement le « & » : écris « &${e.sym.name} » pour passer l'adresse de la variable.`;
       else if (K === 'init' || K === 'assign') fr += ' Un pointeur doit recevoir une adresse (&variable, malloc(…), NULL…).';
-      this.warn(loc, 'int-conversion', fr, `${desc()} makes pointer from integer without a cast`);
+      warnA('int-conversion', fr, `${desc()} makes pointer from integer without a cast`);
       argNote();
       return this.conv(e, d, true);
     }
@@ -1062,7 +1079,7 @@ P.mkCall = function (fnExpr, lp) {
     }
   }
   const args = raw.map((a, i) => {
-    if (ft.proto && i < np) return this.convAssign(ft.params[i].type, a, { kind: 'arg', loc: a.loc, fname: name || 'f', argn: i + 1, param: ft.params[i] });
+    if (ft.proto && i < np) return this.convAssign(ft.params[i].type, a, { kind: 'arg', loc: a.loc, fname: name || 'f', argn: i + 1, param: ft.params[i], span: spans[i] });
     let e = this.rval(a);
     if (isVoid(e.type)) this.err(e.loc, 'Une expression void ne peut pas être passée en argument.', 'invalid use of void expression');
     if (isFlt(e.type) && e.type.name === 'float') e = this.conv(e, T.double);
@@ -1146,23 +1163,24 @@ P.checkReturnLocal = function (e) {
   else if (x.op === 'decay' && isLocalObj(x.e)) bad = x.e;
   else if (x.op === 'addr' && x.e.op === 'member' && !x.e.arrow && isLocalObj(x.e.e)) bad = x.e.e;
   else if (x.op === 'decay' && x.e.op === 'member' && !x.e.arrow && isLocalObj(x.e.e)) bad = x.e.e;
-  if (bad) this.warn(x.loc, 'return-local-addr', `Tu renvoies l'adresse de la variable LOCALE « ${bad.sym.name} » : elle est détruite dès la sortie de la fonction, le pointeur renvoyé sera invalide (« dangling pointer »). Utilise malloc, ou fais passer le tableau en paramètre.`, `function returns address of local variable`);
+  if (bad) return this.warn(x.loc, 'return-local-addr', `Tu renvoies l'adresse de la variable LOCALE « ${bad.sym.name} » : elle est détruite dès la sortie de la fonction, le pointeur renvoyé sera invalide (« dangling pointer »). Utilise malloc, ou fais passer le tableau en paramètre.`, `function returns address of local variable`);
 };
 
 /* ---------- points de séquence (i = i++) ---------- */
 P.seqCheck = function (e) {
   const self = this;
   const warned = new Set();
-  function warnOn(sym, loc) {
+  function warnOn(sym, loc, wr) {
     if (warned.has(sym)) return;
     warned.add(sym);
+    if (wr && wr.seqLoc) loc = wr.seqLoc;
     self.warn(loc, 'sequence-point', `« ${sym.name} » est modifié ET utilisé dans la même expression sans ordre garanti : le résultat est indéfini (il peut changer d'un compilateur à l'autre). Sépare en deux instructions.`, `operation on '${sym.name}' may be undefined`);
   }
   function merge(parts, loc) {
     const w = new Map(), r = new Map();
     for (let i = 0; i < parts.length; i++) for (let j = 0; j < parts.length; j++) {
       if (i === j) continue;
-      for (const s of parts[i].w.keys()) if (parts[j].w.has(s) || parts[j].r.has(s)) warnOn(s, loc);
+      for (const [s, wr] of parts[i].w) if (parts[j].w.has(s) || parts[j].r.has(s)) warnOn(s, loc, wr);
     }
     for (const p of parts) { for (const [k, v] of p.w) w.set(k, v); for (const [k, v] of p.r) r.set(k, v); }
     return { w, r };
@@ -1177,7 +1195,7 @@ P.seqCheck = function (e) {
         const l = walk(n.l), r = walk(n.r);
         const tgt = n.l.op === 'var' ? n.l.sym : null;
         if (tgt) {
-          if (r.w.has(tgt)) warnOn(tgt, n.loc);
+          if (r.w.has(tgt)) warnOn(tgt, n.loc, n);
           const lr = n.op === 'assign' ? (l.r.delete(tgt), l) : l;
           const res = merge([lr, r], n.loc);
           res.w.set(tgt, n);

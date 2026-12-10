@@ -860,8 +860,9 @@ class Parser {
       this.err(e.loc, `Un tableau ne s'initialise pas avec une simple valeur : utilise des accolades, ex. « = {${e.op === 'num' ? e.v : '…'}} »${ty.of.isChar ? ' ou une chaîne entre guillemets' : ''}.`, 'invalid initializer');
     }
     void startTok;
+    const ist = this.tok;
     const e = this.assign();
-    out.push({ off: 0, type: ty, expr: this.convAssign(ty, e, { kind: 'init', loc: e.loc }) });
+    out.push({ off: 0, type: ty, expr: this.convAssign(ty, e, { kind: 'init', loc: e.loc, start: L(ist) }) });
     return { list: out, zero: false, type: ty };
   }
   isStrInBraces(ty) { return ty.of && ty.of.isChar && this.peek(1).k === 'str' && (this.isAt(2, '}') || (this.isAt(2, ',') && this.isAt(3, '}'))); }
@@ -991,8 +992,9 @@ class Parser {
       this.initElided(ty, off, out, null);
       return;
     }
+    const ist = this.tok;
     const e = this.assign();
-    out.push({ off, type: ty, expr: this.convAssign(ty, e, { kind: 'init', loc: e.loc }) });
+    out.push({ off, type: ty, expr: this.convAssign(ty, e, { kind: 'init', loc: e.loc, start: L(ist) }) });
   }
   // Élision d'accolades : on consomme autant de valeurs que l'agrégat en contient
   initElided(ty, off, out, pending) {
@@ -1008,8 +1010,9 @@ class Parser {
       if (lt.k === 'array' && lt.of.isChar && this.tok.k === 'str') { const s = this.strLit(); this.strIntoArray(lt, loff, s, out); return; }
       if (this.is('{')) { this.next(); this.initBraced(lt, loff, out, false); this.expect('}'); return; }
       if (lt.k === 'array' || isAgg(lt)) { this.initElided(lt, loff, out, null); return; }
+      const ist = this.tok;
       const e = this.assign();
-      out.push({ off: loff, type: lt, expr: this.convAssign(lt, e, { kind: 'init', loc: e.loc }) });
+      out.push({ off: loff, type: lt, expr: this.convAssign(lt, e, { kind: 'init', loc: e.loc, start: L(ist) }) });
     };
     if (ty.k === 'array') {
       const n = ty.n == null ? 1 : ty.n;
@@ -1231,7 +1234,9 @@ class Parser {
             fn.early = true;
             return { op: 'return', e: null, loc, line };
           }
+          const rst = this.tok;
           let e = this.fullExpr();
+          const rspan = { file: rst.file, line: rst.line, col: rst.col, eline: this.prev.line, ecol: this.prev.ecol };
           if (isVoid(fn.ret)) {
             if (!isVoid(e.type)) {
               this.warn(e.loc, 'return-type-void', `La fonction « ${fn.name} » est void : elle ne renvoie rien, « return » doit être seul (« return; »).`, "'return' with a value, in function returning void");
@@ -1241,8 +1246,10 @@ class Parser {
             fn.early = true;
             return { op: 'return', e: this.rval(e), discard: true, loc, line };
           }
-          this.checkReturnLocal(e);
-          e = this.convAssign(fn.ret, e, { kind: 'return', loc: e.loc });
+          const localAddr = this.checkReturnLocal(e);
+          e = this.convAssign(fn.ret, e, { kind: 'return', loc: e.loc, span: rspan });
+          // comme gcc : renvoyer l'adresse d'une variable locale renvoie en fait NULL
+          if (localAddr && isPtr(e.type)) e = { op: 'comma', type: e.type, l: e, r: this.conv({ op: 'num', type: this.T.int, v: 0, loc: e.loc }, e.type, true), loc: e.loc };
           this.expect(';');
           fn.early = true;
           return { op: 'return', e, loc, line };
