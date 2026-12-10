@@ -114,6 +114,52 @@ __start:
   ecall</code></pre><code>li</code> charge une valeur immédiate ; <code>la</code> charge une adresse ; <code>ecall</code> appelle le système (codes propres à Jupiter) ; <code>__start</code> marque le début du code ; sections <code>.rodata</code> et <code>.text</code>.<pre><code>const char msg[] = "Coucou ";
 const int nbr = 12;
 int main(){ printf("%s %d", msg, nbr); return 0; }</code></pre>`],
+// ---------- SYNTAXE RISC-V ----------
+['Syntaxe RISC-V',`Comment est structuré un fichier assembleur RISC-V (Jupiter) ? Directives, labels, commentaires ?`,`<pre><code>.globl __start          # directive : point d’entrée visible
+.rodata
+msg: .string "Coucou "   # label + directive de données
+nbr: .int 12
+.text
+__start:                # label : un nom suivi de « : »
+  li a0, 10             # une instruction par ligne
+  ecall</code></pre><ul><li><b>Directives</b> : commencent par un point (<code>.globl</code>, <code>.text</code>, <code>.rodata</code>, <code>.string</code>, <code>.int</code>) ; elles décrivent les sections et les données, ce ne sont pas des instructions du processeur.</li><li><code>.text</code> = section du code à exécuter ; <code>.rodata</code> = données en lecture seule (comme en C). <code>.string</code> déclare une chaîne, <code>.int</code> un entier de 32 bits.</li><li><b>Label</b> : <code>nom:</code> repère un emplacement ; il est remplacé par une adresse à la compilation. On indente le code du « bloc » du label.</li><li><code>__start</code> : propre à l’IDE, indique où le code commence.</li><li>Commentaire : <code>#</code> jusqu’à la fin de la ligne.</li></ul>`],
+['Syntaxe RISC-V',`Quels sont les registres RISC-V et comment les nomme-t-on ?`,`RISC-V possède <b>32 registres entiers</b> (et 32 flottants), numérotés <code>x0</code> à <code>x31</code>, avec des noms usuels :<ul><li><code>zero</code> (x0) : vaut toujours 0, on ne peut pas le modifier (ex. <code>blt a1, zero, fin</code>).</li><li><code>ra</code> : adresse de retour (utilisée par <code>jal</code>, <code>call</code>, <code>ret</code>) ; <code>sp</code> : pointeur de pile.</li><li><code>a0</code> à <code>a7</code> : arguments de fonction et valeur de retour ; <code>a0</code> contient le numéro du service pour <code>ecall</code>.</li><li><code>t0</code> à <code>t6</code> : registres temporaires ; <code>s0</code> à <code>s11</code> : registres sauvegardés.</li></ul>Registres « nombreux et indifférenciés » (caractéristique du RISC) : ils peuvent contenir n’importe quelle donnée.`],
+['Syntaxe RISC-V',`Quelle est la syntaxe des instructions arithmétiques, logiques et de décalage ?`,`Le <b>registre destination vient en premier</b> : <code>op rd, rs1, rs2</code> (rd ← rs1 op rs2), ou <code>op rd, rs1, imm</code> avec une constante.<ul><li>Arithmétique : <code>add a0, a0, a1</code> (a0 ← a0 + a1) ; <code>addi a1, a1, 1</code> (a1 ← a1 + 1) ; <code>sub</code>, <code>neg</code>, <code>mul</code>, <code>mulh</code>, <code>div</code>, <code>divu</code>, <code>rem</code> (reste), <code>remu</code>.</li><li>Logique : <code>and</code>, <code>or</code>, <code>xor</code>, <code>not</code> ; versions avec constante : <code>andi</code>, <code>ori</code>, <code>xori</code>.</li><li>Décalages : <code>sll</code>/<code>slli</code> (gauche), <code>srl</code>/<code>srli</code> (droite logique), <code>sra</code>/<code>srai</code> (droite arithmétique, recopie le bit de signe). Le <b>i</b> final signifie « immédiat » : le second opérande est une constante.</li></ul>Il n’y a pas de <code>subi</code> : on écrit <code>addi a1, a1, -1</code>.`],
+['Syntaxe RISC-V',`Comment charger une valeur ou lire/écrire la mémoire : <code>li</code>, <code>la</code>, <code>mv</code>, <code>lw</code>, <code>sw</code> ?`,`<ul><li><code>li rd, imm</code> : charge une <b>constante</b> : <code>li a0, 7</code>.</li><li><code>la rd, label</code> : charge l’<b>adresse</b> du label (utile pour <code>ecall</code> 4 qui attend l’adresse d’une chaîne). Le cours la décrit comme chargeant une « valeur issue d’une adresse ».</li><li><code>mv rd, rs</code> : copie le registre rs dans rd.</li><li><code>lw rd, off(rs)</code> : lit 4 octets en mémoire à l’adresse rs + off. <code>lh</code>/<code>lhu</code> : 2 octets ; <code>lb</code>/<code>lbu</code> : 1 octet ; le <b>u</b> = non signé (pas de recopie du bit de signe).</li><li><code>sw rs2, off(rs1)</code> : écrit 4 octets en mémoire ; <code>sh</code> : 2 octets ; <code>sb</code> : 1 octet. Les lettres : w = word (32 bits), h = half (16 bits), b = byte (8 bits).</li></ul><pre><code>la t0, nbr      # t0 = adresse de nbr
+lw a1, 0(t0)    # a1 = valeur stockée à cette adresse (12)</code></pre>`],
+['Syntaxe RISC-V',`Quelle est la syntaxe des branches conditionnelles et des sauts ? Comment faire un appel de fonction ?`,`<ul><li><code>beq rs1, rs2, label</code> : saute à <code>label</code> si rs1 = rs2 ; de même <code>bne</code> (≠), <code>blt</code> (&lt;), <code>bgt</code> (&gt;), <code>ble</code> (≤), <code>bge</code> (≥). Sinon on passe à l’instruction suivante.</li><li><code>j label</code> : saut inconditionnel, sans mémoriser le retour.</li><li><code>jal</code> : saute en mémorisant l’adresse de retour (dans <code>ra</code>) ; <code>jalr</code> : saute à une adresse contenue dans un registre, ce qui sert à revenir.</li><li><code>call label</code> puis <code>ret</code> : se rapprochent d’un appel de fonction.</li></ul><pre><code>li a0, 7
+li a1, 8
+call somme        # a0 et a1 = arguments
+...
+somme:
+  add a0, a0, a1  # a0 = résultat
+  ret             # retour à l’appelant</code></pre>`],
+['Syntaxe RISC-V',`Comment fonctionne <code>ecall</code> ? Quels codes utiliser (Jupiter) ?`,`<code>ecall</code> appelle un service du système : on met le <b>numéro du service dans a0</b> et son argument dans <b>a1</b>. Codes du cours (propres à Jupiter) : <b>1</b> = écrire un entier (valeur dans a1), <b>4</b> = écrire une chaîne (adresse dans a1), <b>10</b> = quitter. Autres codes (lecture d’une chaîne par exemple) : voir la doc Jupiter des ecalls.<pre><code>li a1, 15
+li a0, 1       # service 1 : écrire l’entier a1
+ecall          # affiche 15
+li a0, 10      # service 10 : quitter
+ecall</code></pre>`],
+['Syntaxe RISC-V',`Traduire en RISC-V : <code>for (int i = 0; i &lt; 5; i++) printf("%d", i);</code>`,`On range i dans <code>t0</code>. Dans une boucle, on teste la <b>condition inverse</b> pour sortir.<pre><code>  li t0, 0           # i = 0
+  li t1, 5
+boucle:
+  bge t0, t1, fin    # si i &gt;= 5, sortir
+  mv a1, t0
+  li a0, 1
+  ecall              # printf("%d", i)
+  addi t0, t0, 1     # i++
+  j boucle
+fin:
+  li a0, 10
+  ecall</code></pre>Affiche <b>01234</b>. Schéma : initialisation, label, test de sortie, corps, incrémentation, <code>j</code> vers le label.`],
+['Syntaxe RISC-V',`Traduire en RISC-V : <code>if (a &gt; b) m = a; else m = b;</code> avec a dans a0, b dans a1, m dans a2.`,`<pre><code>  bgt a0, a1, alors   # si a &gt; b, aller à alors
+  mv a2, a1           # sinon : m = b
+  j fin               # éviter de passer par alors
+alors:
+  mv a2, a0           # m = a
+fin:</code></pre>Le <code>j fin</code> est indispensable : sans lui, on exécuterait aussi la branche « alors ».`],
+['Syntaxe RISC-V',`Que fait ce code ? <code>li t0,0 ; li a1,1 ; li t1,5 ; boucle: bgt a1,t1,fin ; add t0,t0,a1 ; addi a1,a1,1 ; j boucle ; fin: mv a1,t0 ; li a0,1 ; ecall ; li a0,10 ; ecall</code>`,`<code>t0</code> est un accumulateur initialisé à 0 et <code>a1</code> un compteur de 1 à 5. À chaque tour, a1 est ajouté à t0, puis incrémenté ; quand a1 &gt; 5, on sort. À la sortie, t0 = Σ<sub>i=1</sub><sup>5</sup> i = 15, copié dans a1 puis affiché. Équivalent C : <pre><code>int s = 0;
+for (int i = 1; i &lt;= 5; i++) s += i;
+printf("%d", s);</code></pre>`],
 // ---------- TD : DONNÉES ----------
 ['TD · Entiers',`Convertir (10)<sub>10</sub>, (45)<sub>10</sub>, (127)<sub>10</sub> en binaire non signé.`,`<code>10 = 1010</code> ; <code>45 = 101101</code> (32+8+4+1) ; <code>127 = 1111111</code> (2<sup>7</sup>−1).`],
 ['TD · Entiers',`Convertir (10011)<sub>2</sub>, (1001011)<sub>2</sub>, (11101010)<sub>2</sub> (non signés) en décimal.`,`10011 = 16+2+1 = <b>19</b> ; 1001011 = 64+8+2+1 = <b>75</b> ; 11101010 = 128+64+32+8+2 = <b>234</b>.`],
