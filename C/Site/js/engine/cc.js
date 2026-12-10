@@ -1,0 +1,701 @@
+/* Révisions C : moteur « C simulé ».
+   cc.js : le « gcc » du simulateur. Compile un ou plusieurs fichiers .c, fait l'édition de liens
+   (références indéfinies, -lm, définitions multiples), place les variables globales et les chaînes,
+   puis exécute le programme et renvoie tout ce qu'un terminal aurait affiché. */
+(function (G) {
+'use strict';
+const CC = G.CC;
+const { isInt, isFlt, isPtr, isAgg } = CC.ty;
+const P = CC.P, NULLP = CC.NULLP, Trap = CC.Trap;
+const { LIVE } = CC.OBJ;
+
+/* ---------- parcours générique de l'arbre ---------- */
+const EKEYS = ['l', 'r', 'e', 'c', 'a', 'b', 'p', 'i', 'fn'];
+function walkExpr(e, cb) {
+  if (!e || typeof e !== 'object') return;
+  cb(e);
+  for (const k of EKEYS) if (e[k] && typeof e[k] === 'object' && e[k].op) walkExpr(e[k], cb);
+  if (e.args) for (const a of e.args) walkExpr(a, cb);
+  if (e.op === 'cmplit' && e.init) for (const it of e.init) if (it.expr) walkExpr(it.expr, cb);
+  if (e.op === 'vlasize' && e.t) walkType(e.t, cb);
+}
+function walkType(t, cb) {
+  for (let ty = t; ty;) {
+    if (ty.k === 'array') { if (ty.vla && ty.vla.e) walkExpr(ty.vla.e, cb); ty = ty.of; } else if (ty.k === 'ptr') ty = ty.to; else break;
+  }
+}
+function walkStmt(s, cb) {
+  if (!s) return;
+  switch (s.op) {
+    case 'block': for (const it of s.items) walkStmt(it, cb); return;
+    case 'decl': if (s.init) for (const it of s.init) if (it.expr) walkExpr(it.expr, cb); if (s.sym && s.sym.type.vm) walkType(s.sym.type, cb); return;
+    case 'expr': walkExpr(s.e, cb); return;
+    case 'if': walkExpr(s.c, cb); walkStmt(s.then, cb); walkStmt(s.els, cb); return;
+    case 'while': case 'do': walkExpr(s.c, cb); walkStmt(s.body, cb); return;
+    case 'for': walkStmt(s.init, cb); walkExpr(s.c, cb); walkExpr(s.step, cb); walkStmt(s.body, cb); return;
+    case 'switch': walkExpr(s.e, cb); walkStmt(s.body, cb); return;
+    case 'case': case 'default': case 'label': walkStmt(s.body, cb); return;
+    case 'return': walkExpr(s.e, cb); return;
+  }
+}
+CC.walkExpr = walkExpr; CC.walkStmt = walkStmt;
+
+/* ---------- messages façon gcc ---------- */
+const Q = (s) => String(s).replace(/'([^'\n]*)'/g, '‘$1’');
+CC.gccQuotes = Q;
+// Texte affiché par gcc pour une liste de diagnostics (sources : {fichier: texte})
+CC.formatDiags = function (diags, sources) {
+  const out = [];
+  let lastFn = null, lastFile = null;
+  for (const d of diags) {
+    if (d.sev === 'hint') continue;
+    const file = d.file || 'main.c';
+    if (d.func && (d.func !== lastFn || file !== lastFile) && d.sev !== 'note') { out.push(`${file}: In function ${Q("'" + d.func + "'")}:`); lastFn = d.func; lastFile = file; }
+    if (!d.func && d.sev !== 'note' && lastFn !== null) { out.push(`${file}: At top level:`); lastFn = null; }
+    out.push(`${file}:${d.line}:${d.col}: ${d.sev}: ${Q(d.gcc)}`);
+    const src = sources && sources[file];
+    if (src && d.line > 0) {
+      const line = src.split('\n')[d.line - 1];
+      if (line != null) {
+        const ln = String(d.line).padStart(5);
+        const exp = line.replace(/\t/g, '    ');
+        out.push(`${ln} | ${exp}`);
+        const col = Math.max(1, d.col);
+        const pre = line.slice(0, col - 1).replace(/\t/g, '    ');
+        let len = d.ecol && d.ecol > col ? d.ecol - col : 1;
+        if (len > 1 && len > line.length - col + 2) len = Math.max(1, line.length - col + 1);
+        out.push(`      | ${' '.repeat(pre.length)}^${'~'.repeat(Math.max(0, len - 1))}`);
+        if (d.fixit && typeof d.fixit === 'string' && d.fixit.length < 8) out.push(`      | ${' '.repeat(pre.length)}${d.fixit}`);
+      }
+    }
+  }
+  return out.join('\n');
+};
+
+/* ---------- compilation d'un fichier ---------- */
+function compileTU(name, src, o, T, allFiles) {
+  const diags = [];
+  const pp = new CC.PP({ diags, model: o.M, files: allFiles, defines: o.defines });
+  const toks = pp.run(name, src);
+  const p = new CC.Parser(toks, { diags, headers: [...pp.headers], file: name, model: o.M, T, Wall: o.Wall, Wextra: o.Wextra, Werror: o.Werror, wno: o.wno });
+  const tu = p.parseTU();
+  tu.parser = p;
+  return { tu, diags };
+}
+
+/* ---------- valeurs constantes des initialiseurs globaux ---------- */
+// Renvoie {k:'int', v:BigInt} | {k:'flt', v:number} | {k:'addr', target, off} ; null si non constant
+function evalStatic(e, ctx) {
+  if (!e) return null;
+  switch (e.op) {
+    case 'num':
+      if (isFlt(e.type)) return { k: 'flt', v: Number(e.v) };
+      return { k: 'int', v: CC.big(e.v) };
+    case 'str': return { k: 'addr', target: { kind: 'str', tu: ctx.tu, sid: e.sid }, off: 0 };
+    case 'decay': return lvalStatic(e.e, ctx);
+    case 'addr':
+      if (e.fdecay) {
+        const x = e.e;
+        if (x.op === 'var' && x.sym.kind === 'func') return { k: 'addr', target: { kind: 'func', sym: x.sym }, off: 0 };
+        if (x.op === 'deref') return evalStatic(x.e, ctx);
+        return null;
+      }
+      return lvalStatic(e.e, ctx);
+    case 'var':
+      if (e.sym.kind === 'func') return { k: 'addr', target: { kind: 'func', sym: e.sym }, off: 0 };
+      // extension de gcc : une variable const initialisée par une constante
+      if (e.sym.type.cnst && e.sym.init && e.sym.init.length === 1 && e.sym.init[0].expr && !isAgg(e.sym.type) && e.sym.type.k !== 'array') return evalStatic(e.sym.init[0].expr, ctx);
+      return null;
+    case 'padd': {
+      const p = evalStatic(e.p, ctx), i = evalStatic(e.i, ctx);
+      if (!p || !i || p.k !== 'addr' || i.k !== 'int') return null;
+      const es = e.type.to.k === 'void' || e.type.to.k === 'func' ? 1 : e.type.to.size;
+      return { k: 'addr', target: p.target, off: p.off + Number(i.v) * es * (e.neg ? -1 : 1) };
+    }
+    case 'conv': {
+      if (e.toVoid) return null;
+      const v = evalStatic(e.e, ctx);
+      if (!v) return null;
+      const t = e.type;
+      if (isPtr(t)) return v.k === 'flt' ? null : v;
+      if (isInt(t)) {
+        if (v.k === 'addr') return t.size === ctx.ps ? v : null;
+        if (v.k === 'flt') return { k: 'int', v: CC.big(CC.Parser.prototype.toIntConst ? CC.Parser.prototype.toIntConst(v.v, e.e.type, t) : CC.normInt(BigInt(Math.trunc(v.v)), t)) };
+        return { k: 'int', v: CC.big(CC.normInt(v.v, t)) };
+      }
+      if (isFlt(t)) {
+        if (v.k === 'addr') return null;
+        const x = Number(v.v);
+        return { k: 'flt', v: t.name === 'float' ? Math.fround(x) : x };
+      }
+      return v;
+    }
+    case 'cond': {
+      const c = evalStatic(e.c, ctx);
+      if (!c) return null;
+      const truthy = c.k === 'addr' ? true : c.k === 'flt' ? c.v !== 0 : c.v !== 0n;
+      return evalStatic(truthy ? e.a : e.b, ctx);
+    }
+    case 'neg': case 'pos': case 'bnot': case 'not': case 'bin': case 'land': case 'lor': {
+      if (isFlt(e.type) || (e.op === 'bin' && isFlt(e.l.type))) {
+        const f = ctx.parser.evalConstF(e);
+        if (f !== null) return { k: 'flt', v: f };
+        if (e.op === 'bin' && ['<', '>', '<=', '>=', '==', '!='].includes(e.bop)) {
+          const a = evalStatic(e.l, ctx), b = evalStatic(e.r, ctx);
+          if (!a || !b || a.k === 'addr' || b.k === 'addr') return null;
+          const x = Number(a.v), y = Number(b.v);
+          const r = { '<': x < y, '>': x > y, '<=': x <= y, '>=': x >= y, '==': x === y, '!=': x !== y }[e.bop];
+          return { k: 'int', v: r ? 1n : 0n };
+        }
+        return null;
+      }
+      const v = ctx.parser.tryConst(e);
+      return v === null ? null : { k: 'int', v };
+    }
+  }
+  return null;
+}
+function lvalStatic(e, ctx) {
+  switch (e.op) {
+    case 'var':
+      if (e.sym.kind === 'global') return { k: 'addr', target: { kind: 'var', sym: e.sym }, off: 0 };
+      if (e.sym.kind === 'func') return { k: 'addr', target: { kind: 'func', sym: e.sym }, off: 0 };
+      return null;
+    case 'str': return { k: 'addr', target: { kind: 'str', tu: ctx.tu, sid: e.sid }, off: 0 };
+    case 'deref': { const v = evalStatic(e.e, ctx); return v && v.k === 'addr' ? v : null; }
+    case 'member': {
+      const b = e.arrow ? evalStatic(e.e, ctx) : lvalStatic(e.e, ctx);
+      return b && b.k === 'addr' ? { k: 'addr', target: b.target, off: b.off + e.field.offset } : null;
+    }
+  }
+  return null;
+}
+
+/* ---------- compilation + édition de liens ---------- */
+// files : [{name, src}] ; opts : {Wall, Wextra, Werror, lm, model:'LP64'|'ILP32', out}
+CC.build = function (files, opts) {
+  opts = Object.assign({ Wall: true, Wextra: false, lm: true }, opts || {});
+  const M = typeof opts.model === 'object' ? opts.model : (opts.model === 'ILP32' ? CC.MODELS.ILP32 : CC.MODELS.LP64);
+  const T = CC.makeTypes(M);
+  const o = Object.assign({}, opts, { M });
+  const diags = [];
+  const sources = {};
+  const tus = [];
+  const allFiles = {};
+  for (const f of files) allFiles[f.name] = f.src;
+  for (const f of files) {
+    sources[f.name] = f.src;
+    if (!/\.c$/.test(f.name)) continue;
+    try {
+      const r = compileTU(f.name, f.src, o, T, allFiles);
+      for (const d of r.diags) diags.push(d);
+      tus.push(r.tu);
+      checkStaticInits(r.tu, M);
+    } catch (e) {
+      if (e instanceof CC.CompileError) {
+        // les avertissements déjà émis + l'erreur
+        if (e.partial) for (const d of e.partial) diags.push(d);
+        diags.push(e.diag);
+        if (e.diag.notes) for (const n of e.diag.notes) diags.push(n);
+        return { ok: false, stage: 'compile', diags, sources, text: CC.formatDiags(diags, sources) };
+      }
+      throw e;
+    }
+  }
+  const errs = diags.filter((d) => d.sev === 'error');
+  if (errs.length) return { ok: false, stage: 'compile', diags, sources, text: CC.formatDiags(diags, sources) };
+  const link = linkProgram(tus, o, T);
+  if (link.errors.length) {
+    const lines = [];
+    for (const e of link.errors) lines.push(...e.lines);
+    lines.push('collect2: error: ld returned 1 exit status');
+    return { ok: false, stage: 'link', diags, sources, linkErrors: link.errors, text: (diags.length ? CC.formatDiags(diags, sources) + '\n' : '') + lines.join('\n') };
+  }
+  const prog = link.prog;
+  prog.diags = diags; prog.sources = sources; prog.opts = opts;
+  return { ok: true, stage: 'done', diags, sources, prog, text: CC.formatDiags(diags, sources) };
+};
+
+function checkStaticInits(tu, M) {
+  const ctx = { tu: tu.file, ps: M.ptr, parser: tu.parser };
+  for (const s of tu.globals) {
+    if (!s.init) continue;
+    s.relocs = [];
+    for (const it of s.init) {
+      if (it.bytes) continue;
+      const v = evalStatic(it.expr, ctx);
+      if (!v || (isAgg(it.type) && v.k !== 'snap')) {
+        const loc = (it.expr && it.expr.loc) || s.tok;
+        const fr = s.staticLocal
+          ? `La variable static « ${s.name} » est initialisée une seule fois, avant le début du programme : sa valeur initiale doit être une constante (pas une variable ni un appel de fonction).`
+          : `Une variable globale doit être initialisée avec une constante (nombre, chaîne, adresse d'une globale) : pas avec une autre variable ni un appel de fonction. Fais l'affectation au début de main.`;
+        throw new CC.CompileError(CC.Diag('error', loc, fr, 'initializer element is not constant'));
+      }
+      it.cval = v;
+    }
+  }
+}
+
+function fnSize(f) {
+  let n = 0;
+  walkStmt(f.body, () => { n++; });
+  const cb = (s) => { n += 2; if (s && s.items) for (const x of s.items) cb(x); };
+  cb(f.body);
+  return 16 + n * 7;
+}
+
+function linkProgram(tus, o, T) {
+  const M = o.M, ps = M.ptr;
+  const errors = [];
+  const gFuncs = new Map(), gVars = new Map();
+  const funcs = [];
+  const multi = (name, a, b) => errors.push({ kind: 'multiple', name, lines: [
+    `/usr/bin/ld: /tmp/${tmpName(b.tu)}.o: in function \`${b.fn || name}':`,
+    `${b.tu}:(.text+0x0): multiple definition of \`${name}'; /tmp/${tmpName(a.tu)}.o:${a.tu}:(.text+0x0): first defined here`] });
+  // définitions
+  for (const tu of tus) {
+    for (const f of tu.funcs) {
+      const rec = { f, tu: tu.file, name: f.name, static: !!f.sym.static, sym: f.sym, code: null, size: fnSize(f) };
+      funcs.push(rec);
+      if (!rec.static) {
+        if (gFuncs.has(f.name)) multi(f.name, gFuncs.get(f.name), { tu: tu.file, fn: f.name });
+        else gFuncs.set(f.name, rec);
+      }
+    }
+  }
+  const vars = []; // entités de données
+  for (const tu of tus) {
+    for (const s of tu.globals) {
+      if (s.lib) continue;
+      if (s.extern && !s.defined && !s.init) continue;
+      if (!s.defined && !s.init && !s.tentative) continue;
+      const ent = { sym: s, name: s.name, tu: tu.file, type: s.type, size: Math.max(1, s.type.size), align: s.type.align || 1, staticLocal: !!s.staticLocal, fnName: s.fnName, init: s.init, initZero: s.initZero };
+      if (!s.static && !s.staticLocal) {
+        const prev = gVars.get(s.name);
+        if (prev) {
+          // gcc ≥ 10 (-fno-common) : deux définitions de la même globale → erreur
+          errors.push({ kind: 'multiple', name: s.name, lines: [`/usr/bin/ld: /tmp/${tmpName(tu.file)}.o:(.bss+0x0): multiple definition of \`${s.name}'; /tmp/${tmpName(prev.tu)}.o:(.bss+0x0): first defined here`] });
+          continue;
+        }
+        gVars.set(s.name, ent);
+      }
+      s.ent = ent;
+      vars.push(ent);
+    }
+  }
+  // références : fonctions et variables utilisées
+  const undefinedSeen = new Set();
+  const usedLib = new Map();
+  for (const tu of tus) {
+    const resolveSym = (s, where, loc, viaCall, args) => {
+      if (s.kind === 'func') {
+        if (s.defined && !s.lib) { if (s.static) return; return; }
+        if (!s.static && gFuncs.has(s.name)) { s.link = gFuncs.get(s.name); return; }
+        const impl = CC.LIBC[s.name];
+        if (impl && (s.lib || s.implicit || !s.declaredByUser || true)) {
+          // -lm : fonctions mathématiques (gcc calcule lui-même les appels à arguments constants)
+          if (!o.lm && CC.NEEDS_LM.has(s.name) && !(viaCall && args && args.every((a) => evalStatic(a, { tu: tu.file, ps, parser: tu.parser }) !== null))) {
+            const key = 'lm:' + s.name;
+            if (!undefinedSeen.has(key)) {
+              undefinedSeen.add(key);
+              errors.push({ kind: 'undefined', name: s.name, lm: true, fn: where, loc, lines: [`/usr/bin/ld: /tmp/${tmpName(tu.file)}.o: in function \`${where}':`, `${tu.file}:(.text+0x${(0x20 + (loc ? loc.line : 0) * 9).toString(16)}): undefined reference to \`${s.name}'`] });
+            }
+          }
+          usedLib.set(s.name, impl);
+          s.libImpl = impl;
+          return;
+        }
+        const key = 'u:' + s.name + '@' + where;
+        if (!undefinedSeen.has(key)) {
+          undefinedSeen.add(key);
+          errors.push({ kind: 'undefined', name: s.name, fn: where, loc, lines: [`/usr/bin/ld: /tmp/${tmpName(tu.file)}.o: in function \`${where}':`, `${tu.file}:(.text+0x${(0x20 + (loc ? loc.line : 0) * 9).toString(16)}): undefined reference to \`${s.name}'`] });
+        }
+        return;
+      }
+      if (s.kind === 'global') {
+        if (s.ent) return;
+        if (s.lib) return; // stdin, stdout, stderr
+        if (gVars.has(s.name)) { s.ent = gVars.get(s.name); return; }
+        const key = 'v:' + s.name + '@' + where;
+        if (!undefinedSeen.has(key)) {
+          undefinedSeen.add(key);
+          errors.push({ kind: 'undefined', name: s.name, fn: where, loc, lines: [`/usr/bin/ld: /tmp/${tmpName(tu.file)}.o: in function \`${where}':`, `${tu.file}:(.text+0x${(0x20 + (loc ? loc.line : 0) * 9).toString(16)}): undefined reference to \`${s.name}'`] });
+        }
+      }
+    };
+    for (const f of tu.funcs) {
+      walkStmt(f.body, (e) => {
+        if (e.op === 'call' && e.fn && e.fn.op === 'addr' && e.fn.e && e.fn.e.op === 'var') {
+          resolveSym(e.fn.e.sym, f.name, e.loc, true, e.args);
+          e.fn.e._called = true;
+        } else if (e.op === 'var' && !e._called) resolveSym(e.sym, f.name, e.loc, false);
+      });
+    }
+    for (const s of tu.globals) {
+      if (!s.init) continue;
+      for (const it of s.init) if (it.cval && it.cval.k === 'addr') {
+        const t = it.cval.target;
+        if (t.kind === 'var' || t.kind === 'func') resolveSym(t.sym, s.name, s.tok, false);
+      }
+    }
+  }
+  // main
+  const mainRec = gFuncs.get('main');
+  if (!mainRec) {
+    errors.unshift({ kind: 'nomain', name: 'main', lines: [
+      '/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o: in function `_start\':',
+      '(.text+0x1b): undefined reference to `main\''] });
+  }
+  if (errors.length) return { errors };
+  // placement (adresses relatives à chaque segment)
+  let textOff = 0;
+  for (const r of funcs) { r.off = textOff; textOff += r.size; }
+  let ro = 4; // _IO_stdin_used
+  const strEnt = new Map(); // tu → [off]
+  for (const tu of tus) {
+    const offs = [];
+    for (const b of tu.strings) { offs.push(ro); ro += b.length; }
+    strEnt.set(tu.file, { offs, strings: tu.strings });
+  }
+  let data = 0, bss = 1; // « completed.0 » au début de .bss
+  for (const v of vars) {
+    const isConst = v.type.cnst && v.init && !(v.init.some((it) => it.cval && it.cval.k === 'addr'));
+    const zero = !v.init || v.init.every((it) => (it.bytes ? it.bytes.every((b) => b === 0) : it.cval && it.cval.k !== 'addr' && (it.cval.k === 'flt' ? Object.is(it.cval.v, 0) : it.cval.v === 0n)));
+    let a = v.align;
+    if (v.type.k === 'array' || isAgg(v.type)) { if (v.size >= 32 && ps === 8) a = Math.max(a, 32); else if (v.size >= 16 && ps === 8) a = Math.max(a, 16); }
+    if (isConst) { ro = CC.alignUp(ro, a); v.seg = 'rodata'; v.off = ro; ro += v.size; }
+    else if (zero) { bss = CC.alignUp(bss, a); v.seg = 'bss'; v.off = bss; bss += v.size; }
+    else { data = CC.alignUp(data, a); v.seg = 'data'; v.off = data; data += v.size; }
+  }
+  const prog = { M, T, tus, funcs, vars, gFuncs, gVars, mainRec, strEnt, usedLib, siteCount: 0,
+    sizes: { text: textOff, rodata: ro, data: CC.alignUp(data, 16), bss } };
+  return { errors: [], prog };
+}
+function tmpName(file) {
+  // nom de fichier temporaire stable façon gcc (/tmp/ccXXXXXX.o)
+  let h = 5381;
+  for (const ch of file) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let s = 'cc';
+  for (let i = 0; i < 6; i++) { s += A[h % A.length]; h = Math.floor(h / A.length) + i * 7919; }
+  return s;
+}
+
+/* ---------- chargement en mémoire (une fois par exécution : les adresses changent avec l'ASLR) ---------- */
+function load(rt, prog) {
+  const ps = rt.ps;
+  const T = prog.T;
+  const funcObj = new Map(); // rec → objet « fonction »
+  const libObj = new Map();  // nom → objet
+  for (const r of prog.funcs) {
+    const a = rt.text.base + rt.textFirst + r.off;
+    const o = rt.addStatic({ id: ++rt.objId, kind: 'func', base: a, size: r.size, end: a + r.size, seg: rt.text, st: LIVE, name: r.name, rec: r, hidden: true });
+    funcObj.set(r, o);
+    rt.funcByAddr.set(a, o);
+  }
+  // chaînes littérales (rodata)
+  const strP = new Map();
+  for (const [file, e] of prog.strEnt) {
+    const arr = [];
+    e.strings.forEach((b, i) => {
+      const a = rt.rodata.base + e.offs[i];
+      rt.rodata.u8.set(b, a - rt.rodata.base);
+      const o = rt.addStatic({ id: ++rt.objId, kind: 'str', base: a, size: b.length, end: a + b.length, seg: rt.rodata, st: LIVE, name: null, text: CC.bytesStr ? CC.bytesStr(b.slice(0, -1)) : '', hidden: true });
+      arr.push(P(a, o));
+    });
+    strP.set(file, arr);
+  }
+  // variables globales et static
+  const bssBase = CC.alignUp(rt.dataStart + prog.sizes.data, 16);
+  for (const v of prog.vars) {
+    const seg = v.seg === 'rodata' ? rt.rodata : rt.data;
+    const a = v.seg === 'rodata' ? rt.rodata.base + v.off : v.seg === 'data' ? rt.dataStart + v.off : bssBase + v.off;
+    const nm = v.staticLocal ? v.name : v.name;
+    v.obj = rt.addStatic({ id: ++rt.objId, kind: 'global', base: a, size: v.size, end: a + v.size, seg, st: LIVE, name: nm, type: v.type, fnName: v.staticLocal ? v.fnName : null, staticLocal: v.staticLocal, hidden: false });
+    v.p = P(a, v.obj);
+  }
+  const libFunc = (name) => {
+    if (libObj.has(name)) return libObj.get(name);
+    const impl = CC.LIBC[name];
+    let h = 0; for (const ch of name) h = (h * 131 + ch.charCodeAt(0)) >>> 0;
+    const a = rt.libBase + 0x28000 + (h % 0x150000) * 16;
+    const o = { id: ++rt.objId, kind: 'func', base: a, size: 16, end: a + 16, seg: rt.lib, st: LIVE, name, lib: { name, fn: impl }, hidden: true };
+    rt.funcByAddr.set(a, o);
+    libObj.set(name, o);
+    return o;
+  };
+  const libVars = new Map();
+  const libVarP = (name) => {
+    if (libVars.has(name)) return libVars.get(name);
+    let p = NULLP;
+    if (rt.stdP && rt.stdP[name]) {
+      const o = rt.libAlloc(ps, { name, kind: 'lib' });
+      const pp = P(o.base, o);
+      rt.st(pp, CC.LDK.ptr, ps, rt.stdP[name], null);
+      p = pp;
+    }
+    libVars.set(name, p);
+    return p;
+  };
+  const recOf = (sym) => {
+    if (sym.def) return prog.funcs.find((r) => r.f === sym.def) || null;
+    if (sym.link) return sym.link;
+    return prog.gFuncs.get(sym.name) || null;
+  };
+  const ld = {
+    recs: prog.funcs,
+    varP(sym) {
+      if (sym.ent && sym.ent.p) return sym.ent.p;
+      if (sym.lib || rt.stdP[sym.name]) return libVarP(sym.name);
+      const e = prog.gVars.get(sym.name);
+      if (e) return e.p;
+      throw new Error('Simulateur : variable globale introuvable ' + sym.name);
+    },
+    funcRef(sym) {
+      const r = recOf(sym);
+      if (r) return { rec: r };
+      const o = libFunc(sym.name);
+      return { lib: o.lib };
+    },
+    funcP(sym) {
+      const r = recOf(sym);
+      if (r) { const o = funcObj.get(r); return P(o.base, o); }
+      const o = libFunc(sym.name);
+      return P(o.base, o);
+    },
+    strP(file, sid) { return strP.get(file)[sid]; }
+  };
+  // valeurs initiales des globales
+  for (const v of prog.vars) {
+    const seg = v.obj.seg, i0 = v.obj.base - seg.base;
+    seg.u8.fill(0, i0, i0 + v.size);
+    seg.init.fill(1, i0, i0 + v.size);
+    if (!v.init) continue;
+    for (const it of v.init) {
+      if (it.bytes) { const n = Math.min(it.bytes.length, it.size == null ? it.bytes.length : it.size); seg.u8.set(it.bytes.slice(0, n), i0 + it.off); continue; }
+      const c = it.cval;
+      const t = it.type;
+      const a = v.obj.base + it.off, i = i0 + it.off;
+      if (c.k === 'addr') {
+        let p;
+        const tg = c.target;
+        if (tg.kind === 'str') p = ld.strP(tg.tu, tg.sid);
+        else if (tg.kind === 'func') p = ld.funcP(tg.sym);
+        else p = ld.varP(tg.sym);
+        const q = P(p.a + c.off, p.o);
+        if (ps === 8) { seg.dv.setUint32(i, q.a >>> 0, true); seg.dv.setUint32(i + 4, Math.floor(q.a / 4294967296) >>> 0, true); }
+        else seg.dv.setUint32(i, q.a >>> 0, true);
+        seg.prov.set(a, q);
+        continue;
+      }
+      const k = CC.kindOf(t);
+      let val = c.v;
+      if (isFlt(t)) val = Number(c.k === 'int' ? Number(c.v) : c.v);
+      else if (isPtr(t)) val = c.k === 'int' ? P(Number(BigInt.asUintN(64, c.v)), null) : P(0, null);
+      else val = CC.canon(c.k === 'flt' ? BigInt(Math.trunc(c.v)) : c.v);
+      const saveRo = seg.ro; seg.ro = false;
+      rt.st(P(a, v.obj), k, t.size, val, null);
+      seg.ro = saveRo;
+    }
+  }
+  return ld;
+}
+
+/* ---------- arguments de main (en haut de la pile) ---------- */
+function setupArgs(rt, args) {
+  const ps = rt.ps, seg = rt.stack;
+  let top = rt.stackTop - 0x10 - Math.floor(rt.rng() * 0x80) * 0x10;
+  const objs = [];
+  const strs = [];
+  for (const s of args) {
+    const b = CC.strBytes(s).concat([0]);
+    top -= b.length;
+    seg.u8.set(b, top - seg.base); seg.init.fill(1, top - seg.base, top - seg.base + b.length);
+    const o = { id: ++rt.objId, kind: 'argv', base: top, size: b.length, end: top + b.length, seg, st: LIVE, name: `argv[${strs.length}]`, hidden: true };
+    objs.push(o); strs.push(P(top, o));
+  }
+  top = Math.floor(top / 16) * 16 - 0x100; // environnement, vecteur auxiliaire…
+  const n = args.length;
+  const arrSize = (n + 1) * ps;
+  top = Math.floor((top - arrSize) / 16) * 16;
+  const arr = { id: ++rt.objId, kind: 'argv', base: top, size: arrSize, end: top + arrSize, seg, st: LIVE, name: 'argv', hidden: true };
+  objs.push(arr);
+  for (let i = 0; i <= n; i++) {
+    const p = i < n ? strs[i] : NULLP;
+    const a = top + i * ps;
+    if (ps === 8) { seg.dv.setUint32(a - seg.base, p.a >>> 0, true); seg.dv.setUint32(a - seg.base + 4, Math.floor(p.a / 4294967296) >>> 0, true); }
+    else seg.dv.setUint32(a - seg.base, p.a >>> 0, true);
+    if (p.o) seg.prov.set(a, p);
+  }
+  seg.init.fill(1, top - seg.base, top - seg.base + arrSize);
+  rt.argvObjs = objs;
+  rt.sp = top - 0x10 - 0x80; // __libc_start_main et ses amis utilisent un peu de pile
+  rt.sp = Math.floor(rt.sp / 16) * 16;
+  return P(top, arr);
+}
+
+/* ---------- messages de fin ---------- */
+const ABORT_MSG = {
+  'stack-smash': '*** stack smashing detected ***: terminated\n',
+  'double-free': 'free(): double free detected in tcache 2\n',
+  'double-free-big': 'double free or corruption (!prev)\n',
+  'invalid-free': 'free(): invalid pointer\n',
+  'invalid-realloc': 'realloc(): invalid pointer\n',
+  'realloc-freed': 'realloc(): invalid pointer\n',
+  'bad-size': 'free(): invalid size\n',
+  'file-closed': 'free(): double free detected in tcache 2\n',
+  'file-freed': 'free(): double free detected in tcache 2\n'
+};
+const SIG = { segv: { sig: 'SIGSEGV', num: 11, shell: 'Segmentation fault (core dumped)' },
+  fpe: { sig: 'SIGFPE', num: 8, shell: 'Floating point exception (core dumped)' },
+  abort: { sig: 'SIGABRT', num: 6, shell: 'Aborted (core dumped)' } };
+CC.SIGNALS = SIG;
+
+/* ---------- exécution ---------- */
+// opts : {stdin, stdinClosed, args:[...], files:[{name,data}], seed, aslr, trace, maxSteps, maxMs, strict, tty, progName, echoInput, now}
+CC.run = function (prog, opts) {
+  opts = opts || {};
+  prog.siteCount = prog.siteCount || 0;
+  const rt = new CC.Runtime(prog, { seed: opts.seed, aslr: opts.aslr, maxSteps: opts.maxSteps, maxMs: opts.maxMs, trace: opts.trace, traceLimit: opts.traceLimit, strict: opts.strict, failAlloc: opts.failAlloc, onOutput: opts.onOutput, echoInput: opts.echoInput });
+  rt.mapSegments(prog.sizes);
+  CC.setupLibc(rt, opts);
+  const ld = load(rt, prog);
+  const gen = new CC.Gen(rt, prog, ld);
+  const res = { exitCode: null, signal: null, trap: null, steps: 0, events: rt.events, needInput: false, timeout: false, internal: null, rt };
+  try {
+    gen.compileAll();
+  } catch (e) {
+    res.internal = e.message || String(e);
+    res.exitCode = 1;
+    return finish(rt, res);
+  }
+  const progName = opts.progName || './a.out';
+  const argv = setupArgs(rt, [progName].concat(opts.args || []));
+  const main = prog.mainRec;
+  const mainSite = { id: 0, loc: { file: main.tu, line: main.f.line, col: 1 }, fn: '__libc_start_call_main', retAddr: rt.ps === 8 ? rt.libBase + 0x29d90 : rt.libBase + 0x21519 };
+  const np = main.f.params.length;
+  const mainArgs = np >= 2 ? [1 + (opts.args || []).length, argv] : np === 1 ? [1 + (opts.args || []).length] : [];
+  const ctx = { site: mainSite, types: main.f.params.map((s) => s.type), nfixed: np, variadic: false, name: 'main', ret: prog.T.int };
+  let exited = false;
+  const runAtexit = () => {
+    while (rt.atexitFns.length) {
+      const fp = rt.atexitFns.pop();
+      rt.callPtr(fp, [], mainSite, { site: mainSite, types: [], nfixed: 0, variadic: false, name: '(atexit)', ret: prog.T.void });
+    }
+  };
+  try {
+    const r = rt.invoke(main, mainArgs, mainSite, ctx);
+    res.exitCode = (typeof r === 'number' ? r : Number(r || 0)) & 255;
+    exited = true;
+    runAtexit();
+    CC.flushAll(rt);
+  } catch (e) {
+    try {
+      handleTrap(e, rt, res, runAtexit, exited);
+    } catch (e2) {
+      handleTrap(e2, rt, res, () => {}, true);
+    }
+  }
+  return finish(rt, res);
+};
+function handleTrap(e, rt, res, runAtexit) {
+  if (!(e instanceof Trap)) {
+    if (e instanceof RangeError && /call stack/i.test(e.message)) {
+      // récursion trop profonde pour le navigateur : on la traite comme un débordement de pile
+      res.signal = SIG.segv; res.trap = { kind: 'stack', info: { why: 'js-stack' } };
+      res.exitCode = 128 + 11;
+      return;
+    }
+    res.internal = (e && e.message) || String(e);
+    res.internalStack = e && e.stack;
+    res.exitCode = 1;
+    return;
+  }
+  res.trap = { kind: e.kind, info: e.info };
+  switch (e.kind) {
+    case 'exit':
+      res.exitCode = e.info.code;
+      runAtexit();
+      CC.flushAll(rt);
+      res.exitedInFunction = rt.frames.length > 0;
+      return;
+    case 'input':
+      res.needInput = true;
+      CC.flushAll(rt);
+      return;
+    case 'steps': case 'time':
+      res.timeout = true;
+      try { CC.flushAll(rt); } catch (e2) { /* sortie déjà pleine */ }
+      return;
+    case 'output':
+      res.outputLimit = true;
+      res.timeout = true;
+      return;
+    case 'memerr':
+      res.memerr = e.info.event;
+      res.exitCode = 1;
+      return;
+    case 'stack':
+      res.signal = SIG.segv; res.exitCode = 139;
+      return;
+    case 'segv': res.signal = SIG.segv; res.exitCode = 139; return;
+    case 'fpe': res.signal = SIG.fpe; res.exitCode = 136; return;
+    case 'abort': {
+      const m = ABORT_MSG[e.info.why];
+      if (m) rt.emit(2, CC.strBytes(m));
+      res.signal = SIG.abort; res.exitCode = 134;
+      return;
+    }
+  }
+  res.internal = 'arrêt inconnu ' + e.kind;
+}
+function finish(rt, res) {
+  const dec = (fd) => {
+    const b = [];
+    for (const c of rt.out) if (fd === null || c.fd === fd) for (const x of c.bytes) b.push(x);
+    return CC.decodeUtf8 ? CC.decodeUtf8(b) : String.fromCharCode(...b);
+  };
+  res.out = rt.out;
+  res.stdout = dec(1);
+  res.stderr = dec(2);
+  res.terminal = dec(null);
+  if (res.signal) res.shell = res.signal.shell;
+  res.steps = rt.steps;
+  res.events = rt.events;
+  res.trace = rt.trace;
+  res.traceTruncated = rt.traceTruncated;
+  res.stats = rt.stats;
+  res.files = rt.files;
+  res.filesChanged = !!rt.filesChanged;
+  try {
+    if (!res.needInput && !res.timeout && !res.internal && (res.exitCode !== null || res.signal)) {
+      const lk = rt.leakCheck(!!res.exitedInFunction || !!res.signal);
+      // les tampons de stdin/stdout sont libérés par la glibc à la fin (valgrind ne les compte pas)
+      lk.blocks = lk.blocks.filter((b) => !b.lib || !b.lib.reachable || /FILE/.test(b.lib.what || ''));
+      lk.inUse = lk.blocks.reduce((s, b) => s + b.size, 0);
+      lk.inUseBlocks = lk.blocks.length;
+      res.leaks = lk;
+    }
+  } catch (e) { res.leaks = null; }
+  res.inputUsed = rt.input ? rt.input.pos : 0;
+  return res;
+}
+
+/* ---------- raccourci : compiler puis exécuter ---------- */
+CC.exec = function (src, opts) {
+  opts = opts || {};
+  const files = typeof src === 'string' ? [{ name: opts.file || 'main.c', src }] : src;
+  const b = CC.build(files, opts);
+  if (!b.ok) return { build: b, run: null };
+  return { build: b, run: CC.run(b.prog, opts) };
+};
+
+/* décodage UTF-8 tolérant (octets invalides → caractère de remplacement) */
+CC.decodeUtf8 = function (bytes) {
+  if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8', { fatal: false }).decode(Uint8Array.from(bytes));
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return s;
+};
+
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -812,6 +812,12 @@ class Runtime {
   /* ---------- sorties ---------- */
   emit(fd, bytes) {
     if (!bytes.length) return;
+    const max = this.o.maxOut || 200000;
+    if (this.outBytes + bytes.length > max) {
+      const keep = Math.max(0, max - this.outBytes);
+      if (keep) { this.out.push({ fd, bytes: bytes.slice(0, keep) }); this.outBytes += keep; }
+      throw new Trap('output', { max, stack: this.callStack(null) });
+    }
     this.out.push({ fd, bytes: bytes.slice() });
     this.outBytes += bytes.length;
     if (this.onOutput) this.onOutput(fd, bytes);

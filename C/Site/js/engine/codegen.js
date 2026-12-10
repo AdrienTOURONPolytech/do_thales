@@ -1181,6 +1181,17 @@ class Gen {
       const ref = this.ld.funcRef(target);
       if (ref.lib) {
         const lib = ref.lib;
+        // gcc calcule lui-même strcmp sur deux chaînes littérales (résultat -1, 0 ou 1)
+        if ((lib.name === 'strcmp' || lib.name === 'strncmp') && n >= 2) {
+          const lit = (a) => { while (a && a.op === 'conv') a = a.e; if (a && a.op === 'decay') a = a.e; return a && a.op === 'str' ? a.bytes : null; };
+          const x = lit(e.args[0]), y = lit(e.args[1]);
+          const lim = lib.name === 'strncmp' ? (e.args[2].op === 'num' ? Number(e.args[2].v) : null) : Infinity;
+          if (x && y && lim !== null) {
+            let r = 0;
+            for (let i = 0; i < Math.min(lim, Math.max(x.length, y.length)); i++) { const c = (x[i] || 0) - (y[i] || 0); if (c) { r = c < 0 ? -1 : 1; break; } if (!x[i]) break; }
+            return () => r;
+          }
+        }
         if (!co) return (F) => { rt.libcall(lib, evalArgs(F), ctx); return undefined; };
         return (F) => co(rt.libcall(lib, evalArgs(F), ctx));
       }
