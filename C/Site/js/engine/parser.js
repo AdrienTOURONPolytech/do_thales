@@ -28,6 +28,8 @@ const TYPE_KW = new Set(['void', 'char', 'short', 'int', 'long', 'float', 'doubl
   '__restrict', 'inline', '__inline', '_Noreturn', '__extension__', '__attribute__', '_Alignas']);
 
 const L = (t) => ({ file: t.file, line: t.line, col: t.col, ecol: t.ecol || t.col + 1 });
+// texte d'un accès « t[i] » pour les messages
+const exprNameAcc = (u) => { try { return CC.exprName ? CC.exprName(u.acc) : u.sym.name; } catch (e) { return u.sym.name; } };
 
 function tokDescGcc(t) {
   if (!t || t.k === 'eof') return 'at end of input';
@@ -796,6 +798,8 @@ class Parser {
       const r = this.initializer(sym.type, d, false);
       // gcc situe une lecture fautive dans une initialisation sur le nom de la variable déclarée
       for (const u of this.curUses) if (!u.fullLoc) u.fullLoc = L(d.tok);
+      // « int m = t[0]; » (case lue telle quelle, sans conversion) : idem pour une case de tableau / un champ
+      if (r.list && r.list.length === 1 && r.list[0].expr && r.list[0].expr.aggRoot && !r.list[0].expr.directLoc) r.list[0].expr.directLoc = L(d.tok);
       if (savedUses) savedUses.push(...this.curUses);
       this.curUses = savedUses;
       sym.type = r.type; init = r.list; zero = r.zero;
@@ -1342,7 +1346,7 @@ class Parser {
   funcDef(attr, d) {
     const sym = this.declareFunc(d, attr, true);
     const ft = d.type;
-    const fn = { name: d.name, sym, tok: d.tok, line: d.tok.line, ret: ft.ret, locals: [], params: [], statics: [], labels: new Map(), gotos: [], loops: 0, switches: [], hasVLA: false, cond: 0, early: false, loopStack: [], loopN: 0, header: null };
+    const fn = { name: d.name, sym, tok: d.tok, line: d.tok.line, ret: ft.ret, locals: [], params: [], statics: [], labels: new Map(), gotos: [], loops: 0, switches: [], hasVLA: false, cond: 0, early: false, loopStack: [], loopN: 0, header: null, calls: [] };
     this.fn = fn;
     this.pushScope();
     if (ft.paramScopeTags) for (const [k, v] of ft.paramScopeTags) this.scope.tags.set(k, v);
@@ -1371,10 +1375,15 @@ class Parser {
     this.tu.funcs.push(f);
   }
   postFunction(f, fn) {
+    // gcc émet ces avertissements plus tard (après l'analyse de tout le fichier) : retours manquants
+    // de toutes les fonctions, puis fonctions static inutilisées, puis valeurs non initialisées
+    this.rtDiags = this.rtDiags || []; this.unDiags = this.unDiags || [];
+    const a0 = this.diags.length;
     // retour manquant
     if (!isVoid(f.type.ret) && !f.sym.isMain && !this.alwaysReturns(f.body)) {
       this.warn(f.body.endLoc, 'return-type', `La fonction « ${f.name} » peut se terminer sans « return » : dans ce cas la valeur renvoyée est indéterminée. Ajoute un return à la fin (ou dans tous les cas du if/else).`, 'control reaches end of non-void function');
     }
+    this.rtDiags.push(...this.diags.splice(a0));
     // variables inutilisées (gcc les signale de la dernière à la première)
     for (let i = fn.locals.length - 1; i >= 0; i--) {
       const s = fn.locals[i];
@@ -1390,13 +1399,14 @@ class Parser {
         else this.warn(s.declLoc || s.tok, 'unused-parameter', `Le paramètre « ${s.name} » n'est jamais utilisé dans la fonction.`, `unused parameter '${s.name}'`);
       }
     }
+    const b0 = this.diags.length;
     // variables lues sans avoir reçu de valeur (règles de gcc -O0 : aucune affectation ne peut atteindre la lecture)
     for (const s of fn.locals) {
       if (s.hasInit || s.addrTaken || !isScalar(s.type) || !s.uses) continue;
       const defs = s.defs || [];
       let hit = null, maybe = false;
       for (const u of s.uses) {
-        if (typeof u !== 'object' || u.seq == null) continue;
+        if (typeof u !== 'object' || u.seq == null || u.uneval) continue;
         const before = defs.some((d) => d.seq < u.seq);
         const inLoop = defs.some((d) => d.seq > u.seq && u.loops && u.loops.some((id) => d.loops && d.loops.includes(id)));
         if (!before && !inLoop) { hit = u; maybe = !u.always; break; }
@@ -1408,6 +1418,48 @@ class Parser {
       else this.warn(hit.fullLoc || hit.stmtLoc || hit.loc, 'uninitialized', `La variable « ${s.name} » est utilisée sans avoir reçu de valeur : son contenu est indéterminé (ce qui traînait en mémoire).`, `'${s.name}' is used uninitialized`);
       this.note(s.tok, 'Déclarée ici, sans valeur initiale.', `'${s.name}' was declared here`);
     }
+    // tableaux et structures locaux : gcc suit chaque case / champ (indices constants) séparément
+    const alias = (a, b) => {
+      for (let k = 0; k < Math.min(a.length, b.length); k++) {
+        const x = a[k], y = b[k];
+        if (typeof x === 'object' && x.any) continue;
+        if (typeof y === 'object' && y.any) continue;
+        if (typeof x === 'number' && typeof y === 'number' && x !== y) return false;
+        if (x.f && y.f && x.f !== y.f) return false;
+      }
+      return true;
+    };
+    for (const s of fn.locals) {
+      if (s.hasInit || s.addrTaken || s.aggEsc || !s.uses || !(s.type.k === 'array' || isAgg(s.type))) continue;
+      // un tableau indexé par une variable (t[i]) est « adressable » pour gcc : tout appel de fonction
+      // susceptible d'écrire en mémoire (scanf, getchar, fonction perso…) peut alors l'avoir rempli
+      const defs = (s.defs || []).concat(s.varIdx ? (fn.calls || []).filter((c) => c.clob) : []);
+      let hit = null, maybe = false, path = null;
+      for (const u of s.uses) {
+        if (typeof u !== 'object' || u.seq == null || u.uneval) continue;
+        let p;
+        if (u.acc) { if (!isScalar(u.acc.type)) continue; p = u.acc.aggPath; }
+        else if (u.wholeRead) p = [];
+        else continue;
+        const al = (d) => alias(d.path || [], p);
+        const before = defs.some((d) => d.seq < u.seq && al(d));
+        const inLoop = defs.some((d) => d.seq > u.seq && al(d) && u.loops && u.loops.some((id) => d.loops && d.loops.includes(id)));
+        if (!before && !inLoop) { hit = u; maybe = !u.always; path = p; break; }
+        if (!before && u.header && u.always) { hit = u; maybe = false; path = p; break; }
+      }
+      if (!hit) continue;
+      const lastF = path.map((c) => !!(c && c.f)).lastIndexOf(true);
+      const nm = s.name + path.slice(0, lastF + 1).map((c) => c.f ? '.' + c.f : '[' + (typeof c === 'object' ? c.text : c) + ']').join('');
+      const loc = hit.wholeRead || (hit.acc && (hit.acc.callLoc || hit.acc.directLoc || hit.acc.accLoc)) || hit.loc;
+      let fr;
+      if (nm !== s.name) fr = maybe ? `Le champ « ${nm} » peut être lu avant d'avoir reçu une valeur (aucune affectation ne le remplit forcément avant) : son contenu serait indéterminé.` : `Le champ « ${nm} » est lu alors qu'aucune valeur n'y a été rangée : son contenu est indéterminé (ce qui traînait en mémoire).`;
+      else if (s.type.k === 'array') { const c = exprNameAcc(hit); fr = maybe ? `La case « ${c} » du tableau « ${s.name} » peut être lue avant d'avoir reçu une valeur (aucune affectation ne la remplit forcément avant) : son contenu serait indéterminé.` : `La case « ${c} » du tableau « ${s.name} » est lue alors qu'aucune valeur n'y a été rangée : son contenu est indéterminé (ce qui traînait en mémoire).`; }
+      else fr = `La structure « ${s.name} » est copiée alors qu'aucun de ses champs n'a reçu de valeur : son contenu est indéterminé.`;
+      if (maybe) this.warn(loc, 'maybe-uninitialized', fr, `'${nm}' may be used uninitialized`);
+      else this.warn(loc, 'uninitialized', fr, `'${nm}' is used uninitialized`);
+      this.note(s.tok, 'Déclaré ici, sans valeur initiale.', `'${s.name}' declared here`);
+    }
+    this.unDiags.push(...this.diags.splice(b0));
   }
   alwaysReturns(s) {
     if (!s) return false;
@@ -1482,11 +1534,13 @@ class Parser {
       if (this.accept(';')) { continue; }
       this.declaration(true);
     }
+    this.diags.push(...(this.rtDiags || []));
     // fonctions static jamais utilisées
     for (const s of this.tu.syms) {
       if (s.kind === 'func' && s.static && s.defined && s.refs === 0 && !s.lib) this.warn(s.tok, 'unused-function', `La fonction static « ${s.name} » n'est jamais utilisée.`, `'${s.name}' defined but not used`);
       if (s.kind === 'func' && s.static && !s.defined && s.refs > 0 && !s.lib) this.warn(s.tok, 'pedantic', `La fonction static « ${s.name} » est utilisée mais jamais définie.`, `'${s.name}' used but never defined`);
     }
+    this.diags.push(...(this.unDiags || []));
     return this.tu;
   }
 }

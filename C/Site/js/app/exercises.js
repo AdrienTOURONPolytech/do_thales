@@ -333,7 +333,11 @@ R.code = function (ex, done, ctx) {
   const el = h('div.ex-code');
   const left = h('div.ex-statement', h('div.md', { html: UI.md(ex.q) }));
   if (ex.example) left.appendChild(h('div.md', { html: UI.md('**Exemple d\'exécution :**\n```term\n' + ex.example + '\n```') }));
-  const ws = new Workspace({ file: ex.file || 'main.c', code: saved != null ? saved : (ex.starter || ''), tests: true, extraFiles: ex.files, onChange: (v) => Store().saveCode(ex.id, v), paper: ctx && ctx.paper });
+  const file = ex.file || 'main.c';
+  // ex.run : commande d'exécution (ex. « ./main kayak » ou « ./main < mots.txt »), après la compilation
+  const runCmd = ex.run ? `gcc -Wall -Wextra ${file} -o ${file.replace(/\.c$/, '')} -lm && ${ex.run}` : undefined;
+  const ws = new Workspace({ file, code: saved != null ? saved : (ex.starter || ''), tests: true, extraFiles: ex.files, runCmd, onChange: (v) => Store().saveCode(ex.id, v), paper: ctx && ctx.paper });
+  if (ex.run) ws.runBtn.title = 'Compiler puis lancer : ' + ex.run + ' (Ctrl+Entrée)';
   const checkBtn = h('button.btn.btn-primary', { onclick: () => check() }, UI.icon('check'), 'Vérifier');
   ws.actions.appendChild(checkBtn);
   ws.actions.appendChild(h('button.btn.btn-icon', { title: 'Revenir au code de départ', onclick: () => { if (confirmBox(ws.el, 'Effacer ton code et revenir au code de départ ?', () => { ws.code = ex.starter || ''; Store().saveCode(ex.id, ws.code); })) { /* rien */ } } }, UI.icon('reset')));

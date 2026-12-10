@@ -102,9 +102,11 @@ CC.exprName = exprName;
 P.exprName = exprName;
 
 /* ---------- valeurs ---------- */
-P.rval = function (e) {
+P.rval = function (e, forIndex) {
   if (e.type.k === 'array') {
     if (e.op === 'var') e.sym.decayed = true;
+    // tableau local qui « s'échappe » (passé à une fonction, copié dans un pointeur…) : on ne suit plus son contenu
+    if (!forIndex) { if (e.op === 'var') e.sym.aggEsc = true; else if (e.aggRoot) e.aggRoot.sym.aggEsc = true; }
     return { op: 'decay', type: this.T.ptr(e.type.of), e, loc: e.loc, paren: e.paren };
   }
   if (e.type.k === 'func') return { op: 'addr', type: this.T.ptr(e.type), e, loc: e.loc, paren: e.paren, fdecay: true };
@@ -143,11 +145,26 @@ P.assign = function () {
   }
   return l;
 };
-P.markSet = function (sym, keep) {
+P.markSet = function (sym, keep, path) {
   if (!keep) sym.set = true;
   const seq = this.useSeq = (this.useSeq || 0) + 1;
   if (sym.setSeq == null) sym.setSeq = seq;
-  (sym.defs || (sym.defs = [])).push({ seq, loops: this.fn && this.fn.loopStack ? this.fn.loopStack.map((l) => l.id) : [] });
+  (sym.defs || (sym.defs = [])).push({ seq, loops: this.fn && this.fn.loopStack ? this.fn.loopStack.map((l) => l.id) : [], path });
+};
+/* accès à une case / un champ d'un tableau ou d'une structure locale : on retient le chemin
+   (indices constants, « * » pour un indice variable, noms de champs) pour l'avertissement
+   « used uninitialized » de gcc, qui suit les cases séparément */
+P.aggTrack = function (node, base, comp, caret, endTok) {
+  let root = null, path;
+  if (base.op === 'var' && base.sym.kind === 'local' && (base.type.k === 'array' || isAgg(base.type))) { root = base; path = [comp]; }
+  else if (base.aggRoot && (base.type.k === 'array' || isAgg(base.type))) { root = base.aggRoot; path = base.aggPath.concat([comp]); }
+  if (!root) return;
+  node.aggRoot = root; node.aggPath = path;
+  if (typeof comp === 'object' && comp.any) root.sym.varIdx = true;
+  const loc = Object.assign({}, caret);
+  if (root.loc && endTok && root.loc.line === caret.line && endTok.line === caret.line) { loc.rcol = root.loc.col; loc.ecol = endTok.ecol; }
+  node.accLoc = loc;
+  root.acc = node;
 };
 /* lectures dans une partie évaluée sous condition (droite de && / ||, branches de ?:) : gcc y situe
    l'avertissement « may be used uninitialized » sur l'opérateur */
@@ -274,7 +291,8 @@ P.unary = function () {
       this.next(); ty = this.typeName(); this.expect(')');
       if (this.is('{')) { e = this.postfix(this.compoundLiteral(ty, t)); ty = e.type; }
     } else {
-      e = this.unary();
+      this.inSizeof = (this.inSizeof || 0) + 1;
+      try { e = this.unary(); } finally { this.inSizeof--; }
       ty = e.type;
       if (e.op === 'var' && e.sym.kind === 'param' && e.sym.wasArray && !isAlign) {
         this.warn(e.loc, 'sizeof-array-argument', `Piège : « ${e.sym.name} » est un paramètre déclaré comme tableau, mais en C un tableau passé à une fonction devient un POINTEUR. sizeof(${e.sym.name}) donne donc la taille d'un pointeur (${this.M.ptr} octets), pas celle du tableau. Passe la taille en paramètre.`, `'sizeof' on array function parameter '${e.sym.name}' will return size of ${gt(e.type)}`);
@@ -378,7 +396,9 @@ P.primary = function () {
     const e = this.expr();
     if (!this.is(')')) this.missing(')', `Il manque une parenthèse fermante « ) » ${CC.tokDescFr(this.tok)} (parenthèse ouverte ligne ${t.line}, colonne ${t.col}).`, `expected ')' ${CC.tokDescGcc(this.tok)}`);
     this.next();
-    return Object.assign({}, e, { paren: (e.paren || 0) + 1 });
+    const pe = Object.assign({}, e, { paren: (e.paren || 0) + 1 });
+    if (e.aggRoot && e.aggRoot.acc === e) e.aggRoot.acc = pe;
+    return pe;
   }
   if (t.k === 'num') {
     this.next();
@@ -435,6 +455,7 @@ P.primary = function () {
       // ordre d'apparition, et « toujours exécutée » (ni dans un if, une boucle, après un return possible…)
       node.seq = this.useSeq = (this.useSeq || 0) + 1;
       node.always = !!this.fn && !this.fn.cond && !this.fn.early;
+      if (this.inSizeof) node.uneval = true;
       if (this.scStack && this.scStack.length) this.scStack[this.scStack.length - 1].push(node);
       if (this.fn && this.fn.loopStack) { node.loops = this.fn.loopStack.map((l) => l.id); if (this.fn.header) node.header = this.fn.header.id; }
     }
@@ -537,12 +558,13 @@ P.mkAddr = function (e, t) {
 };
 P.markAddr = function (e) {
   if (e.op === 'var') { e.sym.addrTaken = true; this.markSet(e.sym); }
+  else if (e.aggRoot) this.markAddr(e.aggRoot);
   else if (e.op === 'member' && !e.arrow) this.markAddr(e.e);
   else if (e.op === 'deref' && e.e.op === 'decay') this.markAddr(e.e.e);
   else if (e.op === 'deref' && e.idx && e.idx.base.op === 'decay') this.markAddr(e.idx.base.e);
 };
 P.mkIndex = function (base, idx, t) {
-  let b = this.rval(base), i = this.rval(idx);
+  let b = this.rval(base, true), i = this.rval(idx);
   this.needValue(b); this.needValue(i);
   if (!isPtr(b.type) && isPtr(i.type)) { const x = b; b = i; i = x; }
   if (!isPtr(b.type)) {
@@ -563,6 +585,7 @@ P.mkIndex = function (base, idx, t) {
   const d = { op: 'deref', type: b.type.to, e: p, loc: L(t), idx: { base: base.op === 'decay' ? base : base, index: idx } };
   d.loc = base.loc || L(t);
   d.bracketLoc = L(t);
+  if (base.type.k === 'array') this.aggTrack(d, base, cv !== null ? Number(cv) : { any: true, text: exprName(idx) }, L(t), this.prev);
   return d;
 };
 P.mkPtrAdd = function (p, i, op, t) {
@@ -592,7 +615,9 @@ P.mkMember = function (base, nt, arrow, t) {
   if (!isAgg(st)) this.err(L(t), `« ${exprName(base)} » est un ${ts(st)}, pas une structure : il n'a pas de champ « ${nt.s} ».`, `request for member '${nt.s}' in something not a structure or union`);
   if (!st.complete) this.err(L(t), `${ts(st)} n'est pas défini.`, `invalid use of undefined type '${CC.gccType(st)}'`);
   const f = this.findField(st, nt);
-  return { op: 'member', type: this.fieldType(f, st), e: base, field: f, arrow: false, loc: L(t), nameLoc: L(nt) };
+  const node = { op: 'member', type: this.fieldType(f, st), e: base, field: f, arrow: false, loc: L(t), nameLoc: L(nt) };
+  this.aggTrack(node, base, { f: nt.s }, L(t), nt);
+  return node;
 };
 P.findField = function (st, nt) {
   const f = st.fields.find((x) => x.name === nt.s);
@@ -629,19 +654,42 @@ P.unUse = function (e) {
     if (i >= 0) { e.sym.uses.splice(i, 1); e.sym.refs--; }
   } else if (e.op === 'var') e.sym.refs--;
 };
+// fonctions de la bibliothèque dont gcc sait qu'elles n'écrivent pas dans les variables du programme
+// (ou seulement dans le tableau passé en premier argument)
+const NOCLOB_CALLS = new Set(['printf', 'puts', 'putchar', 'strlen', 'strcmp', 'strncmp', 'abs', 'labs', 'llabs', 'fabs', 'sqrt', 'pow', 'exp', 'log', 'log10', 'sin', 'cos', 'tan', 'floor', 'ceil', 'round', 'fmod', 'atoi', 'atol', 'atof', 'toupper', 'tolower', 'isdigit', 'isalpha', 'isspace', 'isupper', 'islower', 'isalnum', 'ispunct', 'strcpy', 'strncpy', 'strcat', 'strncat', 'memcpy', 'memset', 'memmove', 'strchr', 'strrchr', 'strstr', 'memcmp']);
 P.mkAssign = function (l, r, t) {
   this.checkModifiable(l, t, 'assignment');
   if (l.op === 'var') { this.unUse(l); this.markSet(l.sym); }
-  if (l.op === 'member' && !l.arrow) { let b = l.e; while (b.op === 'member' && !b.arrow) b = b.e; if (b.op === 'var') { this.unUse(b); this.markSet(b.sym); } }
-  if (l.op === 'deref' && l.idx && l.idx.base.op === 'decay' && l.idx.base.e.op === 'var') { const s = l.idx.base.e.sym; this.unUse(l.idx.base.e); this.markSet(s); }
+  // « q = p; » (copie d'une structure entière) : gcc signale p s'il n'a jamais reçu de valeur
+  if (l.op === 'var' && r.op === 'var' && isAgg(r.type) && r.sym.kind === 'local') {
+    const lc = Object.assign({}, L(t));
+    if (l.loc.line === lc.line && r.loc.line === lc.line) { lc.rcol = l.loc.col; lc.ecol = r.loc.ecol || r.loc.col + r.sym.name.length; }
+    r.wholeRead = lc;
+  }
+  if (l.aggRoot) { this.unUse(l.aggRoot); this.markSet(l.aggRoot.sym, false, l.aggPath); }
+  else if (l.op === 'member' && !l.arrow) { let b = l.e; while (b.op === 'member' && !b.arrow) b = b.e; if (b.op === 'var') { this.unUse(b); this.markSet(b.sym); } }
+  // « tab[i] = x » (ou « m[i][j] = x ») sur un tableau local : gcc le compte comme une écriture, pas une lecture
+  if (l.op === 'deref' && l.idx) {
+    let b = l.idx.base;
+    while (b.op === 'deref' && b.idx && b.type.k === 'array') b = b.idx.base;
+    if (b.op === 'decay') b = b.e;
+    if (b.op === 'var' && b.type.k === 'array' && !l.aggRoot) { this.unUse(b); this.markSet(b.sym); }
+  }
   const lt = CC.unqual(l.type);
   const rv = this.convAssign(lt, r, { kind: 'assign', loc: L(t) });
+  // « m = t[0]; » (case lue telle quelle) : gcc situe la lecture fautive sur l'affectation
+  if (rv === r && r.aggRoot && !r.directLoc) {
+    const lc = Object.assign({}, L(t)), lstart = l.op === 'var' ? l.loc : null;
+    if (lstart && lstart.line === lc.line && r.accLoc && r.accLoc.line === lc.line) { lc.rcol = lstart.col; lc.ecol = r.accLoc.ecol; }
+    r.directLoc = lc;
+  }
   return { op: 'assign', type: lt, l, r: rv, loc: L(t) };
 };
 P.mkOpAssign = function (op, l, r, t) {
   this.checkModifiable(l, t, 'assignment');
   if (l.op === 'var' && !l.sym.set && !l.sym.hasInit && !l.sym.rmwFirst) l.sym.rmwFirst = l;
   if (l.op === 'var') this.markSet(l.sym);
+  if (l.aggRoot) this.markSet(l.aggRoot.sym, true, l.aggPath);
   const rv = this.needValue(this.rval(r));
   const lt = CC.unqual(l.type);
   if (isPtr(lt) && (op === '+' || op === '-')) {
@@ -665,6 +713,7 @@ P.mkIncDec = function (e, delta, pre, t) {
   // « b++ » sur une variable jamais initialisée : lecture d'une valeur indéterminée
   if (e.op === 'var' && !e.sym.set && !e.sym.hasInit && !e.sym.rmwFirst) e.sym.rmwFirst = e;
   if (e.op === 'var') this.markSet(e.sym, true);
+  if (e.aggRoot) this.markSet(e.aggRoot.sym, true, e.aggPath);
   return { op: 'incdec', type: CC.unqual(e.type), e, delta, pre, loc: L(t) };
 };
 P.mkCast = function (ty, e, lp) {
@@ -995,6 +1044,12 @@ P.mkCall = function (fnExpr, lp) {
     return e;
   });
   const node = { op: 'call', type: CC.unqual(ft.ret), fn: f, args, rawArgs: raw, argSpans: spans, ft, name, sym: fsym, loc: fnExpr.loc, lp: L(lp), rp: L(rp) };
+  // appel qui peut écrire en mémoire (pour l'avertissement « used uninitialized » sur les tableaux)
+  if (this.fn && this.fn.calls) this.fn.calls.push({ seq: this.useSeq = (this.useSeq || 0) + 1, loops: this.fn.loopStack ? this.fn.loopStack.map((l) => l.id) : [], clob: !NOCLOB_CALLS.has(name), path: [] });
+  // lecture d'une case passée directement en argument : gcc la situe sur l'appel (sauf abs & co, calculés sur place)
+  if (!['abs', 'labs', 'llabs', 'fabs', 'fabsf'].includes(name)) {
+    for (const a of raw) if (a.aggRoot && !a.callLoc && fnExpr.loc) { const cl = Object.assign({}, fnExpr.loc); if (rp.line === cl.line) { cl.rcol = cl.col; cl.ecol = L(rp).ecol || rp.col + 1; } a.callLoc = cl; }
+  }
   if (fsym && CC.checkCall) CC.checkCall(this, node);
   return node;
 };
