@@ -304,10 +304,38 @@ P.strLit = function () {
   const first = this.tok;
   const bytes = [];
   let text = '';
-  while (this.tok.k === 'str') { const t = this.next(); for (const b of t.bytes) bytes.push(b); text += (text ? ' ' : '') + t.s; }
+  let n = 0, last = first;
+  while (this.tok.k === 'str') { const t = this.next(); last = t; n++; for (const b of t.bytes) bytes.push(b); text += (text ? ' ' : '') + t.s; }
   bytes.push(0);
-  return this.mkStr(bytes, L(first), text);
+  const node = this.mkStr(bytes, L(first), text);
+  node.loc = Object.assign({}, node.loc, { ecol: last.line === first.line ? last.ecol : first.ecol });
+  // colonne de chaque octet dans le source (pour situer « %d » comme gcc)
+  if (n === 1) { const m = strColMap(first); if (m.length === bytes.length) node.cmap = m; }
+  return node;
 };
+function strColMap(t) {
+  const s = t.s, map = [];
+  let i = s.indexOf('"') + 1;
+  while (i < s.length - 1) {
+    const col = t.col + i;
+    if (s[i] === '\\') {
+      const c = s[i + 1];
+      let len = 2, nb = 1;
+      if (c >= '0' && c <= '7') { while (len < 4 && s[i + len] >= '0' && s[i + len] <= '7') len++; }
+      else if (c === 'x') { while (/[0-9a-fA-F]/.test(s[i + len] || '')) len++; }
+      else if (c === 'u' || c === 'U') { len = c === 'u' ? 6 : 10; const cp = parseInt(s.slice(i + 2, i + len), 16) || 0; nb = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4; }
+      for (let k = 0; k < nb; k++) map.push(col);
+      i += len;
+    } else {
+      const cp = s.codePointAt(i);
+      const nb = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+      for (let k = 0; k < nb; k++) map.push(col);
+      i += cp > 0xffff ? 2 : 1;
+    }
+  }
+  map.push(t.col + s.length - 1);
+  return map;
+}
 P.mkStr = function (bytes, loc, text) {
   const key = bytes.join(',');
   let sid = this.tu.strMap.get(key);
@@ -321,7 +349,7 @@ P.primary = function () {
     this.next();
     if (this.is('{')) this.err(L(t), 'Les « expressions-instructions » ({ … }) de GNU ne sont pas prises en charge.', 'statement expressions are not supported');
     const e = this.expr();
-    if (!this.is(')')) this.err(L(this.tok), `Il manque une parenthèse fermante « ) » ${CC.tokDescFr(this.tok)} (parenthèse ouverte colonne ${t.col}).`, `expected ')' ${CC.tokDescGcc(this.tok)}`);
+    if (!this.is(')')) this.missing(')', `Il manque une parenthèse fermante « ) » ${CC.tokDescFr(this.tok)} (parenthèse ouverte ligne ${t.line}, colonne ${t.col}).`, `expected ')' ${CC.tokDescGcc(this.tok)}`);
     this.next();
     return Object.assign({}, e, { paren: (e.paren || 0) + 1 });
   }
@@ -375,7 +403,7 @@ P.primary = function () {
     const sym = ent.sym;
     const node = { op: 'var', type: sym.type, sym, loc: L(t) };
     sym.refs++;
-    if (sym.kind === 'local' || sym.kind === 'param') { (sym.uses || (sym.uses = [])).push(node); node.stmtLoc = this.stmtLoc; }
+    if (sym.kind === 'local' || sym.kind === 'param') { (sym.uses || (sym.uses = [])).push(node); node.stmtLoc = this.stmtLoc; if (this.curUses) this.curUses.push(node); }
     return node;
   }
   if (t.k === 'eof') this.err(L(t), 'Le fichier se termine au milieu d\'une expression.', 'expected expression at end of input');
@@ -401,7 +429,7 @@ P.undeclared = function (t) {
   else if (this.fn) fr += ' dans cette fonction. Déclare-la avant de l\'utiliser (ex. « int ' + name + ' = 0; »), ou vérifie qu\'elle n\'est pas déclarée dans un autre bloc { } ou une autre fonction';
   fr += '.';
   if (this.fn) this.enote(L(t), '', 'each undeclared identifier is reported only once for each function it appears in');
-  this.err(L(t), fr, `'${name}' undeclared ${this.fn ? '(first use in this function)' : 'here (not in a function)'}${sug ? `; did you mean '${sug}'?` : ''}`);
+  this.err(L(t), fr, `'${name}' undeclared ${this.fn ? '(first use in this function)' : 'here (not in a function)'}${sug ? `; did you mean '${sug}'?` : ''}`, sug ? { fixit: sug } : undefined);
 };
 P.implicitFunc = function (t) {
   const name = t.s;
@@ -410,9 +438,10 @@ P.implicitFunc = function (t) {
   this.warn(L(t), 'implicit-function-declaration', lib
     ? `La fonction « ${name} » est utilisée sans être déclarée : il manque « #include <${lib.header}> » en haut du fichier. (Avec gcc 14 et plus, c'est même une erreur.)`
     : `La fonction « ${name} » n'est déclarée nulle part avant cet appel : faute de frappe, ou fonction définie APRÈS main sans prototype ? Déclare-la (prototype) avant de l'utiliser. (Avec gcc 14 et plus, c'est une erreur.)`,
-  `implicit declaration of function '${name}'${!lib && this.suggestFunc(name) ? `; did you mean '${this.suggestFunc(name)}'?` : ''}`);
+  `implicit declaration of function '${name}'${!lib && this.suggestFunc(name) ? `; did you mean '${this.suggestFunc(name)}'?` : ''}`,
+  !lib && this.suggestFunc(name) ? { fixit: this.suggestFunc(name) } : undefined);
   if (lib) {
-    this.note({ file: this.file, line: 1, col: 1 }, '', `include '<${lib.header}>' or provide a declaration of '${name}'`, { fixit: `#include <${lib.header}>` });
+    this.note({ file: this.file, line: 1, col: 1 }, '', `include '<${lib.header}>' or provide a declaration of '${name}'`, { fixInsert: `#include <${lib.header}>` });
     // gcc connaît le vrai prototype (fonction « built-in »)
     const saveT = this.toks, saveP = this.p, savePrev = this.prev;
     this.injectHeaders([lib.header].filter((h) => !this.tu.usedHeaders.has(h)));
@@ -577,6 +606,7 @@ P.mkAssign = function (l, r, t) {
 };
 P.mkOpAssign = function (op, l, r, t) {
   this.checkModifiable(l, t, 'assignment');
+  if (l.op === 'var' && !l.sym.set && !l.sym.hasInit && !l.sym.rmwFirst) l.sym.rmwFirst = l;
   if (l.op === 'var') l.sym.set = true;
   const rv = this.needValue(this.rval(r));
   const lt = CC.unqual(l.type);
@@ -598,6 +628,8 @@ P.mkIncDec = function (e, delta, pre, t) {
   this.checkModifiable(e, t, what);
   if (!isScalar(e.type)) this.err(L(t), `${delta > 0 ? '++' : '--'} ne s'applique qu'à un nombre ou un pointeur, pas à ${ts(e.type)}.`, `wrong type argument to ${what}`);
   if (isPtr(e.type) && isAgg(e.type.to) && !e.type.to.complete) this.err(L(t), `${ts(e.type.to)} n'est pas défini.`, `invalid use of undefined type '${CC.gccType(e.type.to)}'`);
+  // « b++ » sur une variable jamais initialisée : lecture d'une valeur indéterminée
+  if (e.op === 'var' && !e.sym.set && !e.sym.hasInit && !e.sym.rmwFirst) e.sym.rmwFirst = e;
   return { op: 'incdec', type: CC.unqual(e.type), e, delta, pre, loc: L(t) };
 };
 P.mkCast = function (ty, e, lp) {
@@ -889,15 +921,17 @@ P.mkCall = function (fnExpr, lp) {
   }
   const name = fnExpr.op === 'var' ? fnExpr.sym.name : (fnExpr.op === 'deref' && fnExpr.e.op === 'var' ? fnExpr.e.sym.name : null);
   const fsym = fnExpr.op === 'var' && fnExpr.sym.kind === 'func' ? fnExpr.sym : null;
-  const raw = [];
+  const raw = [], spans = [];
   if (!this.is(')')) {
     for (;;) {
+      const st = this.tok;
       raw.push(this.assign());
+      spans.push({ file: st.file, line: st.line, col: st.col, eline: this.prev.line, ecol: this.prev.ecol });
       if (this.accept(',')) continue;
       if (!this.is(')')) {
         const t = this.tok;
-        if (t.k === 'id' || t.k === 'num' || t.k === 'str' || t.k === 'chr') this.err(L(t), `Il manque une virgule entre les arguments de ${name || 'la fonction'} ${CC.tokDescFr(t)} (ou une parenthèse fermante).`, `expected ')' ${CC.tokDescGcc(t)}`);
-        this.err(L(t), `Il manque la parenthèse fermante « ) » de l'appel ${name ? 'à ' + name : ''} ${CC.tokDescFr(t)}.`, `expected ')' ${CC.tokDescGcc(t)}`);
+        if (t.k === 'id' || t.k === 'num' || t.k === 'str' || t.k === 'chr') this.missing(')', `Il manque une virgule entre les arguments de ${name || 'la fonction'} ${CC.tokDescFr(t)} (ou une parenthèse fermante).`, `expected ')' ${CC.tokDescGcc(t)}`);
+        this.missing(')', `Il manque la parenthèse fermante « ) » de l'appel ${name ? 'à ' + name : ''} ${CC.tokDescFr(t)}.`, `expected ')' ${CC.tokDescGcc(t)}`);
       }
       break;
     }
@@ -922,7 +956,7 @@ P.mkCall = function (fnExpr, lp) {
     else if (isInt(e.type)) e = this.conv(e, this.promote(e.type));
     return e;
   });
-  const node = { op: 'call', type: CC.unqual(ft.ret), fn: f, args, rawArgs: raw, ft, name, sym: fsym, loc: fnExpr.loc, lp: L(lp), rp: L(rp) };
+  const node = { op: 'call', type: CC.unqual(ft.ret), fn: f, args, rawArgs: raw, argSpans: spans, ft, name, sym: fsym, loc: fnExpr.loc, lp: L(lp), rp: L(rp) };
   if (fsym && CC.checkCall) CC.checkCall(this, node);
   return node;
 };
@@ -930,9 +964,13 @@ P.mkCall = function (fnExpr, lp) {
 /* ---------- conditions et instructions-expressions ---------- */
 P.condition = function (e, kind) {
   const r = this.requireScalar(e);
+  // une affectation dont la valeur sert de condition « lit » la variable (gcc ne dit pas « set but not used »)
+  const readAssigned = (x) => { if (!x || typeof x !== 'object') return; if (x.op === 'assign' && x.l && x.l.op === 'var') x.l.sym.refs++; if (x.op === 'bin' || x.op === 'logic') { readAssigned(x.l); readAssigned(x.r); } if (x.op === 'conv' || x.op === 'not') readAssigned(x.e); };
+  readAssigned(e);
   if (e.op === 'assign' && !e.paren) {
     const rhs = e.r;
-    this.warn(e.loc, 'parentheses', `Dans ce ${kind}, « = » AFFECTE la valeur ${rhs.op === 'num' ? rhs.v : exprName(rhs)} à ${exprName(e.l)} (la condition est alors ${rhs.op === 'num' ? (Number(rhs.v) ? 'toujours vraie' : 'toujours fausse') : 'vraie si la valeur est non nulle'}). Pour COMPARER, il faut « == ».`, 'suggest parentheses around assignment used as truth value');
+    const wl = e.l && e.l.op === 'var' && e.l.loc ? e.l.loc : e.loc;
+    this.warn(wl, 'parentheses', `Dans ce ${kind}, « = » AFFECTE la valeur ${rhs.op === 'num' ? rhs.v : exprName(rhs)} à ${exprName(e.l)} (la condition est alors ${rhs.op === 'num' ? (Number(rhs.v) ? 'toujours vraie' : 'toujours fausse') : 'vraie si la valeur est non nulle'}). Pour COMPARER, il faut « == ».`, 'suggest parentheses around assignment used as truth value');
   }
   if (r.op === 'decay' && r.e.op === 'var') this.warn(e.loc, 'address', `L'adresse du tableau « ${r.e.sym.name} » n'est jamais NULL : cette condition est toujours vraie.`, `the address of '${r.e.sym.name}' will always evaluate as 'true'`);
   if (r.op === 'addr' && r.fdecay && r.e.op === 'var') this.warn(e.loc, 'address', `« ${r.e.sym.name} » sans parenthèses est l'adresse de la fonction (jamais nulle) : il manque « () » pour l'appeler ?`, `the address of '${r.e.sym.name}' will always evaluate as 'true'`);
@@ -961,7 +999,8 @@ P.exprStmtCheck = function (e, inFor) {
   if (!isVoidCast) {
     if (top.op === 'incdec' || top.op === 'opassign') {
       const v = top.op === 'incdec' ? top.e : top.l;
-      if (v.op === 'var') { this.unUse(v); v.sym.set = true; }
+      // gcc 13 compte « i++ » / « i += 2 » comme une lecture : pas de « set but not used »
+      if (v.op === 'var') v.sym.set = true;
     } else if (top.op === 'comma') {
       this.exprStmtCheck(top.r, inFor);
     } else if (!this.hasSideEffect(top)) {

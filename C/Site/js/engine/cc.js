@@ -44,29 +44,91 @@ CC.walkExpr = walkExpr; CC.walkStmt = walkStmt;
 const Q = (s) => String(s).replace(/'([^'\n]*)'/g, '‘$1’');
 CC.gccQuotes = Q;
 // Texte affiché par gcc pour une liste de diagnostics (sources : {fichier: texte})
+// colonne « affichée » façon gcc 13 : une tabulation va au prochain multiple de 8
+function dispCol(line, col) {
+  let c = 0;
+  for (let i = 0; i < col - 1 && i < line.length; i++) c = line[i] === '\t' ? (Math.floor(c / 8) + 1) * 8 : c + 1;
+  return c + Math.max(0, col - 1 - line.length) + 1;
+}
+function expandTabs(line) {
+  let o = '';
+  for (const ch of line) o += ch === '\t' ? ' '.repeat(8 - (o.length % 8)) : ch;
+  return o;
+}
 CC.formatDiags = function (diags, sources) {
   const out = [];
-  let lastFn = null, lastFile = null;
+  let lastFn = null, lastFile = null, lastLoc = null;
+  const lineOf = (file, n) => { const s = sources && sources[file]; return s == null ? null : s.split('\n')[n - 1]; };
+  // ligne de soulignement : « ^ » pour le point principal, « ~ » pour les plages
+  const mark = (arr, from, to, ch) => {
+    for (let i = from; i < to; i++) { while (arr.length <= i) arr.push(' '); if (arr[i] === ' ' || ch === '^') arr[i] = ch; }
+  };
   for (const d of diags) {
     if (d.sev === 'hint') continue;
     const file = d.file || 'main.c';
     if (d.func && (d.func !== lastFn || file !== lastFile) && d.sev !== 'note') { out.push(`${file}: In function ${Q("'" + d.func + "'")}:`); lastFn = d.func; lastFile = file; }
     if (!d.func && d.sev !== 'note' && lastFn !== null) { out.push(`${file}: At top level:`); lastFn = null; }
-    out.push(`${file}:${d.line}:${d.col}: ${d.sev}: ${Q(d.gcc)}`);
-    const src = sources && sources[file];
-    if (src && d.line > 0) {
-      const line = src.split('\n')[d.line - 1];
-      if (line != null) {
-        const ln = String(d.line).padStart(5);
-        const exp = line.replace(/\t/g, '    ');
-        out.push(`${ln} | ${exp}`);
-        const col = Math.max(1, d.col);
-        const pre = line.slice(0, col - 1).replace(/\t/g, '    ');
-        let len = d.ecol && d.ecol > col ? d.ecol - col : 1;
-        if (len > 1 && len > line.length - col + 2) len = Math.max(1, line.length - col + 1);
-        out.push(`      | ${' '.repeat(pre.length)}^${'~'.repeat(Math.max(0, len - 1))}`);
-        if (d.fixit && typeof d.fixit === 'string' && d.fixit.length < 8) out.push(`      | ${' '.repeat(pre.length)}${d.fixit}`);
+    const line = d.line > 0 ? lineOf(file, d.line) : null;
+    const col = line != null ? dispCol(line, Math.max(1, d.col)) : d.col;
+    out.push(`${file}:${d.line}:${col}: ${d.sev}: ${Q(d.gcc)}`);
+    const key = file + ':' + d.line + ':' + d.col + ':' + (d.ecol || 0) + ':' + (d.rcol || 0);
+    const fix = typeof d.fixit === 'string' ? d.fixit : null;
+    // gcc n'affiche pas deux fois de suite le même endroit (sauf s'il propose une correction)
+    if (key === lastLoc && !fix && !d.fixInsert) continue;
+    lastLoc = key;
+    if (line == null) continue;
+    if (d.fixInsert) {
+      out.push(`  +++ |+${d.fixInsert}`);
+      out.push(`${String(d.line).padStart(5)} | ${expandTabs(line)}`);
+      continue;
+    }
+    const c0 = col - 1;
+    let c1 = d.ecol && d.ecol > d.col ? dispCol(line, d.ecol) - 1 : c0 + 1;
+    if (c1 > expandTabs(line).length + 1) c1 = Math.max(c0 + 1, expandTabs(line).length);
+    const r0 = d.rcol && d.rcol < d.col ? dispCol(line, d.rcol) - 1 : c0;
+    const extraRanges = (d.ranges || (d.range2 ? [d.range2] : [])).filter((r) => r && r.file === file);
+    const blocks = [];  // { n: n° de ligne, text, u: soulignement, rows: étiquettes, fix }
+    const main = [];
+    mark(main, r0, c1, '~'); mark(main, c0, c0 + 1, '^');
+    const fc = d.fixcol ? dispCol(line, d.fixcol) - 1 : c0;
+    const mb = { n: d.line, text: line, u: main, rows: [], fix: fix ? ' '.repeat(fc) + fix : null };
+    blocks.push(mb);
+    for (const r of extraRanges) {
+      const l2 = lineOf(file, r.line);
+      if (l2 == null) continue;
+      const a = dispCol(l2, r.col) - 1, b = r.ecol && r.ecol > r.col ? dispCol(l2, r.ecol) - 1 : a + 1;
+      let blk = blocks.find((x) => x.n === r.line);
+      if (!blk) { blk = { n: r.line, text: l2, u: [], rows: [], fix: null }; blocks.push(blk); }
+      mark(blk.u, a, b, '~');
+    }
+    // étiquettes sous les plages (types attendus / reçus), même disposition que gcc
+    const labs = (d.labels || []).filter((l) => l.line === d.line).map((l) => ({ c: dispCol(line, l.col) - 1, text: l.text, vbar: true })).sort((x, y) => x.c - y.c);
+    if (labs.length) {
+      let maxRow = 1, next = Infinity;
+      for (let i = labs.length - 1; i >= 0; i--) {
+        const lb = labs[i];
+        if (lb.c + lb.text.length >= next) { maxRow++; if (lb.c === next) lb.vbar = false; }
+        lb.row = maxRow; next = lb.c;
       }
+      const put = (arr, c, txt) => { while (arr.length < c) arr.push(' '); for (let k = 0; k < txt.length; k++) arr[c + k] = txt[k]; };
+      const vb = [];
+      for (const lb of labs) if (lb.vbar) put(vb, lb.c, '|');
+      mb.rows.push(vb.join(''));
+      for (let r = 1; r <= maxRow; r++) {
+        const row = [];
+        for (const lb of labs) {
+          if (lb.row === r) put(row, lb.c, lb.text);
+          else if (lb.row > r && lb.vbar) put(row, lb.c, '|');
+        }
+        mb.rows.push(row.join(''));
+      }
+    }
+    blocks.sort((x, y) => x.n - y.n);
+    for (const bk of blocks) {
+      out.push(`${String(bk.n).padStart(5)} | ${expandTabs(bk.text)}`);
+      out.push(`      | ${bk.u.join('').replace(/\s+$/, '')}`);
+      for (const r of bk.rows) out.push(`      | ${r.replace(/\s+$/, '')}`);
+      if (bk.fix) out.push(`      | ${bk.fix}`);
     }
   }
   return out.join('\n');
@@ -76,11 +138,17 @@ CC.formatDiags = function (diags, sources) {
 function compileTU(name, src, o, T, allFiles) {
   const diags = [];
   const pp = new CC.PP({ diags, model: o.M, files: allFiles, defines: o.defines });
-  const toks = pp.run(name, src);
-  const p = new CC.Parser(toks, { diags, headers: [...pp.headers], file: name, model: o.M, T, Wall: o.Wall, Wextra: o.Wextra, Werror: o.Werror, wno: o.wno });
-  const tu = p.parseTU();
-  tu.parser = p;
-  return { tu, diags };
+  try {
+    const toks = pp.run(name, src);
+    const p = new CC.Parser(toks, { diags, headers: [...pp.headers], file: name, model: o.M, T, Wall: o.Wall, Wextra: o.Wextra, Werror: o.Werror, wno: o.wno });
+    const tu = p.parseTU();
+    tu.parser = p;
+    return { tu, diags };
+  } catch (e) {
+    // garder les avertissements émis avant l'erreur (gcc les affiche aussi)
+    if (e instanceof CC.CompileError && !e.partial) e.partial = diags.filter((d) => d !== e.diag);
+    throw e;
+  }
 }
 
 /* ---------- valeurs constantes des initialiseurs globaux ---------- */

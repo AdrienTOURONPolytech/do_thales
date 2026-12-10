@@ -116,6 +116,41 @@ function scanfExpect(d, T, M) {
 }
 function frType(name) { return name; }
 
+/* correction proposée par gcc 13 (« %ld », « %s »…) : d'abord la même conversion avec une autre
+   longueur, sinon la première conversion du tableau de gcc qui accepte le type de l'argument */
+const LENS = ['', 'hh', 'h', 'l', 'll', 'L', 'z', 't', 'j'];
+const PF_GROUPS = ['di', 'oxX', 'u', 'fgeE', 'aA', 'F', 'c', 's', 'p', 'n'];
+const SF_GROUPS = ['di', 'oxX', 'u', 'efgEaAFG', 'c', 's', '[', 'p', 'n'];
+function suggestDirective(d, at, kind, T, M) {
+  const groups = kind === 'printf' ? PF_GROUPS : SF_GROUPS;
+  const fits = (conv, len) => {
+    if (kind === 'scanf' && 'cs['.includes(conv) && len === 'l') return isPtr(at) && isInt(at.to) && at.to.size === 4 && !at.to.isChar;
+    if (kind === 'scanf' && 'cs['.includes(conv) && len !== '') return false;
+    if (conv === 'p') return kind === 'printf' ? len === '' && isPtr(at) && isVoid(at.to) : len === '' && isPtr(at) && isPtr(at.to) && isVoid(at.to.to);
+    if (conv === 'n') return false;
+    if (kind === 'printf' && conv === 'c' && len === 'l') return false;
+    const ex = (kind === 'printf' ? printfExpect : scanfExpect)({ conv, len }, T, M);
+    return !!(ex && ex.test(at));
+  };
+  const tryGroup = (g) => { for (const len of LENS) if (fits(g[0], len)) return { conv: g[0], len }; return null; };
+  let r = null;
+  const own = groups.find((g) => g.includes(d.conv));
+  if (own) { r = tryGroup(own); if (r) r.conv = d.conv; }
+  if (!r) for (const g of groups) { r = tryGroup(g); if (r) break; }
+  if (!r) return null;
+  let txt = '%';
+  if (kind === 'printf') {
+    txt += d.flags || '';
+    if (d.width != null) txt += d.width;
+    if (d.prec != null) txt += '.' + (d.prec === '*' ? '*' : d.prec);
+  } else {
+    if (d.suppress) txt += '*';
+    if (d.width != null) txt += d.width;
+  }
+  return txt + r.len + r.conv;
+}
+const noQuotes = (s) => String(s).replace(/'/g, '');
+
 CC.checkCall = function (P, node) {
   const name = node.name;
   const sym = node.sym;
@@ -144,8 +179,14 @@ CC.checkCall = function (P, node) {
     const dirs = parseFormat(bytes, kind).filter((x) => x.dir).map((x) => x.dir);
     let ai = fi + 1;
     const fmtLoc = lit.loc;
+    const spans = node.argSpans || [];
+    // plage d'un argument (sur la même ligne que le format) pour le soulignement façon gcc
+    const argRange = (k) => { const sp = spans[k]; return sp && sp.line === fmtLoc.line && sp.eline === sp.line ? { file: sp.file, line: sp.line, col: sp.col, ecol: sp.ecol } : null; };
     for (const d of dirs) {
-      const dloc = { file: fmtLoc.file, line: fmtLoc.line, col: fmtLoc.col + 1 + d.start, ecol: fmtLoc.col + 1 + d.end };
+      const cm = lit.cmap;
+      const dloc = cm && d.end - 1 < cm.length
+        ? { file: fmtLoc.file, line: fmtLoc.line, col: cm[d.end - 1], ecol: cm[d.end - 1] + 1, rcol: cm[d.start] }
+        : { file: fmtLoc.file, line: fmtLoc.line, col: fmtLoc.col + 1 + d.start, ecol: fmtLoc.col + 1 + d.end };
       if (d.trailing) { P.warn(dloc, 'format=', 'Un « % » seul à la fin du format : pour afficher le caractère %, écris « %% ».', "spurious trailing '%' in format"); continue; }
       const ex = kind === 'printf' ? printfExpect(d, T, M) : scanfExpect(d, T, M);
       if (!ex) {
@@ -163,7 +204,8 @@ CC.checkCall = function (P, node) {
       if (d.suppress) continue;
       const a = args[ai];
       if (!a) {
-        P.warn(dloc, 'format=', `Le format contient « ${d.text} » mais il n'y a pas d'argument correspondant : ${kind === 'printf' ? 'printf affichera une valeur au hasard' : 'scanf écrira à une adresse au hasard'} !`, `format '${d.text}' expects a matching '${ex.name}' argument`);
+        P.warn(dloc, 'format=', `Le format contient « ${d.text} » mais il n'y a pas d'argument correspondant : ${kind === 'printf' ? 'printf affichera une valeur au hasard' : 'scanf écrira à une adresse au hasard'} !`, `format '${d.text}' expects a matching '${ex.name}' argument`,
+          { labels: [{ line: dloc.line, col: dloc.col, text: ex.name }] });
         ai++;
         continue;
       }
@@ -185,11 +227,16 @@ CC.checkCall = function (P, node) {
           else if (d.conv === 'd' && isInt(at.to) && at.to.size !== 4) fr += at.to.isChar ? ' Pour lire un caractère, utilise %c (avec un espace avant : " %c").' : ' La taille ne correspond pas.';
           else if (d.conv === 'c' && isInt(at.to) && !at.to.isChar) fr += ' %c écrit UN octet : la variable doit être un char.';
         }
-        P.warn(a.loc, 'format=', fr, `format '${d.text}' expects argument of type '${ex.name}', but argument ${ai + 1} has type ${CC.gt(at)}`, { fmtLoc: dloc });
+        const ar = argRange(ai);
+        const labels = [{ line: dloc.line, col: dloc.col, text: ex.name }];
+        if (ar) labels.push({ line: ar.line, col: ar.col, text: noQuotes(CC.gt(at)) });
+        const sug = suggestDirective(d, at, kind, T, M);
+        P.warn(dloc, 'format=', fr, `format '${d.text}' expects argument of type '${ex.name}', but argument ${ai + 1} has type ${CC.gt(at)}`,
+          Object.assign({ fmtLoc: dloc, argLoc: a.loc, labels, ranges: ar ? [ar] : [] }, sug ? { fixit: sug, fixcol: dloc.rcol || dloc.col } : {}));
       }
       ai++;
     }
-    if (ai < args.length) P.warn(args[ai].loc, 'format-extra-args', `Il y a plus d'arguments que de « % » dans le format : l'argument ${ai + 1} (${CC.exprName(args[ai])}) ne sera pas utilisé.`, 'too many arguments for format');
+    if (ai < args.length) P.warn(fmtLoc, 'format-extra-args', `Il y a plus d'arguments que de « % » dans le format : l'argument ${ai + 1} (${CC.exprName(args[ai])}) ne sera pas utilisé.`, 'too many arguments for format');
     if (kind === 'scanf' && bytes.length && bytes[bytes.length - 1] === 10) P.hint(fmtLoc, 'Le « \\n » à la fin du format de scanf ne lit pas « juste un retour à la ligne » : il attend la PROCHAINE saisie non vide. Enlève-le.');
     if (kind === 'scanf') for (const d of dirs) if (d.conv === 's' && d.width == null && !P.sys) { P.hint(fmtLoc, `« %s » dans scanf ne limite pas la longueur : si on tape un mot plus long que le tableau, ça déborde. Écris par ex. « %${19}s » pour un tableau de 20 char.`); break; }
     return;

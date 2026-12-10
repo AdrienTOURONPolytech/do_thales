@@ -30,6 +30,27 @@ const BADCH = /[ «»‘’“”–—´﻿​…×÷]/;
 const isIdStart = (ch) => /[A-Za-z_]/.test(ch) || (ch >= 'À' && !BADCH.test(ch));
 const isIdChar = (ch) => /[A-Za-z0-9_]/.test(ch) || (ch >= 'À' && !BADCH.test(ch));
 
+// nom de la fonction dont on est en train de lire le corps (pour « In function 'main': »)
+function enclosingFunc(toks) {
+  let depth = 0, cand = null, cur = null;
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.k !== 'p') continue;
+    if (t.s === '{') {
+      if (depth === 0) {
+        cur = null;
+        if (k > 0 && toks[k - 1].s === ')') {
+          let d = 0, j = k - 1;
+          for (; j >= 0; j--) { if (toks[j].s === ')') d++; else if (toks[j].s === '(') { d--; if (d === 0) break; } }
+          if (j > 0 && toks[j - 1].k === 'id') cur = toks[j - 1].s;
+        }
+        cand = cur;
+      }
+      depth++;
+    } else if (t.s === '}') { depth = Math.max(0, depth - 1); if (depth === 0) cand = null; }
+  }
+  return depth > 0 ? cand : null;
+}
 function lex(src, file, diags) {
   const toks = [];
   let i = 0, line = 1, col = 1, ws = false, bol = true;
@@ -94,9 +115,12 @@ function lex(src, file, diags) {
       const bytes = [];
       while (true) {
         if (i >= n || src[i] === '\n') {
-          err(sl, sc, q === '"' ? 'Chaîne de caractères non terminée : il manque le guillemet " fermant (sur la même ligne).'
+          // gcc : un avertissement du préprocesseur puis l'erreur, soulignée jusqu'à la fin de la ligne
+          const func = enclosingFunc(toks);
+          if (diags) diags.push(Object.assign(CC.Diag('warning', { file, line: sl, col: sc, ecol: sc + 1 }, '', `missing terminating ${q} character`), func ? { func } : {}));
+          CC.fail({ line: sl, col: sc, ecol: Math.max(col, sc + 1), file }, q === '"' ? 'Chaîne de caractères non terminée : il manque le guillemet " fermant (sur la même ligne).'
             : "Caractère non terminé : il manque l'apostrophe ' fermante.",
-          `missing terminating ${q} character`);
+          `missing terminating ${q} character`, func ? { func } : undefined);
         }
         const d = src[i];
         if (d === q) { adv(1); break; }
@@ -152,7 +176,16 @@ function lex(src, file, diags) {
     }
     err(sl, sc, `Caractère spécial ${names[cp] ? '(' + names[cp] + ') ' : '« ' + ch + ' » '}dans le code : c'est souvent un copier-coller depuis un PDF ou un traitement de texte. Retape-le au clavier${cp === 0x201c || cp === 0x201d ? ' avec des guillemets droits "' : cp === 0x2019 || cp === 0x2018 ? " avec une apostrophe droite '" : ''}.`, `stray '${bytesU}' in program`);
   }
-  toks.push({ k: 'eof', s: '', line, col, ecol: col, file, ws: true, bol: true });
+  // gcc situe la « fin de fichier » sur le premier jeton de la dernière ligne qui en contient
+  let eofAt = null;
+  if (toks.length) {
+    const last = toks[toks.length - 1];
+    let j = toks.length - 1;
+    while (j > 0 && toks[j - 1].line === last.line) j--;
+    eofAt = toks[j];
+  }
+  toks.push(eofAt ? { k: 'eof', s: '', line: eofAt.line, col: eofAt.col, ecol: eofAt.ecol, file, ws: true, bol: true }
+    : { k: 'eof', s: '', line, col, ecol: col, file, ws: true, bol: true });
   return toks;
 }
 CC.lex = lex;
@@ -299,7 +332,15 @@ class PP {
   run(file, src) {
     const out = [];
     this.processFile(file, src, out, null);
-    out.push({ k: 'eof', s: '', line: out.length ? out[out.length - 1].line : 1, col: 1, file, ws: true, bol: true });
+    // gcc situe la « fin de fichier » sur le premier jeton de la dernière ligne du fichier qui en contient
+    let j = out.length - 1;
+    while (j >= 0 && out[j].file !== file) j--;
+    if (j >= 0) {
+      const ln = out[j].line;
+      while (j > 0 && out[j - 1].file === file && out[j - 1].line === ln) j--;
+      const a = out[j];
+      out.push({ k: 'eof', s: '', line: a.line, col: a.col, ecol: a.ecol || a.col + 1, file, ws: true, bol: true });
+    } else out.push({ k: 'eof', s: '', line: 1, col: 1, file, ws: true, bol: true });
     return out;
   }
   processFile(file, src, out, incLoc) {

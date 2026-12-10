@@ -107,23 +107,68 @@ class Parser {
     const what = { ';': 'un point-virgule « ; »', ')': 'une parenthèse fermante « ) »', ']': 'un crochet fermant « ] »',
       '}': 'une accolade fermante « } »', '(': 'une parenthèse ouvrante « ( »', '{': 'une accolade ouvrante « { »',
       ':': 'deux-points « : »', ',': 'une virgule « , »', '=': 'un signe « = »' }[s] || `« ${s} »`;
-    let loc = L(t);
-    // gcc place l'erreur juste après le jeton précédent quand le jeton manquant termine la ligne
-    if (pv && (s === ';' || s === ')' || s === ']')) loc = { file: pv.file, line: pv.line, col: pv.ecol, ecol: pv.ecol + 1 };
     let fr = `Il manque ${what} ${tokDescFr(t)}.`;
     if (s === ';' && t.line > (pv ? pv.line : 0)) fr = `Il manque ${what} à la fin de la ligne ${pv.line} : en C, chaque instruction se termine par « ; ».`;
     if (ctx) fr += ' ' + ctx;
     const gcc = t.k === 'eof' && s === '}' ? 'expected declaration or statement at end of input' : `expected '${s}' ${tokDescGcc(t)}`;
-    this.err(loc, fr, gcc, { fixit: s });
+    if (s === ';' || s === ')' || s === ']') this.missing(s, fr, gcc);
+    this.err(L(t), fr, gcc, t.k === 'eof' ? undefined : { fixit: s });
   }
-  expectSemiAfterDecl() {
+  // jeton fermant oublié (« ; », « ) », « ] ») : même présentation que gcc 13
+  // (curseur juste après le jeton précédent, correction proposée, jeton suivant et parenthèse ouvrante soulignés)
+  missing(s, fr, gcc) {
+    const t = this.tok, pv = this.prev;
+    if (t.k === 'eof' || !pv) this.err(L(t), fr, gcc);
+    const extra = { fixit: s, ranges: [L(t)] };
+    if (s === ')' || s === ']') {
+      const open = this.findOpen(s === ')' ? '(' : '[', s);
+      if (open) {
+        const oloc = { file: open.file, line: open.line, col: open.col, ecol: open.col + 1 };
+        if (open.file === pv.file && open.line === pv.line) extra.ranges.push(oloc);
+        else this.enote(oloc, `La ${s === ')' ? 'parenthèse' : 'crochet'} ouvrante correspondante est ici (ligne ${open.line}).`, `to match this '${s === ')' ? '(' : '['}'`);
+      }
+    }
+    this.err({ file: pv.file, line: pv.line, col: pv.ecol, ecol: pv.ecol + 1 }, fr, gcc, extra);
+  }
+  // dernière parenthèse (ou crochet) ouvrante pas encore refermée avant le jeton courant
+  findOpen(open, close) {
+    let depth = 0;
+    for (let j = this.p - 1; j >= 0; j--) {
+      const k = this.toks[j];
+      if (!k || k.k === 'eof') continue;
+      if (k.s === close && k.k === 'p') depth++;
+      else if (k.s === open && k.k === 'p') { if (depth === 0) return k; depth--; }
+      if (k.s === ';' || k.s === '{' || k.s === '}') { if (depth === 0 && open === '(' && k.s !== ';') return null; }
+    }
+    return null;
+  }
+  // expression « complète » (instruction, condition, return) : gcc y situe les lectures de variables
+  // non initialisées (opérateur principal, souligné sur toute l'expression)
+  fullExpr() {
+    const start = this.tok;
+    const saved = this.curUses;
+    this.curUses = [];
+    const e = this.expr();
+    const end = this.prev;
+    const loc = Object.assign({}, e.loc);
+    if (start.line === loc.line && end.line === loc.line && start.file === loc.file) {
+      loc.rcol = start.col; loc.ecol = Math.max(end.ecol, (loc.col || 0) + 1);
+      if (e.op === 'call' && e.rp) loc.ecol = e.rp.ecol || e.rp.col + 1;
+    }
+    for (const u of this.curUses) if (!u.fullLoc) u.fullLoc = loc;
+    if (saved) saved.push(...this.curUses);
+    this.curUses = saved;
+    return e;
+  }
+  expectSemiAfterDecl(hadInit) {
     if (this.accept(';')) return;
     const t = this.tok, pv = this.prev;
     if (t.k === 'eof') this.err(L(t), 'Le fichier se termine au milieu d\'une déclaration : il manque « ; » (et peut-être une accolade « } »).', 'expected \';\' at end of input');
-    if (this.isTypeStart(t) || t.line > pv.line) {
-      const loc = t.line > pv.line ? { file: pv.file, line: pv.line, col: pv.ecol, ecol: pv.ecol + 1 } : L(t);
-      this.err(L(t), `Il manque un point-virgule « ; » à la fin de la déclaration (ligne ${pv.line}).`, `expected ',' or ';' ${tokDescGcc(t)}`, { fixit: ';', fixloc: loc });
-    }
+    const fr = `Il manque un point-virgule « ; » à la fin de la déclaration (ligne ${pv.line}).`;
+    // messages de gcc 13 : après une valeur initiale « expected ',' or ';' », sinon selon le jeton suivant
+    if (hadInit) this.err(L(t), fr, `expected ',' or ';' ${tokDescGcc(t)}`);
+    if (this.isTypeStart(t)) this.missing(';', fr, `expected ';' ${tokDescGcc(t)}`);
+    if (t.line > pv.line) this.err(L(t), fr, `expected '=', ',', ';', 'asm' or '__attribute__' ${tokDescGcc(t)}`);
     this.err(L(t), `Déclaration mal terminée ${tokDescFr(t)} : après un nom de variable on attend « = valeur », « , » ou « ; ».`, `expected '=', ',', ';', 'asm' or '__attribute__' ${tokDescGcc(t)}`);
   }
 
@@ -333,7 +378,7 @@ class Parser {
     if (!fields.length) this.warn(L(open), 'pedantic', 'Structure sans aucun champ.', `${kind} has no members`);
     // oubli du ; après la définition
     if (this.isTypeStart() && this.tok.line > close.line && !this.isTypedefName(this.tok)) {
-      this.err(L(this.tok), `Il manque le point-virgule après l'accolade fermante de la définition de « ${kind}${tag ? ' ' + tag : ''} » (ligne ${close.line}) : on écrit « }; ».`, `expected ';', identifier or '(' ${tokDescGcc(this.tok)}`, { fixit: ';' });
+      this.err(L(this.tok), `Il manque le point-virgule après l'accolade fermante de la définition de « ${kind}${tag ? ' ' + tag : ''} » (ligne ${close.line}) : on écrit « }; ».`, `expected ';', identifier or '(' ${tokDescGcc(this.tok)}`);
     }
     return { type: t, defined: true };
   }
@@ -374,7 +419,7 @@ class Parser {
     }
     if (neg) { Object.assign(ty, { signed: true, name: 'int', gname: 'int' }); }
     if (this.isTypeStart() && this.tok.line > close.line && !this.isTypedefName(this.tok)) {
-      this.err(L(this.tok), `Il manque le point-virgule après l'accolade fermante de l'enum (ligne ${close.line}).`, `expected ';', identifier or '(' ${tokDescGcc(this.tok)}`, { fixit: ';' });
+      this.err(L(this.tok), `Il manque le point-virgule après l'accolade fermante de l'enum (ligne ${close.line}).`, `expected ';', identifier or '(' ${tokDescGcc(this.tok)}`);
     }
     return { type: ty, defined: true };
   }
@@ -488,6 +533,8 @@ class Parser {
         this.err(L(pt), '« void » doit être le seul paramètre : « (void) » signifie « aucun paramètre ».', "'void' must be the only parameter");
       }
       const psym = d.name ? this.newSym({ name: d.name, type: t, kind: 'param', tok: d.tok, wasArray }) : null;
+      // plage « int argc » (type + nom) pour les avertissements, comme gcc
+      if (psym && d.tok && pt.line === d.tok.line && this.prev.line === d.tok.line) psym.declLoc = { file: d.tok.file, line: d.tok.line, col: d.tok.col, ecol: this.prev.ecol, rcol: pt.col };
       if (d.name) {
         if (this.scope.vars.has(d.name)) this.err(d.tok, `Deux paramètres s'appellent « ${d.name} ».`, `redefinition of parameter '${d.name}'`);
         this.scope.vars.set(d.name, { kind: 'var', sym: psym });
@@ -556,6 +603,7 @@ class Parser {
     let first = true;
     for (;;) {
       const d = this.declarator(bt, false);
+      const afterDeclarator = this.p;
       if (attr.sc === 'typedef') {
         this.declareTypedef(d);
       } else if (d.type.k === 'func') {
@@ -578,7 +626,7 @@ class Parser {
         // « int f(void) » suivi d'une ligne : probablement un « { » oublié ou un « ; » oublié
         this.err(L(this.tok), `Après la déclaration de « ${d.name}(…) » il faut soit « ; » (prototype), soit « { » (définition).`, `expected '=', ',', ';', 'asm' or '__attribute__' ${tokDescGcc(this.tok)}`);
       }
-      this.expectSemiAfterDecl();
+      this.expectSemiAfterDecl(this.p > afterDeclarator);
       break;
     }
     return out;
@@ -744,7 +792,12 @@ class Parser {
       if (d.type.vm && d.type.k === 'array') this.err(L(eqTok), `Un tableau à taille variable (VLA) ne peut pas être initialisé avec « = { … } » : remplis-le avec une boucle.`, 'variable-sized object may not be initialized except with an empty initializer');
       // la variable est visible dans son propre initialiseur (int x = x;) : comme en C
       this.scope.vars.set(name, { kind: 'var', sym });
+      const savedUses = this.curUses; this.curUses = [];
       const r = this.initializer(sym.type, d, false);
+      // gcc situe une lecture fautive dans une initialisation sur le nom de la variable déclarée
+      for (const u of this.curUses) if (!u.fullLoc) u.fullLoc = L(d.tok);
+      if (savedUses) savedUses.push(...this.curUses);
+      this.curUses = savedUses;
       sym.type = r.type; init = r.list; zero = r.zero;
       sym.hasInit = true;
     } else this.scope.vars.set(name, { kind: 'var', sym });
@@ -1010,13 +1063,14 @@ class Parser {
         case 'if': {
           this.next();
           this.expect('(', 'Après « if », la condition s\'écrit entre parenthèses : if (condition).');
-          const c = this.condition(this.expr(), 'if');
+          const c = this.condition(this.fullExpr(), 'if');
           this.expect(')');
           const then = this.body('if', t);
           let els = null;
           if (this.is('else')) {
             const et = this.next();
             els = this.body('else', et);
+            this.checkIndent(et, els, 'else');
           } else this.checkIndent(t, then, 'if');
           return { op: 'if', c, then, els, loc, line };
         }
@@ -1026,7 +1080,7 @@ class Parser {
         case 'while': {
           this.next();
           this.expect('(', 'Après « while », la condition s\'écrit entre parenthèses.');
-          const c = this.condition(this.expr(), 'while');
+          const c = this.condition(this.fullExpr(), 'while');
           this.expect(')');
           this.fn.loops++;
           const body = this.body('while', t);
@@ -1042,7 +1096,7 @@ class Parser {
           if (!this.is('while')) this.err(L(this.tok), 'Une boucle « do { … } » doit se terminer par « while (condition); ».', `expected 'while' ${tokDescGcc(this.tok)}`);
           this.next();
           this.expect('(');
-          const c = this.condition(this.expr(), 'while');
+          const c = this.condition(this.fullExpr(), 'while');
           this.expect(')');
           this.expect(';', 'Après « do { … } while (condition) » il faut un « ; ».');
           return { op: 'do', c, body, loc, line };
@@ -1056,7 +1110,7 @@ class Parser {
             const ds = this.declaration(false);
             init = { op: 'block', items: ds, loc, line, noScope: true };
           } else if (!this.accept(';')) {
-            const e = this.expr();
+            const e = this.fullExpr();
             init = { op: 'expr', e: this.exprStmtCheck(e), loc: e.loc, line: e.loc.line };
             if (this.is(',')) this.next();
             if (!this.accept(';')) {
@@ -1065,13 +1119,13 @@ class Parser {
             }
           }
           let c = null, step = null;
-          if (!this.is(';')) c = this.condition(this.expr(), 'for');
+          if (!this.is(';')) c = this.condition(this.fullExpr(), 'for');
           if (!this.is(';')) {
             if (this.is(')')) this.err(L(this.tok), 'Dans « for (…) » il faut deux points-virgules : for (init; condition; incrément).', `expected ';' before ')' token`);
             if (this.is(',')) this.err(L(this.tok), 'Dans « for (…) », les trois parties sont séparées par des points-virgules « ; », pas des virgules.', `expected ';' before ',' token`);
           }
           this.expect(';');
-          if (!this.is(')')) step = this.exprStmtCheck(this.expr(), true);
+          if (!this.is(')')) step = this.exprStmtCheck(this.fullExpr(), true);
           if (this.is(';')) this.err(L(this.tok), 'Il y a un point-virgule en trop dans « for (…) » : il en faut exactement deux.', `expected ')' before ';' token`);
           this.expect(')');
           this.fn.loops++;
@@ -1087,7 +1141,7 @@ class Parser {
         case 'switch': {
           this.next();
           this.expect('(');
-          let e = this.rval(this.expr());
+          let e = this.rval(this.fullExpr());
           if (!isInt(e.type)) this.err(e.loc, `Le switch ne fonctionne qu'avec des entiers (ou char), pas avec ${CC.typeStr(e.type)}${e.type.k === 'ptr' && e.type.to.isChar ? ' : pour comparer des chaînes, utilise strcmp() avec des if/else' : ''}.`, 'switch quantity not an integer');
           e = this.convArith(e, this.promote(e.type));
           this.expect(')');
@@ -1152,7 +1206,7 @@ class Parser {
             }
             return { op: 'return', e: null, loc, line };
           }
-          let e = this.expr();
+          let e = this.fullExpr();
           if (isVoid(fn.ret)) {
             if (!isVoid(e.type)) {
               this.warn(e.loc, 'return-type-void', `La fonction « ${fn.name} » est void : elle ne renvoie rien, « return » doit être seul (« return; »).`, "'return' with a value, in function returning void");
@@ -1186,7 +1240,7 @@ class Parser {
           }
       }
     }
-    const e = this.expr();
+    const e = this.fullExpr();
     const st = { op: 'expr', e: this.exprStmtCheck(e), loc, line };
     if (!this.is(';')) {
       const nt = this.tok;
@@ -1224,16 +1278,37 @@ class Parser {
     s.kwTok = kwTok;
     return s;
   }
+  // -Wmisleading-indentation (règles de gcc 13 pour les cas courants)
   checkIndent(kw, body, kind) {
-    if (!body || body.op === 'block') return;
+    if (!body || body.op === 'block' || !body.loc) return;
     const nt = this.tok;
-    if (nt.k === 'eof' || (nt.k === 'p' && nt.s === '}')) return;
+    if (nt.k === 'eof' || (nt.k === 'p' && (nt.s === '}' || nt.s === ';')) || (nt.k === 'id' && nt.s === 'else')) return;
     const bt = body.loc;
-    if (!bt || nt.line <= bt.line) return;
-    if (bt.line > kw.line && nt.col === bt.col && nt.col > kw.col) {
-      this.warn(L(kw), 'misleading-indentation', `Indentation trompeuse : sans accolades, ce « ${kind} » ne contrôle QUE la ligne ${bt.line}. La ligne ${nt.line} est indentée comme si elle en faisait partie, mais elle s'exécute ${kind === 'if' ? 'dans tous les cas' : 'une seule fois, après la boucle'}. Ajoute des accolades { … }.`, `this '${kind}' clause does not guard...`);
-      this.note(L(nt), '', `...this statement, but the latter is misleadingly indented as if it were guarded by the '${kind}'`);
+    // colonne du premier jeton de la ligne d'un jeton
+    const firstCol = (tok) => {
+      let i = this.toks.indexOf(tok);
+      if (i < 0) return tok.col;
+      while (i > 0 && this.toks[i - 1].line === tok.line && this.toks[i - 1].file === tok.file) i--;
+      return this.toks[i].col;
+    };
+    const gFirst = firstCol(kw);
+    const semi = body.op === 'empty';
+    let warn = false;
+    if (nt.line === bt.line) {
+      warn = kw.line < bt.line || (kw.line === bt.line && gFirst === kw.col);
+    } else if (nt.line > bt.line) {
+      if (firstCol(nt) < nt.col) return;
+      if (semi && bt.line === kw.line) warn = nt.s === '{' || nt.col > gFirst;
+      else if (!semi) warn = nt.col === bt.col && gFirst !== bt.col;
+      else warn = firstCol(bt) !== bt.col && nt.col > gFirst;
     }
+    if (!warn) return;
+    const what = kind === 'if' ? 'ce « if »' : kind === 'else' ? 'ce « else »' : `cette boucle « ${kind} »`;
+    let fr;
+    if (semi) fr = `Le « ; » juste après « ${kind}${kind === 'else' ? '' : ' (…)'} » est le corps COMPLET de ${what} : ${kind === 'if' || kind === 'else' ? 'il ne contrôle rien' : 'la boucle tourne à vide'}. La ligne ${nt.line} ne fait pas partie de ${what}${kind === 'if' || kind === 'else' ? ' : elle s\'exécute toujours' : ' : elle s\'exécute une seule fois, APRÈS la boucle'}. Enlève ce « ; ».`;
+    else fr = `Indentation trompeuse : sans accolades, ${what} ne contrôle QUE l'instruction de la ligne ${bt.line}. La ligne ${nt.line} est décalée comme si elle en faisait partie, mais elle s'exécute ${kind === 'if' || kind === 'else' ? 'dans tous les cas' : 'une seule fois, après la boucle'}. Ajoute des accolades { … }.`;
+    this.warn(L(kw), 'misleading-indentation', fr, `this '${kind}' clause does not guard...`);
+    this.note(L(nt), '', `...this statement, but the latter is misleadingly indented as if it were guarded by the '${kind}'`);
   }
 
   /* ---------- fonctions ---------- */
@@ -1284,15 +1359,16 @@ class Parser {
     for (const s of fn.statics) if (s.refs === 0 && !s.addrTaken && !s.set) this.warn(s.tok, 'unused-variable', `La variable « ${s.name} » est déclarée mais jamais utilisée.`, `unused variable '${s.name}'`);
     for (const s of fn.params) {
       if (s.refs === 0 && !s.addrTaken) {
-        if (s.set) this.warn(s.tok, 'unused-but-set-parameter', `Le paramètre « ${s.name} » est modifié mais jamais lu.`, `parameter '${s.name}' set but not used`);
-        else this.warn(s.tok, 'unused-parameter', `Le paramètre « ${s.name} » n'est jamais utilisé dans la fonction.`, `unused parameter '${s.name}'`);
+        if (s.set) this.warn(s.declLoc || s.tok, 'unused-but-set-parameter', `Le paramètre « ${s.name} » est modifié mais jamais lu.`, `parameter '${s.name}' set but not used`);
+        else this.warn(s.declLoc || s.tok, 'unused-parameter', `Le paramètre « ${s.name} » n'est jamais utilisé dans la fonction.`, `unused parameter '${s.name}'`);
       }
     }
     // variables utilisées sans jamais recevoir de valeur
     for (const s of fn.locals) {
-      const fu = s.uses && s.uses.find((u) => typeof u === 'object');
-      if (s.refs > 0 && !s.hasInit && !s.set && !s.addrTaken && isScalar(s.type) && fu) {
-        this.warn(fu.stmtLoc || fu.loc, 'uninitialized', `La variable « ${s.name} » est utilisée sans avoir reçu de valeur : son contenu est indéterminé (ce qui traînait en mémoire).`, `'${s.name}' is used uninitialized`);
+      let fu = s.uses && s.uses.find((u) => typeof u === 'object');
+      if (s.rmwFirst && !s.hasInit && !s.addrTaken && isScalar(s.type)) fu = s.rmwFirst;
+      if (((s.refs > 0 && !s.set) || s.rmwFirst) && !s.hasInit && !s.addrTaken && isScalar(s.type) && fu) {
+        this.warn(fu.fullLoc || fu.stmtLoc || fu.loc, 'uninitialized', `La variable « ${s.name} » est utilisée sans avoir reçu de valeur : son contenu est indéterminé (ce qui traînait en mémoire).`, `'${s.name}' is used uninitialized`);
         this.note(s.tok, 'Déclarée ici, sans valeur initiale.', `'${s.name}' was declared here`);
       }
     }

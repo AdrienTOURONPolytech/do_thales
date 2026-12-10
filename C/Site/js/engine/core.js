@@ -129,7 +129,8 @@ function tstr(t, inner, gccStyle) {
     default: {
       const b = (t.cnst ? 'const ' : '') + baseName(t, gccStyle);
       if (!inner) return b;
-      return b + (inner[0] === '*' || inner[0] === '(' ? ' ' : ' ') + inner;
+      // gcc écrit « double(int) » pour un type fonction, mais « int (*)(int) » pour un pointeur de fonction
+      return b + (gccStyle && inner[0] === '(' && inner[1] !== '*' ? '' : ' ') + inner;
     }
   }
 }
@@ -140,6 +141,8 @@ CC.gccType = (t) => tstr(t, '', true).replace(/\s+\[/g, '[').replace(/\* \)/g, '
 // sev : 'error' | 'warning' | 'note' ; fr : message français ; gcc : message gcc (anglais)
 CC.Diag = function (sev, loc, fr, gcc, extra) {
   const d = { sev, file: (loc && loc.file) || 'main.c', line: (loc && loc.line) || 0, col: (loc && loc.col) || 0, fr, gcc: gcc || '' };
+  if (loc && loc.ecol) d.ecol = loc.ecol;
+  if (loc && loc.rcol) d.rcol = loc.rcol;
   if (extra) Object.assign(d, extra);
   return d;
 };

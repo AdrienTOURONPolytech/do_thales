@@ -3,29 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>C — Révisions</title>
-<link rel="stylesheet" href="../../assets/style.css">
+<title>Révisions C</title>
+<meta name="claude:search" content="Révisions de C pour l'examen : parcours guidé, simulateur gcc, mémoire pas à pas">
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header>
-  <a class="back" href="../../index.html">← Toutes les matières</a>
-  <h1>C</h1>
-  <p class="subtitle">Langage C : pointeurs, mémoire, compilation</p>
-  <nav><a href="#cours">Fiches de cours</a> <a href="#exercices">Exercices (TD/TP)</a> <a href="#annales">Annales</a></nav>
-</header>
-<main>
-  <section id="cours">
-    <h2>Fiches de cours</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>C/Cours/</code>.</p>
-  </section>
-  <section id="exercices">
-    <h2>Exercices (TD/TP)</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>C/TD-TP/</code>.</p>
-  </section>
-  <section id="annales">
-    <h2>Annales</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>C/Annales/</code>.</p>
-  </section>
-</main>
+<noscript>Ce site a besoin de JavaScript pour fonctionner.</noscript>
+<!-- moteur : simulateur de C (préprocesseur, analyse, exécution, bibliothèque standard) -->
+<script src="js/engine/core.js"></script>
+<script src="js/engine/lexer.js"></script>
+<script src="js/engine/headers.js"></script>
+<script src="js/engine/parser.js"></script>
+<script src="js/engine/expr.js"></script>
+<script src="js/engine/fmt.js"></script>
+<script src="js/engine/runtime.js"></script>
+<script src="js/engine/codegen.js"></script>
+<script src="js/engine/libc.js"></script>
+<script src="js/engine/cc.js"></script>
+<!-- contenu du cours -->
+<script src="js/content/plan.js"></script>
+<script src="js/content/ch01.js"></script>
+<!-- interface -->
+<script src="js/app/util.js"></script>
+<script src="js/app/editor.js"></script>
+<script src="js/app/shell.js"></script>
+<script src="js/app/memview.js"></script>
+<script src="js/app/store.js"></script>
+<script src="js/app/exercises.js"></script>
+<script src="js/app/app.js"></script>
 </body>
 </html>
