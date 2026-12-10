@@ -377,7 +377,7 @@ R.code = function (ex, done, ctx) {
     let pass = 0;
     const tests = ex.tests || [];
     for (const t of tests) {
-      const r = CC.run(b.prog, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
+      const r = CC.run(b.prog, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + ws.file.replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
       let got = r.stdout;
       let ok;
       if (t.out !== undefined) ok = UI.normOut(got) === UI.normOut(t.out);

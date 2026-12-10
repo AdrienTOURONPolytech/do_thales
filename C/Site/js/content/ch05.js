@@ -155,6 +155,9 @@ Les 5 cases sont **contiguës** : si \`notes[0]\` est à l'adresse 1000, alors \
 | \`int t[] = {4, 7, 1};\` | taille **déduite** : 3 cases |
 | \`int t[5];\` | **valeurs indéterminées** (ce qui traînait en mémoire) |
 
+> [!examen]
+> Le cours le précise : \`{0}\` est **la** façon classique de tout mettre à zéro, mais n'en déduis pas qu'on peut initialiser « à moitié » : **pas d'initialisation partielle** comme \`{1, 2}\` (c'est légal, mais trompeur). Soit tu donnes toutes les valeurs, soit \`{0}\`, soit tu remplis avec une boucle.
+
 > [!attention]
 > C ne vérifie **jamais** les indices. \`notes[5]\` ou \`notes[-1]\` compilent sans erreur, mais lisent ou écrasent la mémoire **à côté** du tableau (une autre variable, l'adresse de retour de la fonction…). Le programme peut afficher n'importe quoi ou planter : c'est un **comportement indéfini**.
 

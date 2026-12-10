@@ -15,7 +15,7 @@ ch('structures', 8, 'Structures');
 ch('miparcours', 9, 'Exercice de mi-parcours');
 ch('allocation', 10, 'Allocation dynamique (malloc, free)');
 ch('listes', 11, 'Listes chaînées et structures dynamiques');
-ch('fichiers', 12, 'Fichiers et arguments de main');
+ch('fichiers', 12, 'Fichiers');
 ch('modules', 13, 'Compilation séparée, préprocesseur et Makefile');
 
 G.CONTENT_SKILLS = [
@@ -39,8 +39,10 @@ G.CONTENT_SKILLS = [
   { id: 'arr.basics', ch: 'tableaux', name: 'Tableaux : déclarer, parcourir, indices', w: 4 },
   { id: 'arr.algo', ch: 'tableaux', name: 'Algorithmes sur tableaux (min, max, tri, recherche)', w: 3 },
   { id: 'arr.2d', ch: 'tableaux', name: 'Tableaux à deux dimensions', w: 2 },
+  { id: 'str.char', ch: 'chaines', name: 'Caractères et code ASCII', w: 2 },
   { id: 'str.basics', ch: 'chaines', name: 'Chaînes : \'\\0\', parcours, longueur', w: 4 },
   { id: 'str.lib', ch: 'chaines', name: 'Fonctions de string.h', w: 3 },
+  { id: 'str.argv', ch: 'chaines', name: 'Arguments de la ligne de commande (argc, argv)', w: 2 },
   { id: 'ptr.basics', ch: 'pointeurs', name: 'Pointeurs : &, *, adresses', w: 5 },
   { id: 'ptr.params', ch: 'pointeurs', name: 'Passage par adresse (modifier une variable)', w: 4 },
   { id: 'ptr.arith', ch: 'pointeurs', name: 'Pointeurs et tableaux, arithmétique', w: 4 },
@@ -51,7 +53,6 @@ G.CONTENT_SKILLS = [
   { id: 'alloc.errors', ch: 'allocation', name: 'Erreurs mémoire (fuites, double free, débordements)', w: 4 },
   { id: 'list.linked', ch: 'listes', name: 'Listes chaînées', w: 4 },
   { id: 'files.io', ch: 'fichiers', name: 'Fichiers (fopen, fprintf, fscanf, fgets, fclose)', w: 3 },
-  { id: 'files.argv', ch: 'fichiers', name: 'Arguments de main (argc, argv)', w: 2 },
   { id: 'mod.separate', ch: 'modules', name: 'Compilation séparée et fichiers .h', w: 2 },
   { id: 'mod.make', ch: 'modules', name: 'Makefile', w: 2 },
   { id: 'mod.pp', ch: 'modules', name: 'Préprocesseur (#define, #ifndef)', w: 1 }

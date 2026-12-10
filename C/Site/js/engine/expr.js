@@ -853,6 +853,32 @@ P.mkCompare = function (op, a, b, t, lraw, rraw) {
   this.err(L(t), `On ne peut pas comparer ${ts(at)} et ${ts(bt)}.`, `invalid operands to binary ${op} (have ${gt(at)} and ${gt(bt)})`);
 };
 P.checkSignCompare = function (op, a, b, ct, t) {
+  // char / short comparé à une constante : si le résultat est le même pour toutes les valeurs possibles
+  // du type, gcc prévient (-Wtype-limits, avec -Wextra)
+  const always = (x, c, o) => {
+    const ty = x.type;
+    if (!isInt(ty) || ty.size >= 4 || ty.isBool || x.op === 'num') return null;
+    const cv = this.tryConst(c);
+    if (cv === null) return null;
+    const bits = BigInt(ty.size * 8);
+    const lo = ty.signed ? -(1n << (bits - 1n)) : 0n, hi = ty.signed ? (1n << (bits - 1n)) - 1n : (1n << bits) - 1n;
+    let res = null;
+    if (o === '<') res = hi < cv ? true : lo >= cv ? false : null;
+    else if (o === '<=') res = hi <= cv ? true : lo > cv ? false : null;
+    else if (o === '>') res = lo > cv ? true : hi <= cv ? false : null;
+    else if (o === '>=') res = lo >= cv ? true : hi < cv ? false : null;
+    else if (o === '==') res = cv < lo || cv > hi ? false : null;
+    else if (o === '!=') res = cv < lo || cv > hi ? true : null;
+    return res === null ? null : { res, cv, lo, hi };
+  };
+  const flip = { '<': '>', '<=': '>=', '>': '<', '>=': '<=', '==': '==', '!=': '!=' };
+  for (const [x, c, o] of [[a, b, op], [b, a, flip[op]]]) {
+    const r = always(x, c, o);
+    if (!r) continue;
+    const loop = r.res && (o === '<' || o === '<=' || o === '!=');
+    this.warn(L(t), 'type-limits', `« ${exprName(x)} » est un ${ts(x.type)} : ses valeurs vont de ${r.lo} à ${r.hi}. Comparé à ${r.cv}, le résultat est donc TOUJOURS ${r.res ? 'vrai' : 'faux'}${loop ? ' : une boucle avec cette condition ne s\'arrête jamais' : ''}. Utilise un int pour ce genre de compteur.`, `comparison is always ${r.res ? 'true' : 'false'} due to limited range of data type`);
+    return;
+  }
   const at = this.promote(a.type), bt = this.promote(b.type);
   // comparaison toujours vraie/fausse avec un non signé
   const isU = (x) => !x.signed;
