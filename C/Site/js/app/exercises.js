@@ -211,6 +211,8 @@ R.predict = function (ex, done) {
   const el = h('div.ex-predict');
   el.appendChild(h('div.md', { html: UI.md(ex.q || 'Qu\'affiche ce programme ? Écris exactement ce qui apparaît dans le terminal.') }));
   el.appendChild(UI.codeView(ex.code));
+  if (ex.args) el.appendChild(h('p.muted', 'Le programme est lancé avec : ', h('code', ['./main'].concat(ex.args).join(' '))));
+  if (ex.files) for (const [n, t] of Object.entries(ex.files)) el.appendChild(h('div', h('p.muted', 'Contenu du fichier ', h('code', n), ' :'), h('pre.code.plain', t)));
   if (ex.stdin) el.appendChild(h('p.muted', 'L\'utilisateur tape au clavier : ', h('code', ex.stdin.replace(/\n/g, '⏎ '))));
   const ta = h('textarea.predict-in', { rows: Math.max(3, (ex.rows || 4)), spellcheck: 'false', placeholder: 'Ce qui s\'affiche, ligne par ligne…' });
   el.appendChild(ta);
@@ -218,7 +220,7 @@ R.predict = function (ex, done) {
   const mem = new UI.MemView();
   const check = () => {
     UI.clear(fb);
-    const r = CC.exec([{ name: 'main.c', src: ex.code }], { stdin: ex.stdin || '', stdinClosed: true, seed: 7, trace: true, echoInput: false, Wall: true });
+    const r = CC.exec([{ name: 'main.c', src: ex.code }], { stdin: ex.stdin || '', stdinClosed: true, seed: 7, trace: true, echoInput: false, Wall: true, args: ex.args || [], progName: './main', files: ex.files ? Object.entries(ex.files).map(([name, data]) => ({ name, data })) : [] });
     if (!r.run) { fb.appendChild(h('pre.code.plain', r.build.text)); return; }
     let truth = r.run.stdout;
     if (r.run.shell) truth += (truth && !truth.endsWith('\n') ? '\n' : '') + r.run.shell;
@@ -401,11 +403,20 @@ R.code = function (ex, done, ctx) {
       else ok = true;
       if (t.code !== undefined && r.exitCode !== t.code) ok = false;
       if (r.signal || r.timeout) ok = false;
+      // t.outFiles : contenu attendu des fichiers écrits par le programme
+      const fileErr = [];
+      for (const [n, want] of Object.entries(t.outFiles || {})) {
+        const f = r.files && r.files.get(n);
+        const txt = f ? CC.decodeUtf8(f.data) : null;
+        if (txt === null) fileErr.push(`Le fichier ${n} n'a pas été créé.`);
+        else if (UI.normOut(txt) !== UI.normOut(want)) fileErr.push(`Contenu de ${n} :\n${txt}\n— attendu :\n${want}`);
+      }
+      if (fileErr.length) ok = false;
       // ex.memcheck : comme valgrind, aucun accès invalide ni fuite mémoire n'est toléré
       const mem = ex.memcheck ? UI.memProblems(r) : [];
       if (mem.length) ok = false;
       if (ok) pass++;
-      res.push({ t, r, ok, got, mem });
+      res.push({ t, r, ok, got, mem, fileErr });
     }
     // exigences sur le code (ex. utiliser une fonction)
     const reqFails = [];
@@ -420,9 +431,11 @@ R.code = function (ex, done, ctx) {
       const row = h('details.test' + (x.ok ? '.ok' : '.ko'), !x.ok && !res.slice(0, i).some((y) => !y.ok) ? { open: true } : null,
         h('summary', h('span.test-dot'), `Test ${i + 1}${x.t.name ? ' — ' + x.t.name : ''}`, x.ok ? '' : ' : échec'));
       if (x.t.stdin) row.appendChild(h('div.test-l', 'Entrée tapée : ', h('code', x.t.stdin.replace(/\n/g, '⏎ '))));
+      if (x.t.files) row.appendChild(h('div.test-l', 'Fichiers fournis : ', h('code', Object.keys(x.t.files).join(', '))));
       if (x.t.args && x.t.args.length) row.appendChild(h('div.test-l', 'Arguments : ', h('code', x.t.args.join(' '))));
       row.appendChild(h('div.test-cols', h('div', h('div.test-l', 'Sortie obtenue'), h('pre.code.plain', (x.got || '') + (x.r.shell ? '\n' + x.r.shell : '') + (x.r.timeout ? '\n[arrêté : trop long, boucle infinie ?]' : ''))),
         x.t.out !== undefined ? h('div', h('div.test-l', 'Sortie attendue'), h('pre.code.plain', x.t.out)) : ''));
+      if (x.fileErr && x.fileErr.length) row.appendChild(h('div.test-mem', h('div.test-l', 'Fichiers écrits :'), h('pre.code.plain', x.fileErr.join('\n\n'))));
       if (x.mem && x.mem.length) row.appendChild(h('div.test-mem', h('div.test-l', 'Problèmes mémoire (comme valgrind ./programme) :'), h('pre.code.plain', x.mem.join('\n'))));
       ws.testsEl.appendChild(row);
     });
