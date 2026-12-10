@@ -859,6 +859,24 @@ P.checkSignCompare = function (op, a, b, ct, t) {
   const cz = (x) => { const v = this.tryConst(x); return v === 0n; };
   if (isU(at) && cz(b) && (op === '>=' || op === '<')) this.warn(L(t), 'type-limits', `« ${exprName(a)} » est non signé (${ts(a.type)}) : il est toujours ≥ 0, donc « ${op} 0 » est toujours ${op === '>=' ? 'vrai' : 'faux'}. Attention aux boucles qui descendent avec un size_t/unsigned : elles ne s'arrêtent jamais !`, `comparison of unsigned expression in '${op} 0' is always ${op === '>=' ? 'true' : 'false'}`);
   if (isU(bt) && cz(a) && (op === '<=' || op === '>')) this.warn(L(t), 'type-limits', `« ${exprName(b)} » est non signé : « 0 ${op} … » est toujours ${op === '<=' ? 'vrai' : 'faux'}.`, `comparison of unsigned expression in '${op === '<=' ? '>= 0' : '< 0'}' is always ${op === '<=' ? 'true' : 'false'}`);
+  // variable d'un type étroit (char, short) comparée à une constante hors de ses limites (gcc -Wtype-limits)
+  const narrow = (x) => x.type.size < 4 && !x.type.isBool && this.tryConst(x) === null;
+  for (const [v, k, vop] of [[a, b, op], [b, a, { '<': '>', '>': '<', '<=': '>=', '>=': '<=' }[op] || op]]) {
+    if (!narrow(v)) continue;
+    const kv = this.tryConst(k);
+    if (kv === null) continue;
+    const bits = BigInt(v.type.size * 8);
+    const lo = v.type.signed ? -(1n << (bits - 1n)) : 0n, hi = v.type.signed ? (1n << (bits - 1n)) - 1n : (1n << bits) - 1n;
+    let res = null;
+    if (vop === '<') res = hi < kv ? true : lo >= kv ? false : null;
+    else if (vop === '<=') res = hi <= kv ? true : lo > kv ? false : null;
+    else if (vop === '>') res = lo > kv ? true : hi <= kv ? false : null;
+    else if (vop === '>=') res = lo >= kv ? true : hi < kv ? false : null;
+    else if (kv < lo || kv > hi) res = vop === '!=';
+    if (res === null) continue;
+    this.warn(L(t), 'type-limits', `« ${exprName(v)} » est de type ${ts(v.type)} : ses valeurs vont de ${lo} à ${hi}. La comparaison avec ${kv} est donc TOUJOURS ${res ? 'vraie' : 'fausse'}${res && /^[<>]/.test(vop) ? ' (une boucle avec cette condition ne s\'arrête jamais : arrivé à ' + hi + ', ' + exprName(v) + '++ repasse à ' + lo + ')' : ''}. Utilise un int.`, `comparison is always ${res ? 'true' : 'false'} due to limited range of data type`);
+    return;
+  }
   if (at.signed === bt.signed || !isInt(ct) || ct.signed) return;
   const s = at.signed ? a : b;
   const sv = this.tryConst(s);
