@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Introduction Système – s’entraîner</title>
+<style>
+:root{--bg:#e9eff5;--ink:#12263f;--mut:#52657d;--card:#fff;--ln:#c9d6e3;--ac:#1d4ed8;--ok:#15803d;--no:#b91c1c;--cd:#eef3f9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1b2b;--ink:#e3ecf6;--mut:#9db0c6;--card:#17283d;--ln:#2a405b;--ac:#7aa2ff;--ok:#4ade80;--no:#f87171;--cd:#0f1c2d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1b2b;--ink:#e3ecf6;--mut:#9db0c6;--card:#17283d;--ln:#2a405b;--ac:#7aa2ff;--ok:#4ade80;--no:#f87171;--cd:#0f1c2d;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.w{display:grid;grid-template-columns:260px 1fr;gap:24px;max-width:1080px;margin:0 auto;padding:20px 16px}
+h1{font:700 1.5rem/1.2 Georgia,"Times New Roman",serif;margin:0 0 6px}h2{font:700 1.25rem/1.3 Georgia,serif;margin:0 0 14px}h3{font-size:1rem;margin:0 0 8px}
+aside{position:sticky;top:12px;align-self:start}aside p{color:var(--mut);font-size:.9rem;margin:0 0 12px}
+nav button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;background:none;color:var(--ink);padding:8px 10px;border-radius:6px;font:inherit;font-size:.92rem;cursor:pointer}
+nav button:hover{background:var(--cd)}nav button[aria-pressed=true]{background:var(--ac);color:#fff}nav small{opacity:.8;white-space:nowrap}
+article{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:14px 16px;margin:0 0 14px}
+.q{margin-bottom:10px}.f{display:flex;flex-wrap:wrap;gap:8px 14px;margin-bottom:10px}.f label{display:flex;flex-direction:column;gap:2px;font-size:.85rem;color:var(--mut)}
+input,select{font:inherit;font-size:1rem;padding:7px 10px;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--ink);min-width:240px;max-width:100%}
+.b{display:flex;flex-wrap:wrap;gap:8px}.b button{font:inherit;font-size:.9rem;padding:7px 12px;border:1px solid var(--ln);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+.b .v{background:var(--ac);border-color:var(--ac);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.r{margin:10px 0 0;font-weight:600;min-height:1.2em}.r.ok{color:var(--ok)}.r.no{color:var(--no)}
+.s{margin-top:10px;padding:10px 12px;border-left:4px solid var(--ac);background:var(--cd);border-radius:0 6px 6px 0}.s[hidden]{display:none}
+code{font:.88em ui-monospace,Menlo,Consolas,monospace;background:var(--cd);padding:1px 5px;border-radius:4px}.s code{background:var(--card)}
+pre{background:var(--cd);padding:10px 12px;border-radius:6px;overflow-x:auto}pre code{padding:0;background:none}
+table{border-collapse:collapse;margin:8px 0;font-size:.9rem}td,th{border:1px solid var(--ln);padding:3px 8px;text-align:left}
+@media(max-width:800px){.w{grid-template-columns:1fr}aside{position:static}nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}nav button{width:auto;white-space:nowrap;border:1px solid var(--ln)}}
+</style>
+</head>
+<body>
+<div class="w">
+<aside><h1>S’entraîner</h1><p>Chaque exercice est tiré au hasard : clique sur « Nouvel énoncé » autant de fois que tu veux. La correction détaillée est toujours disponible.</p><nav id="nav" aria-label="Points du cours"></nav></aside>
+<main id="m"></main>
+</div>
+<script>
+const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),P=a=>a[R(0,a.length-1)],sh=a=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(v=>v[1]);
+const bs=(n,w)=>n.toString(2).padStart(w,'0'),g4=s=>s.replace(/\B(?=(.{4})+$)/g,' '),sp=e=>`2<sup>${e}</sup>`,ci=s=>[...s].map(x=>x^1).join(''),
+tm=s=>{const L=s.length,t=[];for(let i=0;i<L;i++)if(s[i]=='1')t.push(sp(L-1-i));return t.join(' + ')||'0'},
+fm=x=>String(+x.toPrecision(12)).replace('.',','),
+bin=x=>{let i=Math.floor(x),f=x-i,s=i.toString(2);if(f){s+=',';for(let k=0;f&&k<60;k++){f*=2;s+=f>=1?'1':'0';if(f>=1)f-=1}}return s},
+X=(q,s,a,c,f)=>({q,s,a:[].concat(a),c:c||'s',f:f||[{}]}),
+sv=s=>parseInt(s,2)-(s[0]=='1'?2**s.length:0),
+dv=v=>{const l=[];while(v>0){l.push(`${v} = 2×${v>>1} + ${v&1}`);v>>=1}return l.join('<br>')},
+nm=a=>{let e=0;while(a/2**e>=2)e++;while(a/2**e<1)e--;return e},
+pv=b=>{const d=new DataView(new ArrayBuffer(4));d.setUint32(0,parseInt(b,2));return d.getFloat32(0)},
+ds=b=>b[0]+' '+b.slice(1,9)+' '+b.slice(9);
+const sg=s=>{const n=s.length,u=parseInt(s,2),v=sv(s);return s[0]=='1'?`Bit de poids fort = 1 : nombre négatif. Valeur = −2<sup>${n-1}</sup> + Σ<sub>i=0</sub><sup>${n-2}</sup> b<sub>i</sub>·2<sup>i</sup> = −${2**(n-1)} + (${tm(s.slice(1))}) = −${2**(n-1)} + ${u-2**(n-1)} = <b>${v}</b>.<br>Autre méthode : inverser puis ajouter 1 donne <code>${bs((~u+1)&(2**n-1),n)}</code> = ${-v}, donc la valeur est −${-v}.`:`Bit de poids fort = 0 : nombre positif, lu comme un non signé : ${tm(s)} = <b>${v}</b>.`};
+const ie=(x,k,bi,M)=>{const a=Math.abs(x),e=nm(a),f=bin(a/2**e).split(',')[1]||'',E=e+bi,Es=bs(E,k),Mt=f.padEnd(M,'0'),s=x<0?1:0;return{r:s+Es+Mt,h:`Signe : ${s} (${s?'négatif':'positif'}).<br>|x| = ${fm(a)} en binaire : <code>${bin(a)}</code> (partie entière par divisions par 2, partie fractionnaire par multiplications par 2).<br>Normalisation : <code>1,${f||'0'}</code> × 2<sup>${e}</sup>, donc la mantisse est <code>${f||'0'}</code>.<br>Exposant biaisé : ${e} + ${bi} = ${E} = <code>${Es}</code>.<br>Mantisse complétée par des 0 jusqu’à ${M} bits : <code>${Mt}</code>.<br>Résultat : <code>${s} ${Es} ${Mt}</code>`}};
+const dc=b=>{const s=b[0],E=parseInt(b.slice(1,9),2),m=b.slice(9),e=E-127,v=pv(b),t=[],bits='1'+m;for(let j=0;j<bits.length;j++)if(bits[j]=='1')t.push(sp(e-j));return`Signe ${s} : ${s=='1'?'négatif':'positif'}. Exposant biaisé <code>${b.slice(1,9)}</code> = ${E}, donc e = ${E} − 127 = ${e}. Mantisse : 1,<code>${m.replace(/0+$/,'')||'0'}</code> × 2<sup>${e}</sup>.<br>Valeur = ±Σ<sub>j=0</sub><sup>23</sup> b<sub>j</sub>·2<sup>${e}−j</sup> (b<sub>0</sub> = 1 implicite) = ${s=='1'?'−(':''}${t.join(' + ')}${s=='1'?')':''} = <b>${fm(v)}</b>.`};
+const gm=()=>bs(R(0,31),5).padEnd(23,'0'),mk=(s,E,m)=>''+s+bs(E,8)+m;
+const CT=['normalisé','dénormalisé','+0','−0','+∞','−∞','NaN'],Z8='00000000',A8='11111111',Z23='0'.repeat(23);
+const pt=c=>({'normalisé':()=>[R(0,1),bs(R(1,254),8),bs(R(0,2**23-1),23)],'dénormalisé':()=>[R(0,1),Z8,bs(R(1,2**23-1),23)],'+0':()=>[0,Z8,Z23],'−0':()=>[1,Z8,Z23],'+∞':()=>[0,A8,Z23],'−∞':()=>[1,A8,Z23],'NaN':()=>[R(0,1),A8,bs(R(1,2**23-1),23)]})[c]();
+const RT=`<table><tr><th>Exposant</th><th>Mantisse</th><th>Valeur</th></tr><tr><td>00000000</td><td>0</td><td>±0 (selon le signe)</td></tr><tr><td>00000000</td><td>≠ 0</td><td>dénormalisé : 0,m × 2<sup>−126</sup></td></tr><tr><td>de 00000001 à 11111110</td><td>quelconque</td><td>normalisé : 1,m × 2<sup>E−127</sup></td></tr><tr><td>11111111</td><td>0</td><td>±∞</td></tr><tr><td>11111111</td><td>≠ 0</td><td>NaN</td></tr></table>`;
+const SP={simple:[8,23,127,32],double:[11,52,1023,64]};
+const mt=k=>'1,'+bs(k,4);
+const pr=mul=>{const k1=R(0,15),k2=R(0,15),e1=R(-2,6),e2=mul?R(-3,6):e1-R(1,3),m1=1+k1/16,m2=1+k2/16;return{e1,e2,m1,m2,a:m1*2**e1,b:m2*2**e2,H:`a = <code>${mt(k1)}</code> × 2<sup>${e1}</sup> et b = <code>${mt(k2)}</code> × 2<sup>${e2}</sup>`}};
+const as=p=>{const d=p.e1-p.e2,m2=p.m2/2**d;let s=p.m1+m2,E=p.e1,n='';if(s>=2){s/=2;E++;n=` La somme est ≥ 2 : on normalise (décalage d’un rang) → <code>${bin(s)}</code> × 2<sup>${E}</sup>.`}return[`Exposants ${p.e1} et ${p.e2} : on aligne b sur 2<sup>${p.e1}</sup> en décalant sa mantisse de ${d} rang(s) vers la droite : <code>${bin(m2)}</code> × 2<sup>${p.e1}</sup>.<br>Somme des mantisses : <code>${bin(p.m1)}</code> + <code>${bin(m2)}</code> = <code>${bin(p.m1+m2)}</code>.${n}<br>Résultat : <code>${bin(s)}</code> × 2<sup>${E}</sup> = <b>${fm(p.a+p.b)}</b> ; exposant biaisé : ${E} + 127 = <b>${E+127}</b>.`,p.a+p.b,E+127]};
+const ms=p=>{const q=p.m1*p.m2,E1=p.e1+127,E2=p.e2+127;let E=E1+E2-127,s=q,n='';if(q>=2){s=q/2;E++;n=` Le produit est ≥ 2 : on normalise → <code>${bin(s)}</code> et l’exposant augmente de 1.`}return[`Exposants biaisés : ${E1} et ${E2}. On les additionne en ne biaisant qu’une fois : ${E1} + ${E2} − 127 = ${E1+E2-127}.<br>Produit des mantisses : <code>${bin(p.m1)}</code> × <code>${bin(p.m2)}</code> = <code>${bin(q)}</code>.${n}<br>Résultat : <code>${bin(s)}</code> × 2<sup>${E-127}</sup> = <b>${fm(p.a*p.b)}</b> ; exposant biaisé = <b>${E}</b>.`,p.a*p.b,E]};
+const SEC=['.text','.rodata','.data','.bss','tas','pile'],
+DC=[['<code>int g;</code> (variable globale)','.bss','globale non initialisée : seule sa taille est notée dans le fichier, elle vaut 0 au chargement'],
+['<code>int g = 5;</code> (variable globale)','.data','globale initialisée par une valeur, modifiable'],
+['<code>int g = 0;</code> (variable globale)','.bss','initialisée à 0 : traitée comme non initialisée'],
+['<code>const int k = 4;</code> (globale)','.rodata','constante en lecture seule'],
+['<code>static int s;</code> (dans une fonction)','.bss','static non initialisée : durée de vie du programme, donc pas sur la pile'],
+['<code>static int s = 2;</code> (dans une fonction)','.data','static initialisée par une valeur non nulle'],
+['<code>static int s = 0;</code> (dans une fonction)','.bss','static initialisée à 0'],
+['<code>int c = 10;</code> (dans une fonction)','pile','variable locale'],
+['<code>int t[1000];</code> (globale)','.bss','tableau global non initialisé'],
+['<code>int t[1000] = {1};</code> (globale)','.data','tableau global initialisé : stocké en entier dans le fichier'],
+['<code>int t[1000] = {0};</code> (globale)','.bss','que des zéros'],
+['<code>const char msg[] = "Coucou";</code> (globale)','.rodata','donnée en lecture seule'],
+['la mémoire allouée par <code>malloc(8)</code>','tas','allocation dynamique'],
+['la variable locale <code>char *p</code> qui reçoit le résultat de <code>malloc</code>','pile','le pointeur est une variable locale ; c’est la zone pointée qui est sur le tas'],
+['les instructions de <code>main</code>','.text','code du programme'],
+['un paramètre de fonction','pile','paramètres et variables locales sont sur la pile'],
+['<code>const int t[3] = {1,2,3};</code> (globale)','.rodata','constante globale']];
+const SECS=[
+['1 · Non signé → décimal','Comment convertir du binaire non signé en décimal ?',[
+['Petit binaire',()=>{const n=R(6,8),v=R(1,2**n-1),s=bs(v,n);return X(`Convertir en décimal le binaire non signé <code>${g4(s)}</code>.`,`Valeur = Σ<sub>i=0</sub><sup>${n-1}</sup> b<sub>i</sub>·2<sup>i</sup> (rang 0 à droite). Bits à 1 : ${tm(s)} = <b>${v}</b>.`,v,'n')}],
+['Long binaire',()=>{const n=R(12,16),v=R(1,2**n-1),s=bs(v,n);return X(`Convertir en décimal le binaire non signé <code>${g4(s)}</code>.`,`Valeur = Σ<sub>i=0</sub><sup>${n-1}</sup> b<sub>i</sub>·2<sup>i</sup>. Bits à 1 : ${tm(s)} = <b>${v}</b>.`,v,'n')}],
+['Vérifier par le sens inverse',()=>{const v=R(20,255);return X(`Convertir ${v} en binaire non signé (divisions par 2).`,`On divise par 2 jusqu’à 0 ; le binaire est la suite des restes lus de bas en haut :<br>${dv(v)}<br>Résultat : <code>${bs(v,1)}</code>. Vérification : Σ b<sub>i</sub>·2<sup>i</sup> = ${tm(bs(v,1))} = ${v}.`,bs(v,1),'u')}],
+['Plus grande valeur',()=>{const n=R(4,16);return X(`Quelle est la plus grande valeur d’un entier non signé sur ${n} bits ?`,`Tous les bits à 1 : Σ<sub>i=0</sub><sup>${n-1}</sup> 2<sup>i</sup> = 2<sup>${n}</sup> − 1 = <b>${2**n-1}</b>. L’intervalle est [0 ; ${2**n-1}], soit ${2**n} valeurs.`,2**n-1,'n')}]]],
+['2 · Entiers négatifs','Comment représente-t-on un entier négatif (binaire signé) ? Exemple : −64.',[
+['Écrire −N',()=>{const n=P([6,8,10]),v=R(3,2**(n-1)-1),a=bs(v,n-1),b='0'+a,c=ci(b),r=bs(parseInt(c,2)+1,n);return X(`Représenter −${v} en binaire signé sur ${n} bits.`,`1. |−${v}| = ${v} = <code>${a}</code>.<br>2. On ajoute le bit de signe 0 : <code>${b}</code>.<br>3. Complément à un (inverser tous les bits) : <code>${c}</code>.<br>4. Complément à deux (+1, avec retenues) : <code>${r}</code>.<br>Vérification : −2<sup>${n-1}</sup> + ${parseInt(r,2)-2**(n-1)} = −${v} ✓`,r,'b')}],
+['Nombre de bits minimal',()=>{let N;do N=R(5,1000);while((N&(N-1))==0);const L=N.toString(2).length,n=L+1;return X(`Combien de bits faut-il au minimum pour représenter −${N} en binaire signé ?`,`|−${N}| = <code>${N.toString(2)}</code> occupe ${L} bits ; on ajoute le bit de signe : <b>${n} bits</b>. Vérification : sur ${n} bits l’intervalle est [−${2**(n-1)} ; ${2**(n-1)-1}], qui contient −${N} ; sur ${n-1} bits, [−${2**(n-2)} ; ${2**(n-2)-1}] ne le contient pas.`,n,'n')}],
+['Complément à deux d’un octet',()=>{const v=((R(1,63)<<R(0,3))&255)||64,a=bs(v,8),r=bs((~v+1)&255,8);return X(`Calculer le complément à un, puis le complément à deux de l’octet <code>${g4(a)}</code>. Donner le complément à deux.`,`Complément à un (inversion) : <code>${g4(ci(a))}</code>.<br>On ajoute 1 en faisant remonter les retenues : <code>${g4(r)}</code>.<br>Le complément à deux d’un mot donne son opposé (modulo 2<sup>8</sup>).`,r,'b')}],
+['Étendre un signé',()=>{const n=P([4,6,8]),m=n+P([4,8]),s=bs(R(0,2**n-1),n),r=s[0].repeat(m-n)+s;return X(`Étendre le binaire signé <code>${s}</code> (${n} bits) sur ${m} bits en conservant sa valeur.`,`On recopie le bit de signe (${s[0]}) à gauche : <code>${r}</code>. Valeur inchangée : ${sv(s)} avant et après.`,r,'b')}]]],
+['3 · Lire un signé','Comment lire un binaire signé (complément à deux) en décimal ?',[
+['Octet négatif',()=>{const s='1'+bs(R(0,127),7);return X(`Lire en décimal l’octet signé <code>${g4(s)}</code>.`,sg(s),sv(s),'n')}],
+['Taille variable, négatif',()=>{const n=R(5,10),s='1'+bs(R(0,2**(n-1)-1),n-1);return X(`Lire en décimal le binaire signé sur ${n} bits <code>${s}</code>.`,sg(s),sv(s),'n')}],
+['Signe à deviner',()=>{const n=P([4,6,8]),s=bs(R(0,2**n-1),n);return X(`Lire en décimal le binaire signé sur ${n} bits <code>${g4(s)}</code>. Attention au bit de poids fort.`,`${sg(s)}<br>(Lu comme non signé, il vaudrait ${parseInt(s,2)}.)`,sv(s),'n')}]]],
+['4 · Fixe/flottante & IEEE 754','Virgule fixe vs virgule flottante ? Quelles sont les deux précisions IEEE 754 ?',[
+['Tailles et biais',()=>{const p=P(['simple','double']),[e,m,b,t]=SP[p],it=P([['le nombre de bits de l’exposant',e],['le nombre de bits de la mantisse',m],['le nombre de bits de signe',1],['la taille totale en bits',t],['la taille totale en octets',t/8],['la valeur du biais de l’exposant',b]]);return X(`En ${p} précision IEEE 754, quel est ${it[0]} ?`,`<table><tr><th></th><th>signe</th><th>exposant</th><th>mantisse</th><th>total</th><th>biais</th></tr><tr><td>simple</td><td>1</td><td>8</td><td>23</td><td>32 bits = 4 octets</td><td>127</td></tr><tr><td>double</td><td>1</td><td>11</td><td>52</td><td>64 bits = 8 octets</td><td>1023</td></tr></table>Réponse : <b>${it[1]}</b>. (Biais = 2<sup>k−1</sup> − 1 avec k bits d’exposant : ${b}.)`,it[1],'n')}],
+['Exposant d’un normalisé',()=>{const p=P(['simple','double']),[e,m,b]=SP[p],w=P(['minimal','maximal']),E=w=='minimal'?1:2**e-2;return X(`En ${p} précision, quel est l’exposant non biaisé ${w} d’un nombre normalisé ?`,`L’exposant biaisé E d’un normalisé n’est ni 0 (zéros, dénormalisés) ni ${e} bits à 1 (∞, NaN) : 1 ≤ E ≤ 2<sup>${e}</sup> − 2 = ${2**e-2}. Avec e = E − ${b}, on a e ∈ [${1-b} ; ${2**e-2-b}]. Réponse : <b>${E-b}</b>.`,E-b,'n')}],
+['Fixe ou flottante ?',()=>{const it=P([['un nombre fixe de chiffres après la virgule',0],['un nombre fixe de chiffres significatifs, avec une représentation normalisée',1],['la norme IEEE 754',1],['un exposant biaisé et une mantisse',1],['la virgule garde la même position dans tous les nombres',0],['la virgule est « déplacée » par l’exposant',1],['une simple et une double précision',1]]),O=['virgule fixe','virgule flottante'];return X(`Quelle représentation est décrite ? « ${it[0]} »`,`La virgule fixe a un nombre fixe de chiffres après la virgule ; la virgule flottante a un nombre fixe de chiffres significatifs (signe, exposant biaisé, mantisse), normalisée ou dénormalisée : c’est le cas de l’IEEE 754. Réponse : <b>${O[it[1]]}</b>.`,O[it[1]],'s',[{o:O}])}]]],
+['5 · Décimal → IEEE 754','Méthode : convertir 141,75 en IEEE 754 simple précision.',[
+['Positif',()=>{const x=R(1,255)+P([0,.5,.25,.75,.125,.375,.625,.875]),o=ie(x,8,127,23);return X(`Convertir ${fm(x)} en IEEE 754 simple précision (signe, exposant, mantisse ; espaces facultatifs).`,o.h,o.r,'b')}],
+['Négatif ou inférieur à 1',()=>{const x=-R(1,63)/P([8,16,32,64]),o=ie(x,8,127,23);return X(`Convertir ${fm(x)} en IEEE 754 simple précision.`,o.h,o.r,'b')}],
+['Exposant biaisé',()=>{const p=P(['simple','double']),bi=p=='simple'?127:1023,k=p=='simple'?8:11,e=R(-8,14),a=(16+R(0,15))/16*2**e,E=e+bi;return X(`Quel est l’exposant biaisé (en décimal) de ${fm(a)} en ${p} précision ?`,`Normalisation : ${fm(a)} = <code>${bin(a/2**e)}</code> × 2<sup>${e}</sup>. Exposant biaisé = e + biais = ${e} + ${bi} = <b>${E}</b> = <code>${bs(E,k)}</code> sur ${k} bits.`,E,'n')}]]],
+['6 · IEEE 754 → décimal','Comment retourner d’un IEEE 754 au décimal ?',[
+['Motif en binaire',()=>{const b=mk(R(0,1),R(124,133),gm());return X(`Convertir en décimal le flottant simple précision <code>${ds(b)}</code>.`,dc(b),fm(pv(b)),'n')}],
+['Exposant non biaisé',()=>{const E=R(1,254),b=mk(R(0,1),E,bs(R(0,2**23-1),23));return X(`Quel est l’exposant non biaisé e du flottant simple précision <code>${ds(b)}</code> ?`,`Exposant biaisé : <code>${b.slice(1,9)}</code> = ${E}. e = E − 127 = ${E} − 127 = <b>${E-127}</b>.`,E-127,'n')}],
+['Motif en hexadécimal',()=>{const b=mk(R(0,1),R(124,133),gm()),h=parseInt(b,2).toString(16).padStart(8,'0');return X(`Convertir en décimal le flottant simple précision <code>0x${h}</code>.`,`Chaque chiffre hexa vaut 4 bits : ${[...h].map(c=>bs(parseInt(c,16),4)).join(' ')}.<br>On découpe 1 | 8 | 23 : <code>${ds(b)}</code>.<br>${dc(b)}`,fm(pv(b)),'n')}]]],
+['7 · Cas particuliers','Cas particuliers : normalisé, dénormalisé, ±0, ±∞, NaN.',[
+['Classer un motif',()=>{const c=P(CT),[s,E,m]=pt(c);return X(`Quelle est la nature du flottant simple précision <code>${s} ${E} ${m}</code> ?`,`Exposant ${E==Z8?'nul':E==A8?'tout à 1':'ni nul ni tout à 1'}, mantisse ${/^0+$/.test(m)?'nulle':'non nulle'}, signe ${s} : <b>${c}</b>.${RT}`,c,'s',[{o:CT}])}],
+['Écrire un motif',()=>{const c=P(['+0','−0','+∞','−∞','NaN']),r=pt(c).join('');const x=X(`Écrire le motif 32 bits (signe, exposant, mantisse) du flottant ${c}${c=='NaN'?' (plusieurs réponses possibles)':''}.`,`Un exemple : <code>${ds(r)}</code>.${RT}`,r,'b');x.chk=v=>{const u=v[0].replace(/[\s_|]/g,'');return c=='NaN'?/^[01]11111111[01]{23}$/.test(u)&&/1/.test(u.slice(9)):u==r};return x}],
+['Décrire → nommer',()=>{const it=P([['exposant = 00000000, mantisse = 0, bit de signe = 1','−0'],['exposant = 11111111, mantisse = 0, bit de signe = 0','+∞'],['exposant = 11111111, mantisse ≠ 0','NaN'],['exposant = 00000000, mantisse ≠ 0','dénormalisé'],['exposant ni 00000000 ni 11111111','normalisé'],['exposant = 11111111, mantisse = 0, bit de signe = 1','−∞'],['tous les bits à 0','+0'],['le résultat de 0/0','NaN']]);return X(`Quel flottant est décrit ? « ${it[0]} »`,`Réponse : <b>${it[1]}</b>.${RT}`,it[1],'s',[{o:CT}])}]]],
+['8 · Addition et multiplication','Comment additionne-t-on et multiplie-t-on deux flottants ?',[
+['Addition : valeur',()=>{const p=pr(0),r=as(p);return X(`Calculer a + b (valeur décimale) : ${p.H}.`,r[0],fm(r[1]),'n')}],
+['Addition : exposant',()=>{const p=pr(0),r=as(p);return X(`Calculer a + b : ${p.H}. Quel est l’exposant biaisé (simple précision) du résultat normalisé ?`,r[0],r[2],'n')}],
+['Multiplication : valeur',()=>{const p=pr(1),r=ms(p);return X(`Calculer a × b (valeur décimale) : ${p.H}.`,r[0],fm(r[1]),'n')}],
+['Multiplication : exposant',()=>{const p=pr(1),r=ms(p);return X(`Calculer a × b : ${p.H}. Quel est l’exposant biaisé (simple précision) du résultat normalisé ?`,r[0],r[2],'n')}]]],
+['9 · Sections mémoire','Où vont const int x=4; static int a; static int b=2; int c=10; et malloc ?',[
+['Une déclaration',()=>{const it=P(DC);return X(`Dans quelle section de la mémoire du processus se trouve : ${it[0]} ?`,`<b>${it[1]}</b> : ${it[2]}.<br>Rappel : .text (code), .rodata (lecture seule), .data (initialisé ≠ 0), .bss (non initialisé ou 0), tas (malloc), pile (locales, paramètres).`,it[1],'s',[{o:SEC}])}],
+['Série de cinq',()=>{const l=sh(DC).slice(0,5);return X('Pour chaque élément, donner la section.',l.map(i=>`${i[0].replace(/<\/?code>/g,'')} → <b>${i[1]}</b> (${i[2]})`).join('<br>'),l.map(i=>i[1]),'s',l.map(i=>({l:i[0],o:SEC})))}],
+['Taille de .data ou .bss',()=>{let l,w;do{const A=R(2,20),B=R(2,20),C=R(2,20),pool=[['int w;','.bss',4],[`int x = ${R(1,9)};`,'.data',4],[`int t[${A}];`,'.bss',4*A],[`int u[${B}] = {1};`,'.data',4*B],[`static int y = ${R(1,9)};`,'.data',4],['int z = 0;','.bss',4],[`const int k = ${R(1,9)};`,'.rodata',4],[`int v[${C}] = {0};`,'.bss',4*C]];l=sh(pool).slice(0,5);w=P(['.data','.bss'])}while(!l.some(i=>i[1]==w));const t=l.filter(i=>i[1]==w).reduce((a,i)=>a+i[2],0);return X(`Variables globales, avec sizeof(int) = 4 :<pre><code>${l.map(i=>i[0]).join('\n')}</code></pre>Quelle est la taille (en octets) de la section ${w} ?`,l.map(i=>`<code>${i[0]}</code> → ${i[1]}${i[1]==w?` (${i[2]} octets)`:''}`).join('<br>')+`<br>Total ${w} : <b>${t}</b> octets.`,t,'n')}],
+['Programme type du cours',()=>{const bv=P([0,R(1,9)]),ai=P(['',' = 0']);const q=`<pre><code>const int x = ${R(1,9)};\nint main() {\n  static int a${ai};\n  static int b = ${bv};\n  int c = ${R(1,20)};\n  char *p = (char *) malloc(sizeof(char));\n  return 0;\n}</code></pre>Donner la section de chaque élément.`,a=['.rodata','.bss',bv?'.data':'.bss','pile','tas','pile'],L=['x','a','b','c','la mémoire allouée par malloc','le pointeur p'];return X(q,L.map((l,i)=>`${l} → <b>${a[i]}</b>`).join('<br>')+'<br>static : durée de vie du programme (.data si initialisé ≠ 0, sinon .bss) ; locale : pile ; malloc : tas.',a,'s',L.map(l=>({l,o:SEC})))}]]]];
+/*UI*/
+const N=v=>parseFloat(String(v).replace(/\s/g,'').replace('−','-').replace(',','.')),
+cmp=(c,u,a)=>c=='n'?Math.abs(N(u)-N(a))<=1e-9*Math.max(1,Math.abs(N(a))):c=='b'?u.replace(/[\s_|]/g,'')==a:c=='u'?u.replace(/[\s_|]/g,'').replace(/^0+(?=.)/,'')==a.replace(/^0+(?=.)/,''):u==a,
+chk=(x,v)=>x.chk?x.chk(v):v.every((u,j)=>cmp(x.c,u.trim(),String(x.a[j])));
+if(typeof document!='undefined'){
+const $=i=>document.getElementById(i),sc=SECS.map(()=>0),K=[];let cur=0;
+function nav(){$('nav').innerHTML=SECS.map((s,i)=>`<button data-i="${i}" aria-pressed="${i==cur}">${s[0]}<small>${sc[i]} réussi${sc[i]>1?'s':''}</small></button>`).join('')}
+function card(si,e,ix){const c=document.createElement('article');let x,done;
+const nw=()=>{x=e[1]();done=false;c.innerHTML=`<h3>Exercice ${ix+1} · ${e[0]}</h3><div class="q">${x.q}</div><div class="f">${x.f.map(f=>`<label>${f.l||''}${f.o?`<select><option value="">Choisir…</option>${f.o.map(o=>`<option>${o}</option>`).join('')}</select>`:'<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Réponse">'}</label>`).join('')}</div><div class="b"><button class="v">Vérifier</button><button class="c">Correction</button><button class="n">Nouvel énoncé</button></div><p class="r" role="status"></p><div class="s" hidden>${x.s}</div>`};
+nw();
+c.onkeydown=k=>{if(k.key=='Enter'&&k.target.tagName=='INPUT')c.querySelector('.v').click()};
+c.onclick=k=>{const b=k.target.closest('button');if(!b)return;const r=c.querySelector('.r');
+if(b.className=='n')nw();
+else if(b.className=='c')c.querySelector('.s').hidden=false;
+else{const ok=chk(x,[...c.querySelectorAll('input,select')].map(i=>i.value));r.textContent=ok?'Juste ! Tu peux relire la correction ou tirer un nouvel énoncé.':'Pas encore : corrige ta réponse ou ouvre la correction.';r.className='r '+(ok?'ok':'no');if(ok&&!done){done=true;sc[si]++;nav()}}};
+return c}
+function show(i){cur=i;if(!K[i])K[i]=SECS[i][2].map((e,j)=>card(i,e,j));const h=document.createElement('h2');h.textContent=SECS[i][1];$('m').replaceChildren(h,...K[i]);nav()}
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i)};
+show(0)}
+</script>
+</body>
+</html>

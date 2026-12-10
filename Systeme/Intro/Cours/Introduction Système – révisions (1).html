@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Introduction Système – révisions</title>
+<style>
+:root{--bg:#e9eff5;--ink:#12263f;--mut:#52657d;--card:#fff;--ln:#c9d6e3;--ac:#1d4ed8;--ok:#15803d;--rv:#b45309;--cd:#eef3f9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1b2b;--ink:#e3ecf6;--mut:#9db0c6;--card:#17283d;--ln:#2a405b;--ac:#7aa2ff;--ok:#4ade80;--rv:#fbbf24;--cd:#0f1c2d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1b2b;--ink:#e3ecf6;--mut:#9db0c6;--card:#17283d;--ln:#2a405b;--ac:#7aa2ff;--ok:#4ade80;--rv:#fbbf24;--cd:#0f1c2d;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.w{display:grid;grid-template-columns:250px 1fr;gap:24px;max-width:1080px;margin:0 auto;padding:20px 16px}
+h1{font:700 1.6rem/1.2 Georgia,"Times New Roman",serif;margin:0 0 4px}
+aside{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto}
+aside p{color:var(--mut);font-size:.9rem;margin:0 0 12px}
+nav button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;background:none;color:var(--ink);padding:7px 10px;border-radius:6px;font:inherit;font-size:.92rem;cursor:pointer}
+nav button:hover{background:var(--cd)}nav button[aria-pressed=true]{background:var(--ac);color:#fff}
+nav small{opacity:.75;white-space:nowrap}
+.bar{height:8px;background:var(--ln);border-radius:4px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--ok);width:0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.tools input,.tools select,.tools button{font:inherit;font-size:.9rem;padding:7px 10px;border:1px solid var(--ln);border-radius:6px;background:var(--card);color:var(--ink)}
+.tools input{flex:1;min-width:150px}button{cursor:pointer}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+details{background:var(--card);border:1px solid var(--ln);border-left:5px solid var(--ln);border-radius:8px;margin:0 0 10px}
+details.ok{border-left-color:var(--ok)}details.rv{border-left-color:var(--rv)}
+summary{padding:12px 14px;cursor:pointer;font-weight:600;list-style:none}summary::-webkit-details-marker{display:none}
+summary small{display:block;color:var(--mut);font-weight:400;font-size:.8rem;margin-bottom:2px}
+.a{padding:2px 14px 12px;border-top:1px solid var(--ln)}.a p{margin:.6em 0}.a ul{margin:.4em 0;padding-left:1.2em}
+code{font:.88em ui-monospace,Menlo,Consolas,monospace;background:var(--cd);padding:1px 5px;border-radius:4px}
+pre{background:var(--cd);padding:10px 12px;border-radius:6px;overflow-x:auto;margin:.6em 0}pre code{padding:0;background:none}
+.act{display:flex;gap:8px;padding:0 14px 12px}.act button{border:1px solid var(--ln);background:var(--card);color:var(--ink);padding:6px 12px;border-radius:6px;font:inherit;font-size:.88rem}
+.act .y[aria-pressed=true]{background:var(--ok);color:#fff;border-color:var(--ok)}.act .n[aria-pressed=true]{background:var(--rv);color:#fff;border-color:var(--rv)}
+.e{padding:24px;text-align:center;color:var(--mut)}
+@media(max-width:800px){.w{grid-template-columns:1fr}aside{position:static;max-height:none}nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}nav button{width:auto;white-space:nowrap;border:1px solid var(--ln)}}
+</style>
+</head>
+<body>
+<div class="w">
+<aside>
+<h1>Introduction Système</h1>
+<p id="cnt"></p>
+<div class="bar"><i id="pb"></i></div>
+<p id="pt"></p>
+<nav id="nav" aria-label="Thèmes"></nav>
+</aside>
+<main>
+<div class="tools">
+<input id="s" type="search" placeholder="Rechercher un mot-clé…" aria-label="Rechercher">
+<select id="f" aria-label="Filtre"><option value="">Toutes</option><option value="new">Pas encore vues</option><option value="2">À revoir</option><option value="1">Sues</option></select>
+<button id="sh">Mélanger</button><button id="oa">Tout ouvrir</button><button id="rs">Réinitialiser</button>
+</div>
+<div id="l"></div>
+</main>
+</div>
+<script>
+const D=[
+// ---------- COURS ----------
+['Architectures',`Définir informatique, système informatique et ordinateur. Quelles sont les deux parties d’un système ?`,`<ul><li><b>Informatique</b> (Académie française) : science du traitement rationnel, notamment par machines automatiques, de l’information.</li><li><b>Système informatique</b> : ensemble des moyens qui permettent de conserver, traiter et transmettre l’information (ordinateur, smartphone, téléviseur, routeur, serveur…).</li><li><b>Ordinateur</b> : équipement doté des organes nécessaires à son fonctionnement autonome, qui exécute des programmes pour traiter rapidement des données codées sous forme numérique, conservées et transmises.</li></ul><p><b>Architecture matérielle</b> : composants physiques (carte mère, processeur, RAM, carte graphique, disque…). <b>Architecture logicielle</b> : programmes exécutés (système d’exploitation Windows/Linux/macOS et programmes).</p>`],
+['Architectures',`De quoi est composée l’architecture d’Harvard ?`,`Cinq blocs : une <b>UAL</b> (opérations élémentaires), une <b>unité de contrôle</b> (coordonne les circuits pendant l’exécution), une <b>mémoire dédiée aux instructions</b> (le programme), une <b>mémoire dédiée aux données</b>, des <b>entrées/sorties</b>.`],
+['Architectures',`De quoi est composée l’architecture de Von Neumann ? Quelle est sa différence avec Harvard ?`,`UAL, unité de contrôle, <b>une seule mémoire</b> (données <i>et</i> opérations à réaliser), entrées/sorties. Différence : la mémoire est <b>commune</b> aux instructions et aux données. Nom : le mathématicien John von Neumann, qui a contribué à la première description d’un système dont le <b>programme est stocké en mémoire</b>. Ces modèles datent de 1944-1945.`],
+['Architectures',`Harvard vs Von Neumann : quelle est la meilleure ? Quel est le « mythe » de l’architecture d’Harvard ?`,`<ul><li>Le nom viendrait de l’Harvard Mark I (1944), mais il a été appliqué <b>rétroactivement dans les années 70</b>.</li><li>Le Mark I ne répond pas aux critères : la séparation mémoire programme / mémoire données n’apparaît qu’à partir du <b>Mark III</b>.</li><li>Divers dispositifs sont dits « Harvard » avec des spécificités différentes, par ex. des microprocesseurs à mémoire commune mais <b>cache séparé</b> instructions/données.</li><li>Conclusion (Pawson, 2022) : l’« architecture d’Harvard » n’a jamais été une architecture, ces appareils sont assimilables à du Von Neumann.</li></ul>`],
+['Architectures',`Qu’est-ce qui change dans l’architecture de Von Neumann « actualisée » ?`,`<ul><li>UAL + unité de contrôle sont regroupées en <b>UCT = CPU = processeur</b>.</li><li>Un processeur a plusieurs <b>cœurs</b>, chaque cœur étant un processeur à lui seul.</li><li>Une <b>interface</b> est ajoutée aux E/S, pour absorber leurs rythmes aléatoires par rapport à celui des instructions.</li><li>La mémoire se retrouve <b>centrale</b>.</li></ul>`],
+['UAL & unité de contrôle',`Quelles opérations réalise l’UAL ? Sur quoi travaille-t-elle ?`,`<ul><li>Logique : portes <code>AND</code>, <code>OR</code>, <code>XOR</code>, <code>NOT</code>.</li><li>Arithmétique : addition, soustraction, multiplication, division.</li><li>Bit shift : décalages et rotations.</li></ul>Elle manipule des <b>mots binaires</b> (suites de bits d’une taille donnée). Les nombres à virgule flottante sont traités par l’<b>UVF</b> (unité de calcul en virgule flottante).`],
+['UAL & unité de contrôle',`Quels registres compose l’UAL ?`,`Registres <b>arithmétiques</b> (opérations, opérandes, résultats), registres de <b>base et d’index</b> (itérer sur les adresses), registres <b>banalisés</b> (valeurs intermédiaires), registre d’<b>état</b> (comment s’est déroulée l’instruction).`],
+['UAL & unité de contrôle',`De quoi est composée l’unité de contrôle (UC) ?`,`<ul><li><b>RI</b> : registre instruction (instruction à exécuter).</li><li><b>CO</b> : compteur ordinal (adresse de l’instruction).</li><li><b>RAD</b> et <b>RDO</b> : registres d’adresse et de données.</li><li>Un <b>décodeur de fonctions</b> (détermine l’opération).</li><li>Une <b>horloge</b> (synchronise les instructions).</li></ul>`],
+['UAL & unité de contrôle',`Décrire le cycle d’instruction.`,`« Fetch–decode–execute cycle », en 4 étapes : <b>Fetch</b> (récupérer la prochaine instruction depuis la mémoire), <b>Decode</b> (déterminer opérations et opérandes), <b>Execute</b> (l’UAL réalise l’instruction), <b>Repeat</b>.`],
+['Mémoire & entrées/sorties',`Quels sont les types de mémoire et leur rôle ?`,`<ul><li><b>Registres</b> : dans le CPU, très rapides et très denses mais petits et coûteux ; stockent les instructions en cours de traitement immédiat et leurs données.</li><li><b>Mémoire centrale (RAM)</b> : programmes en cours d’exécution mais pas en cours de traitement par le CPU.</li><li><b>Mémoire de masse</b> : stockage non volatile.</li></ul>Toute information est une suite de bits accessible par une <b>adresse</b>.`],
+['Mémoire & entrées/sorties',`Caractéristiques de la RAM et de la mémoire de masse ?`,`<b>RAM</b> : volatile (sans courant, perte d’informations), accessible directement par le CPU comme les registres, bien moins chère et plus grande que les registres mais moins rapide et plus volumineuse. <b>Mémoire de masse</b> : non volatile, grande capacité, connectée comme périphérique d’E/S, beaucoup plus lente et moins dense, mais bien moins chère (disque dur, SSD, clé USB).`],
+['Mémoire & entrées/sorties',`Qu’est-ce que la mémoire cache ? Qu’est-ce qu’un cache hit ?`,`Mémoire <b>tampon</b> entre deux mémoires de vitesses différentes (ex. dans le CPU entre registres et RAM ; dans les SSD/disques entre RAM et disque). Plus rapide que la RAM, elle garde les données souvent traitées <b>et celles à proximité</b>. Si la donnée est déjà là, elle est lue directement du cache : c’est un <b>cache hit</b>.`],
+['Mémoire & entrées/sorties',`Quelle est la hiérarchie de la mémoire ?`,`Du plus rapide, dense et coûteux au plus lent, vaste et bon marché : <b>registres → cache → RAM → mémoire de masse</b>. Plus on descend : capacité ↑, coût par octet ↓, vitesse ↓.`],
+['Mémoire & entrées/sorties',`Quel est le rôle du contrôleur d’E/S et des bus ?`,`Le <b>contrôleur d’E/S</b> (I/O controller) est l’intermédiaire matériel entre CPU et périphériques externes (carte graphique, clavier, souris…), connectés via un <b>bus d’extension</b>. Les <b>bus</b> sont des pistes/fils électriques : <b>bus de données</b> (partage de données entre composants), <b>bus d’adresse</b> (transporte les adresses), <b>bus d’extension</b> (relie un périphérique aux bus de données et d’adresse).`],
+['Entiers & binaire',`Définir : mot machine, byte, octet, word, dword, qword.`,`<ul><li><b>Mot machine</b> : suite de bits manipulée par le processeur, de la taille du bus mémoire (16, 32, 64 bits).</li><li><b>Byte</b> : plus petite unité adressable (souvent 8 bits). <b>Octet</b> : groupe de 8 bits.</li><li>Logiciellement : <b>word</b> = 16 bits, <b>dword</b> = 32 bits, <b>qword</b> = 64 bits.</li></ul>`],
+['Entiers & binaire',`Comment convertir un entier décimal en binaire non signé ? Exemple : 141.`,`Divisions entières successives par 2 jusqu’à 0 ; le binaire est la suite des <b>restes lus de bas en haut</b>.<br>141→70 r1 ; 70→35 r0 ; 35→17 r1 ; 17→8 r1 ; 8→4 r0 ; 4→2 r0 ; 2→1 r0 ; 1→0 r1.<br>Donc (141)<sub>10</sub> = (10001101)<sub>2</sub>.`],
+['Entiers & binaire',`Comment convertir du binaire non signé en décimal ?`,`Valeur = Σ<sub>i=0</sub><sup>n−1</sup> b<sub>i</sub>·2<sup>i</sup>, où b<sub>i</sub> est le bit de rang i (rang 0 à droite). Exemple : (10001101)<sub>2</sub> = Σ b<sub>i</sub>·2<sup>i</sup> = 2<sup>7</sup>+2<sup>3</sup>+2<sup>2</sup>+2<sup>0</sup> = 141. En base 10 : 3848 = Σ d<sub>i</sub>·10<sup>i</sup>.`],
+['Entiers & binaire',`Comment représente-t-on un entier négatif (binaire signé) ? Exemple : −64.`,`Le bit le plus à gauche (<b>bit de poids fort</b>) porte le signe. Méthode :<ol><li>binaire de la valeur absolue : 64 = 1000000 ;</li><li>ajouter le bit de signe : 01000000 ;</li><li><b>complément à un</b> : inverser tous les bits → 10111111 ;</li><li><b>complément à deux</b> : ajouter 1 (en propageant les retenues) → 11000000.</li></ol>Donc (−64)<sub>10</sub> = (11000000)<sub>2</sub> sur 8 bits.`],
+['Entiers & binaire',`Comment lire un binaire signé (complément à deux) en décimal ?`,`Si le bit de poids fort vaut 0 : lecture comme non signé. S’il vaut 1 : valeur = −2<sup>n−1</sup> + Σ<sub>i=0</sub><sup>n−2</sup> b<sub>i</sub>·2<sup>i</sup> (ou : on inverse, on ajoute 1, et on met un signe −).`],
+['Entiers & binaire',`Comment fait-on les opérations sur les entiers (addition, multiplication) ? Quelles précautions ?`,`<ul><li>Addition comme en décimal, en gardant en tête que <b>1 + 1 = 10</b>.</li><li>Multiplication comme en décimal pour le non signé ; en signé, <b>étendre le bit de signe</b> sur assez de bits pour contenir le résultat, puis multiplier comme en non signé.</li><li>Opérations possibles entre signés ou entre non signés, <b>pas entre signé et non signé</b>.</li></ul>`],
+['Flottants',`Virgule fixe vs virgule flottante ? Quelles sont les deux précisions IEEE 754 ?`,`<b>Virgule fixe</b> : nombre fixe de chiffres après la virgule. <b>Virgule flottante</b> : nombre fixe de chiffres significatifs, représentation normalisée et dénormalisée (IEEE 754, la plus utilisée).<ul><li><b>Simple précision</b> : 4 octets = 32 bits = 1 bit de signe + <b>8</b> bits d’exposant biaisé + <b>23</b> bits de mantisse ; biais 127.</li><li><b>Double précision</b> : 8 octets = 64 bits = 1 + <b>11</b> + <b>52</b> ; biais 1023.</li></ul>`],
+['Flottants',`Méthode : convertir 141,75 en IEEE 754 simple précision.`,`<ol><li>Partie entière : (141)<sub>10</sub> = (10001101)<sub>2</sub>.</li><li>Partie fractionnaire : multiplier par 2 jusqu’à 0 et lire les parties entières « dans l’autre sens » : 0,75×2 = 1,5 → 1 ; 0,5×2 = 1 → 1 ; donc ,11.</li><li>(10001101,11)<sub>2</sub> = <b>1,000110111 × 2<sup>7</sup></b> (normalisation) ; mantisse = 000110111.</li><li>Exposant biaisé : 127 + 7 = 134 = 10000110.</li><li>Résultat : <code>0 10000110 00011011100000000000000</code> (mantisse complétée par des 0 jusqu’à 23 bits).</li></ol>`],
+['Flottants',`Comment retourner d’un IEEE 754 au décimal ?`,`Valeur = (−1)<sup>s</sup> × 1,m × 2<sup>E−127</sup> (E = exposant lu en non signé). On remet sous la forme (10001101,11)<sub>2</sub>, puis chaque bit est multiplié par la puissance de 2 correspondante (négative pour la partie fractionnaire) : Σ b<sub>i</sub>·2<sup>i</sup> sur toutes les positions, dont 2<sup>−1</sup>+2<sup>−2</sup> = 0,75.`],
+['Flottants',`Cas particuliers : normalisé, dénormalisé, ±0, ±∞, NaN.`,`<ul><li><b>Normalisé</b> : exposant ≠ 0 et pas tout à 1 ; forme 1,… × 2<sup>e</sup> ; mantisse libre.</li><li><b>Dénormalisé</b> (nombres plus petits) : exposant tout à 0, forme 0,… × 2<sup>e</sup>, biais 126 (d’après le cours) ; mantisse libre.</li><li><b>±0</b> : exposant et mantisse à 0, le signe donne +0 ou −0.</li><li><b>±∞</b> : exposant tout à 1, mantisse à 0.</li><li><b>NaN</b> (Not A Number, ex. 0/0) : exposant tout à 1, mantisse non nulle.</li></ul>`],
+['Flottants',`Qu’est-ce que l’arrondi et quelle conséquence a-t-il sur l’addition ?`,`On ne peut pas représenter une infinité de valeurs sur 32 ou 64 bits : un mécanisme d’<b>arrondi</b> s’applique. Conséquence : en virgule flottante l’addition n’est pas associative : (a + b) + c ≠ a + (b + c) en général. (Le cours l’écrit « non commutative ».)`],
+['Flottants',`Comment additionne-t-on et multiplie-t-on deux flottants ?`,`<b>Addition</b> : donner le même exposant aux deux nombres en décalant une mantisse, additionner les mantisses, puis <b>normaliser</b>. <b>Multiplication</b> : additionner les exposants (en ne biaisant qu’une fois), multiplier les mantisses, normaliser, reconvertir l’exposant en binaire, réassembler.`],
+['Caractères & Unicode',`Qu’est-ce que l’ASCII ? Quelles sont ses extensions ?`,`Table <b>ASCII</b> (American Standard Code for Information Interchange) : un code binaire par caractère. Il manque beaucoup de caractères, d’où : <b>ISO-8859-1</b> (langues d’Europe de l’Ouest), <b>ISO-8859-15</b> (corrige ISO-8859-1 : œ, €…), <b>Windows-1252</b> (codage dit « ANSI » sur Windows, par abus de langage), <b>ISO-2022</b> (grands jeux : cyrillique, chinois…, peut coder sur 16 bits).`],
+['Caractères & Unicode',`Unicode : UTF-8, UTF-16, UTF-32 ?`,`Standard <b>Unicode</b> (16.0 : plusieurs dizaines de milliers de caractères).<ul><li><b>UTF-8</b> : 1 à 4 octets, ASCII conservé sur 1 octet ; à privilégier (taille variable + compatibilité ASCII).</li><li><b>UTF-16</b> : 2 ou 4 octets, extension de l’UCS-2 (jeu ISO-10646).</li><li><b>UTF-32</b> : 4 octets.</li></ul>Windows utilise encore UTF-16/UCS-2.`],
+['Caractères & Unicode',`Comment est structuré le codage UTF-8 ?`,`<pre><code>1 octet  : 0xxxxxxx
+2 octets : 110xxxxx 10xxxxxx
+3 octets : 1110xxxx 10xxxxxx 10xxxxxx
+4 octets : 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx</code></pre>Le 1<sup>er</sup> octet indique par ses 1 de tête le nombre d’octets ; les suivants commencent par <code>10</code>.`],
+['Système d’exploitation',`Rôle de l’OS et du noyau. Que fait le noyau ?`,`L’OS offre une interface ergonomique et exploite les spécificités matérielles ; il est installé sur un périphérique de stockage. Le <b>noyau</b> fonctionne au plus bas niveau et fait communiquer composants matériels et logiciels : <b>gestion des processus et ordonnancement</b> ; <b>pilotes (drivers)</b> qui font interface avec chaque périphérique ; <b>système de fichiers</b> (arborescence, indexation, droits d’accès) ; <b>mémoire virtuelle</b>.`],
+['Système d’exploitation',`Mémoire virtuelle, MMU, tables de pagination ?`,`<b>Mémoire virtuelle</b> : mappage d’adresses virtuelles vers des adresses physiques (RAM mais aussi mémoire de masse). Avantages : espace mémoire propre par processus, protection de la mémoire, partage possible entre processus. Le CPU manipule des adresses virtuelles, traduites par la <b>MMU</b> (souvent dans le CPU) ; c’est le <b>noyau</b> qui génère les <b>tables de pagination</b> (adresse virtuelle ↔ physique).`],
+['Compilation',`Quelles sont les étapes de la compilation ?`,`<ol><li><b>Analyse lexicale</b> : lit caractère par caractère, produit des tokens.</li><li><b>Analyse syntaxique</b> : vérifie que c’est syntaxiquement correct.</li><li><b>Analyse sémantique</b> : types, portées…</li><li>Génération de code intermédiaire.</li><li>Optimisation.</li><li>Génération de code.</li></ol>`],
+['Compilation',`Langages compilés, semi-compilés, interprétés ?`,`Le langage cible classique est le <b>langage machine</b> (suite de bits = instructions processeur). <b>Compilés</b> : C, C++, Rust. <b>Semi-compilés</b> : compilation vers un langage intermédiaire puis un <b>interpréteur</b> traduit à l’exécution (Java). <b>Interprétés</b> : pas du tout compilés (Python, PHP). Un langage interprété gagne en portabilité mais perd en efficacité et rapidité.`],
+['Mémoire du processus',`Quelles sont les sections de la mémoire d’un processus ?`,`Du bas vers le haut :<ul><li><code>.text</code> : instructions du programme (ROM)</li><li><code>.rodata</code> : données en lecture seule (ROM)</li><li><code>.data</code> : données initialisées, écriture permise (ROM puis RAM)</li><li><code>.bss</code> : données non initialisées ou initialisées à 0, écriture permise (RAM)</li><li><b>tas</b> : allocation dynamique (RAM)</li><li><b>pile</b> : appels de fonction, variables locales, paramètres (RAM)</li></ul>`],
+['Mémoire du processus',`Où vont <code>const int x=4;</code>, <code>static int a;</code>, <code>static int b=2;</code>, <code>int c=10;</code> et <code>malloc</code> ?`,`<code>x</code> → <b>.rodata</b> ; <code>a</code> → <b>.bss</b> ; <code>b</code> → <b>.data</b> ; <code>c</code> (locale) → <b>pile</b> ; la mémoire allouée par <code>malloc</code> → <b>tas</b> (le pointeur <code>p</code> lui-même, variable locale, est sur la pile).`],
+['CPU, CISC/RISC & RISC-V',`CISC vs RISC ?`,`<b>CISC</b> (Complex Instruction Set Computer) : grand jeu d’instructions complexes, une instruction peut faire plusieurs opérations élémentaires ; x86-64 (AMD64/Intel 64), probablement votre ordinateur. <b>RISC</b> (Reduced Instruction Set Computer) : jeu réduit et simple, une opération élémentaire par instruction ; RISC-V, ARM.`],
+['CPU, CISC/RISC & RISC-V',`Quelles sont les caractéristiques théoriques du RISC ?`,`Codage <b>uniforme</b> des instructions (nombre de bits défini) ; registres <b>nombreux et indifférenciés</b> ; accès mémoire <b>limité</b> (registres favorisés) ; nombre réduit de modes d’adressage ; nombre réduit de types de données. La frontière est aujourd’hui floue : le RISC est plus une philosophie/un spectre que des règles strictes.`],
+['CPU, CISC/RISC & RISC-V',`Qu’est-ce que l’assembleur et que faut-il faire pour passer en langage machine ? Que propose RISC-V ?`,`L’<b>assembleur</b> est le langage lisible par l’homme le plus proche du langage machine. Pour l’exécuter : convertir les instructions en binaire, représenter les données (entiers, flottants, caractères) de façon adaptée, remplacer les libellés (labels) par des adresses. <b>RISC-V</b> : 32, 64 ou 128 bits, 32 + 32 registres (entiers et flottants).`],
+['CPU, CISC/RISC & RISC-V',`Quelles familles d’instructions RISC-V ?`,`<ul><li>Charger dans un registre : <code>li, la, lw, lh, lhu, lb, lbu</code></li><li>Sauvegarder en mémoire : <code>sw, sh, sb</code></li><li>Logiques : <code>and, andi, or, ori, xor, xori, not</code></li><li>Arithmétiques : <code>add, addi, sub, neg, mul, mulh, div, divu, rem, remu</code></li><li>Décalages : <code>sll, slli, srl, srli, sra, srai</code></li><li>Branches conditionnelles : <code>beq, bne, blt, bgt, ble, bge</code></li><li>Sauts : <code>jal, jalr, j</code></li></ul>`],
+['CPU, CISC/RISC & RISC-V',`Expliquer le programme « Coucou » en RISC-V (Jupiter) et son équivalent C.`,`<pre><code>.globl __start
+.rodata
+msg: .string "Coucou "
+nbr: .int 12
+.text
+__start:
+  li a0, 4      # code ecall 4 = écrire une chaîne
+  la a1, msg    # a1 = adresse de msg
+  ecall
+  li a0, 1      # 1 = écrire un entier
+  la a1, nbr
+  ecall
+  li a0, 10     # 10 = quitter
+  ecall</code></pre><code>li</code> charge une valeur immédiate ; <code>la</code> charge une adresse ; <code>ecall</code> appelle le système (codes propres à Jupiter) ; <code>__start</code> marque le début du code ; sections <code>.rodata</code> et <code>.text</code>.<pre><code>const char msg[] = "Coucou ";
+const int nbr = 12;
+int main(){ printf("%s %d", msg, nbr); return 0; }</code></pre>`],
+// ---------- SYNTAXE RISC-V ----------
+['Syntaxe RISC-V',`Comment est structuré un fichier assembleur RISC-V (Jupiter) ? Directives, labels, commentaires ?`,`<pre><code>.globl __start          # directive : point d’entrée visible
+.rodata
+msg: .string "Coucou "   # label + directive de données
+nbr: .int 12
+.text
+__start:                # label : un nom suivi de « : »
+  li a0, 10             # une instruction par ligne
+  ecall</code></pre><ul><li><b>Directives</b> : commencent par un point (<code>.globl</code>, <code>.text</code>, <code>.rodata</code>, <code>.string</code>, <code>.int</code>) ; elles décrivent les sections et les données, ce ne sont pas des instructions du processeur.</li><li><code>.text</code> = section du code à exécuter ; <code>.rodata</code> = données en lecture seule (comme en C). <code>.string</code> déclare une chaîne, <code>.int</code> un entier de 32 bits.</li><li><b>Label</b> : <code>nom:</code> repère un emplacement ; il est remplacé par une adresse à la compilation. On indente le code du « bloc » du label.</li><li><code>__start</code> : propre à l’IDE, indique où le code commence.</li><li>Commentaire : <code>#</code> jusqu’à la fin de la ligne.</li></ul>`],
+['Syntaxe RISC-V',`Quels sont les registres RISC-V et comment les nomme-t-on ?`,`RISC-V possède <b>32 registres entiers</b> (et 32 flottants), numérotés <code>x0</code> à <code>x31</code>, avec des noms usuels :<ul><li><code>zero</code> (x0) : vaut toujours 0, on ne peut pas le modifier (ex. <code>blt a1, zero, fin</code>).</li><li><code>ra</code> : adresse de retour (utilisée par <code>jal</code>, <code>call</code>, <code>ret</code>) ; <code>sp</code> : pointeur de pile.</li><li><code>a0</code> à <code>a7</code> : arguments de fonction et valeur de retour ; <code>a0</code> contient le numéro du service pour <code>ecall</code>.</li><li><code>t0</code> à <code>t6</code> : registres temporaires ; <code>s0</code> à <code>s11</code> : registres sauvegardés.</li></ul>Registres « nombreux et indifférenciés » (caractéristique du RISC) : ils peuvent contenir n’importe quelle donnée.`],
+['Syntaxe RISC-V',`Quelle est la syntaxe des instructions arithmétiques, logiques et de décalage ?`,`Le <b>registre destination vient en premier</b> : <code>op rd, rs1, rs2</code> (rd ← rs1 op rs2), ou <code>op rd, rs1, imm</code> avec une constante.<ul><li>Arithmétique : <code>add a0, a0, a1</code> (a0 ← a0 + a1) ; <code>addi a1, a1, 1</code> (a1 ← a1 + 1) ; <code>sub</code>, <code>neg</code>, <code>mul</code>, <code>mulh</code>, <code>div</code>, <code>divu</code>, <code>rem</code> (reste), <code>remu</code>.</li><li>Logique : <code>and</code>, <code>or</code>, <code>xor</code>, <code>not</code> ; versions avec constante : <code>andi</code>, <code>ori</code>, <code>xori</code>.</li><li>Décalages : <code>sll</code>/<code>slli</code> (gauche), <code>srl</code>/<code>srli</code> (droite logique), <code>sra</code>/<code>srai</code> (droite arithmétique, recopie le bit de signe). Le <b>i</b> final signifie « immédiat » : le second opérande est une constante.</li></ul>Il n’y a pas de <code>subi</code> : on écrit <code>addi a1, a1, -1</code>.`],
+['Syntaxe RISC-V',`Comment charger une valeur ou lire/écrire la mémoire : <code>li</code>, <code>la</code>, <code>mv</code>, <code>lw</code>, <code>sw</code> ?`,`<ul><li><code>li rd, imm</code> : charge une <b>constante</b> : <code>li a0, 7</code>.</li><li><code>la rd, label</code> : charge l’<b>adresse</b> du label (utile pour <code>ecall</code> 4 qui attend l’adresse d’une chaîne). Le cours la décrit comme chargeant une « valeur issue d’une adresse ».</li><li><code>mv rd, rs</code> : copie le registre rs dans rd.</li><li><code>lw rd, off(rs)</code> : lit 4 octets en mémoire à l’adresse rs + off. <code>lh</code>/<code>lhu</code> : 2 octets ; <code>lb</code>/<code>lbu</code> : 1 octet ; le <b>u</b> = non signé (pas de recopie du bit de signe).</li><li><code>sw rs2, off(rs1)</code> : écrit 4 octets en mémoire ; <code>sh</code> : 2 octets ; <code>sb</code> : 1 octet. Les lettres : w = word (32 bits), h = half (16 bits), b = byte (8 bits).</li></ul><pre><code>la t0, nbr      # t0 = adresse de nbr
+lw a1, 0(t0)    # a1 = valeur stockée à cette adresse (12)</code></pre>`],
+['Syntaxe RISC-V',`Quelle est la syntaxe des branches conditionnelles et des sauts ? Comment faire un appel de fonction ?`,`<ul><li><code>beq rs1, rs2, label</code> : saute à <code>label</code> si rs1 = rs2 ; de même <code>bne</code> (≠), <code>blt</code> (&lt;), <code>bgt</code> (&gt;), <code>ble</code> (≤), <code>bge</code> (≥). Sinon on passe à l’instruction suivante.</li><li><code>j label</code> : saut inconditionnel, sans mémoriser le retour.</li><li><code>jal</code> : saute en mémorisant l’adresse de retour (dans <code>ra</code>) ; <code>jalr</code> : saute à une adresse contenue dans un registre, ce qui sert à revenir.</li><li><code>call label</code> puis <code>ret</code> : se rapprochent d’un appel de fonction.</li></ul><pre><code>li a0, 7
+li a1, 8
+call somme        # a0 et a1 = arguments
+...
+somme:
+  add a0, a0, a1  # a0 = résultat
+  ret             # retour à l’appelant</code></pre>`],
+['Syntaxe RISC-V',`Comment fonctionne <code>ecall</code> ? Quels codes utiliser (Jupiter) ?`,`<code>ecall</code> appelle un service du système : on met le <b>numéro du service dans a0</b> et son argument dans <b>a1</b>. Codes du cours (propres à Jupiter) : <b>1</b> = écrire un entier (valeur dans a1), <b>4</b> = écrire une chaîne (adresse dans a1), <b>10</b> = quitter. Autres codes (lecture d’une chaîne par exemple) : voir la doc Jupiter des ecalls.<pre><code>li a1, 15
+li a0, 1       # service 1 : écrire l’entier a1
+ecall          # affiche 15
+li a0, 10      # service 10 : quitter
+ecall</code></pre>`],
+['Syntaxe RISC-V',`Traduire en RISC-V : <code>for (int i = 0; i &lt; 5; i++) printf("%d", i);</code>`,`On range i dans <code>t0</code>. Dans une boucle, on teste la <b>condition inverse</b> pour sortir.<pre><code>  li t0, 0           # i = 0
+  li t1, 5
+boucle:
+  bge t0, t1, fin    # si i &gt;= 5, sortir
+  mv a1, t0
+  li a0, 1
+  ecall              # printf("%d", i)
+  addi t0, t0, 1     # i++
+  j boucle
+fin:
+  li a0, 10
+  ecall</code></pre>Affiche <b>01234</b>. Schéma : initialisation, label, test de sortie, corps, incrémentation, <code>j</code> vers le label.`],
+['Syntaxe RISC-V',`Traduire en RISC-V : <code>if (a &gt; b) m = a; else m = b;</code> avec a dans a0, b dans a1, m dans a2.`,`<pre><code>  bgt a0, a1, alors   # si a &gt; b, aller à alors
+  mv a2, a1           # sinon : m = b
+  j fin               # éviter de passer par alors
+alors:
+  mv a2, a0           # m = a
+fin:</code></pre>Le <code>j fin</code> est indispensable : sans lui, on exécuterait aussi la branche « alors ».`],
+['Syntaxe RISC-V',`Que fait ce code ? <code>li t0,0 ; li a1,1 ; li t1,5 ; boucle: bgt a1,t1,fin ; add t0,t0,a1 ; addi a1,a1,1 ; j boucle ; fin: mv a1,t0 ; li a0,1 ; ecall ; li a0,10 ; ecall</code>`,`<code>t0</code> est un accumulateur initialisé à 0 et <code>a1</code> un compteur de 1 à 5. À chaque tour, a1 est ajouté à t0, puis incrémenté ; quand a1 &gt; 5, on sort. À la sortie, t0 = Σ<sub>i=1</sub><sup>5</sup> i = 15, copié dans a1 puis affiché. Équivalent C : <pre><code>int s = 0;
+for (int i = 1; i &lt;= 5; i++) s += i;
+printf("%d", s);</code></pre>`],
+// ---------- TD : DONNÉES ----------
+['TD · Entiers',`Convertir (10)<sub>10</sub>, (45)<sub>10</sub>, (127)<sub>10</sub> en binaire non signé.`,`<code>10 = 1010</code> ; <code>45 = 101101</code> (32+8+4+1) ; <code>127 = 1111111</code> (2<sup>7</sup>−1).`],
+['TD · Entiers',`Convertir (10011)<sub>2</sub>, (1001011)<sub>2</sub>, (11101010)<sub>2</sub> (non signés) en décimal.`,`10011 = 16+2+1 = <b>19</b> ; 1001011 = 64+8+2+1 = <b>75</b> ; 11101010 = 128+64+32+8+2 = <b>234</b>.`],
+['TD · Entiers',`Convertir (−12)<sub>10</sub>, (−65)<sub>10</sub>, (−234)<sub>10</sub> en binaire signé.`,`Valeur absolue + bit de signe, inversion, +1 :<ul><li>−12 : 01100 → 10011 → <code>10100</code> (5 bits) ou <code>11110100</code> (8 bits)</li><li>−65 : 01000001 → 10111110 → <code>10111111</code> (8 bits)</li><li>−234 : 234 = 11101010 demande 9 bits avec le signe : 011101010 → 100010101 → <code>100010110</code></li></ul>Vérif : 100010110 = −256+16+4+2 = −234.`],
+['TD · Entiers',`Lire en décimal (binaire signé) : 101001001, 1001110011, 0001110011.`,`<ul><li>101001001 (9 bits) = −2<sup>8</sup>+2<sup>6</sup>+2<sup>3</sup>+2<sup>0</sup> = −256+73 = <b>−183</b></li><li>1001110011 (10 bits) = −2<sup>9</sup>+64+32+16+2+1 = −512+115 = <b>−397</b></li><li>0001110011 = 64+32+16+2+1 = <b>115</b></li></ul>`],
+['TD · Entiers',`Additionner (101001001)<sub>2</sub> et (1001110011)<sub>2</sub> en binaire signé. Vérifier en décimal.`,`Attendu : −183 + (−397) = <b>−580</b>. Il faut d’abord étendre le bit de signe pour avoir la même taille. −580 < −512 : <b>10 bits ne suffisent pas</b> (dépassement : on obtiendrait +444), il faut 11 bits. En 11 bits : 11101001001 + 11001110011 = (retenue finale ignorée) <code>10110111100</code> = −1024+256+128+32+16+8+4 = −580 ✓.`],
+['TD · Flottants',`Convertir (182,5)<sub>10</sub> en IEEE 754 simple précision.`,`182 = 10110110 ; 0,5 = 0,1 → 10110110,1 = 1,01101101 × 2<sup>7</sup>. Exposant biaisé : 127+7 = 134 = 10000110. Résultat : <code>0 10000110 01101101000000000000000</code>.`],
+['TD · Flottants',`Convertir 0 10000101 10001000101100110011010 en décimal.`,`Exposant 10000101 = 133 → e = 133−127 = 6. Valeur = 1,10001000101100110011010 × 2<sup>6</sup> = 1100010,00101100110011010 : partie entière 1100010 = 98, partie fractionnaire ≈ Σ 2<sup>−k</sup> (k = 3, 5, 6, 9, 10, 13, 14, 16) ≈ 0,17500. Résultat ≈ <b>98,175</b>.`],
+['TD · Flottants',`Convertir (34,2)<sub>10</sub> en IEEE 754 simple précision. Que se passe-t-il ?`,`34 = 100010 ; 0,2 en binaire = 0,001100110011… <b>périodique infini</b> : 0,2 n’a pas de représentation exacte. On normalise : 1,000100011001100… × 2<sup>5</sup> (exposant 132 = 10000100) et on <b>arrondit</b> la mantisse à 23 bits : <code>0 10000100 00010001100110011001101</code> (0x42088CCD), soit ≈ 34,2000008 et non exactement 34,2.`],
+['TD · Flottants',`Additionner 0 10000101 10001000101100110011010 (≈98,175) et 0 10000010 01011010011001100110011 (≈10,825).`,`Exposants 133 et 130 → e = 6 et 3. Second nombre : 1,0101101… × 2<sup>3</sup> = 0,0010101… × 2<sup>6</sup> (mantisse décalée de 3). On additionne les mantisses (1,1000100… + 0,0010101…), on normalise : résultat ≈ <b>109</b> = 1,101101 × 2<sup>6</sup> ≈ <code>0 10000101 10110100000000000000000</code> (au bit près de l’arrondi). Vérif décimale : 98,175 + 10,825 = 109.`],
+['TD · Flottants',`Exemple du TD : 0 10000010 0101000… + 0 10000011 0011100…`,`Exposants : 130−127 = 3 et 131−127 = 4. Mantisses : 1,0101×2<sup>3</sup> et 1,00111×2<sup>4</sup>. Harmonisation : 1,0101×2<sup>3</sup> = 0,10101×2<sup>4</sup>. Somme : 0,10101 + 1,00111 = 1,11100, déjà de la forme 1,…×2<sup>4</sup>. Exposant biaisé 4+127 = 131. Résultat : <code>0 10000011 11100000000000000000000</code> (10,5 + 19,5 = 30 ✓).`],
+['TD · Caractères & hexa',`Traduire en texte (ASCII) : 01000010 01101111 01101110 01101010 01101111 01110101 01110010.`,`0x42 B, 0x6F o, 0x6E n, 0x6A j, 0x6F o, 0x75 u, 0x72 r → <b>« Bonjour »</b>.`],
+['TD · Caractères & hexa',`Convertir « Bienvenue » en binaire (ASCII).`,`<code>B 01000010 · i 01101001 · e 01100101 · n 01101110 · v 01110110 · e 01100101 · n 01101110 · u 01110101 · e 01100101</code>`],
+['TD · Caractères & hexa',`UTF-8 : δ = 11001110 10110100. Comment savoir que c’est 1 caractère sur 16 bits et non 2 de 8 bits ?`,`Le 1<sup>er</sup> octet commence par <code>110</code> : ces deux 1 de tête annoncent <b>2 octets</b> pour ce caractère, et l’octet suivant commence par <code>10</code> (octet de continuation). Les bits utiles : 01110 + 110100 = 0x3B4 = δ. Un caractère ASCII, lui, commence toujours par 0.`],
+['TD · Caractères & hexa',`Hexadécimal : 1FF3 → binaire ; EE44 → décimal ; (11101001)<sub>2</sub> → hexa ; (145)<sub>10</sub> → hexa.`,`Base 16 : 16 symboles, chacun codé sur 4 bits.<ul><li>1FF3 = 0001 1111 1111 0011</li><li>EE44 = Σ d<sub>i</sub>·16<sup>i</sup> = 14·16<sup>3</sup>+14·16<sup>2</sup>+4·16+4 = <b>60 996</b></li><li>1110 1001 = <b>E9</b></li><li>145 = 9·16+1 = <b>0x91</b></li></ul>`],
+['TD · Opérateurs & C',`Tables de vérité : &amp; (AND), | (OR), ^ (XOR), ~ (NOT) ?`,`AND = 1 seulement si a=1 et b=1 ; OR = 1 si au moins un des deux vaut 1 ; XOR = 1 si les bits sont différents ; NOT inverse le bit (~0=1, ~1=0). Sur n bits : a &amp; b = (a<sub>0</sub>&amp;b<sub>0</sub>, …, a<sub>n−1</sub>&amp;b<sub>n−1</sub>). Les décalages <code>&gt;&gt;</code> et <code>&lt;&lt;</code> décalent les bits de d rangs à droite/gauche.`],
+['TD · Opérateurs & C',`Que fait <code>printf("%d\\n", (x &gt;&gt; 4) &amp; 1);</code> avec <code>int x = 120;</code> ?`,`120 = 1111000. <code>x &gt;&gt; 4</code> = 0111 = 7, et <code>7 &amp; 1</code> = <b>1</b> : affiche le <b>bit de rang 4</b> de x. <code>(x&gt;&gt;i)&amp;1</code> extrait le bit i : amène le bit en position 0 puis masque. Pour i = 0 → 0, i = 3 → 1, i = 4 → 1, i = 7 → 0.`],
+['TD · Opérateurs & C',`<code>sizeof(int)</code> ? Intervalles d’un <code>int</code> et d’un <code>unsigned int</code> ?`,`<code>sizeof(int)</code> = 4 octets = <b>32 bits</b>. <code>int</code> : de −2<sup>31</sup> = −2 147 483 648 à 2<sup>31</sup>−1 = 2 147 483 647. <code>unsigned int</code> : de 0 à 2<sup>32</sup>−1 = 4 294 967 295.`],
+['TD · Opérateurs & C',`Coder <code>printIntBinary</code>, puis l’addition signée de l’exercice avec son binaire.`,`<pre><code>void printIntBinary(int x){
+  for(int i = 8*sizeof(int) - 1; i >= 0; i--)
+    printf("%d", (x >> i) &amp; 1);   // bit i, du poids fort au faible
+  printf("\\n");
+}
+int a = -183, b = -397, s = a + b;
+printf("%d\\n", s); printIntBinary(s);</code></pre>Résultat : −580, soit <code>11111111111111111111110110111100</code> sur 32 bits.`],
+['TD · Opérateurs & C',`Coder <code>printFloatBinary</code> (pas de shift sur float) ; binaire de 34,2f ; addition de flottants.`,`On copie les bits dans un entier de même taille :<pre><code>void printFloatBinary(float f){
+  unsigned int u;
+  memcpy(&amp;u, &amp;f, sizeof u);   // copie octet par octet (string.h)
+  for(int i = 31; i >= 0; i--) printf("%d", (u >> i) &amp; 1);
+  printf("\\n");
+}
+float x = 34.2f;   // 01000010000010001000110011001101</code></pre>Addition : construire les deux floats avec <code>memcpy</code> depuis 0x42C4599A et 0x412D3333, additionner, afficher la valeur et son binaire (≈ 109).`],
+['TD · Opérateurs & C',`Coder <code>printCharBinary</code> et afficher le binaire d’une chaîne.`,`<pre><code>void printCharBinary(char c){
+  for(int i = 7; i >= 0; i--) printf("%d", (c >> i) &amp; 1);
+  printf(" ");
+}
+void printStringBinary(const char *s){
+  for(; *s != '\\0'; s++) printCharBinary(*s);   // jusqu’au '\\0'
+}</code></pre>`],
+// ---------- TD : MÉMOIRE & COMPILATION ----------
+['TD · Mémoire & compilation',`Dans <code>int w; const int x=1; main(){ static int y=4; static int z=1; int a=10; int b=a+7; }</code>, où sont stockées les variables ?`,`<code>w</code> (globale non initialisée) → <b>.bss</b> ; <code>x</code> (const) → <b>.rodata</b> ; <code>y</code>, <code>z</code> (static initialisées) → <b>.data</b> ; <code>a</code>, <code>b</code> (locales) → <b>pile</b> ; le code de <code>main</code> → <b>.text</b>.`],
+['TD · Mémoire & compilation',`Compiler et utiliser <code>size</code> sur l’exécutable. Quelle sortie ?`,`<pre><code>gcc prog.c -o prog   # compile (-o prog : nom de l’exécutable)
+size prog            # taille des sections du binaire</code></pre>Sortie en colonnes <code>text data bss dec hex filename</code> : <b>text</b> = code + .rodata, <b>data</b> = .data, <b>bss</b> = .bss, <b>dec/hex</b> = total. Ici data ≈ 8 octets (y, z) et bss ≈ 4 (w), en plus du contenu ajouté par le compilateur.`],
+['TD · Mémoire & compilation',`Afficher l’adresse de chaque variable et faire le lien avec les sections.`,`<code>printf("%p\\n", (void*)&amp;x);</code> : <code>%p</code> attend un <code>void*</code>, d’où le cast (attention aux paramètres de printf). Les adresses croissent dans l’ordre : <b>.text &lt; .rodata &lt; .data &lt; .bss &lt; tas … pile</b> (la pile est en haut, et grandit vers le bas). Les locales a, b sont aux adresses les plus hautes.`],
+['TD · Mémoire & compilation',`Que deviennent .text, .data, .bss si <code>int w;</code> devient <code>int w = 1;</code> ?`,`<code>w</code> passe de .bss à .data : <b>.data +4 octets</b>, <b>.bss −4 octets</b> (sizeof(int) = 4), <b>.text inchangé</b>. À vérifier avec <code>size</code>.`],
+['TD · Mémoire & compilation',`<code>int x[1000000] = {1};</code> : contenu du tableau, sections, taille de l’exécutable ?`,`x[0] = 1 et les 999 999 autres cases = 0 (initialisation partielle). Tableau initialisé → <b>.data ≈ 4 000 000 octets</b>, stockés dans le fichier : exécutable ≈ <b>4 Mo</b>. Vérifier avec <code>ls -lh prog</code> (<code>-l</code> : format long avec la taille ; <code>-h</code> : tailles lisibles, Ko/Mo).`],
+['TD · Mémoire & compilation',`Avec <code>int x[1000000] = {0};</code> ? Et avec <code>int x[1000000];</code> ?`,`Les deux vont en <b>.bss</b>, tout à zéro (une globale non initialisée vaut 0). Seule la <b>taille</b> du .bss est notée dans le fichier, pas son contenu : l’exécutable reste petit (quelques Ko, contre ≈ 4 Mo avant). Le système réserve et met à zéro la mémoire au chargement.`],
+['TD · Mémoire & compilation',`Compiler avec <code>-S</code> : que représente le fichier .s ? Quelles sections ?`,`<pre><code>gcc -S prog.c   # -S : s’arrête après la compilation, produit prog.s</code></pre>Le <code>.s</code> est le <b>code assembleur</b> généré (texte lisible, avant assemblage en binaire). On y repère les directives de sections : <code>.text</code> (instructions), <code>.data</code>, <code>.bss</code>, <code>.rodata</code>, avec les labels et les variables globales.`],
+['TD · Mémoire & compilation',`Que fait la fonction <code>add()</code> (boucle de 0 à 99) ? Effet de <code>-O2</code> ?`,`Elle calcule a = Σ<sub>i=0</sub><sup>99</sup> i = 99·100/2 = <b>4950</b>. Sans optimisation, l’assembleur (godbolt.org) contient la boucle. Avec <code>-O2</code> (optimisation de niveau 2), le compilateur calcule la somme <b>à la compilation</b> (<code>mov eax, 4950 ; ret</code>), et peut même supprimer l’appel dans <code>main</code> puisque le résultat n’est pas utilisé.`],
+// ---------- TD : RISC-V ----------
+['TD · RISC-V',`Que fait le code <code>li a0,7 ; li a1,8 ; call label ; mv a1,a0 ; li a0,1 ; ecall ; li a0,10 ; ecall</code> avec <code>label: add a0,a0,a1 ; ret</code> ? Équivalent C ?`,`<code>call label</code> saute à <code>label</code> en mémorisant le retour ; <code>add</code> calcule a0 = 7+8 ; <code>ret</code> revient ; <code>mv a1,a0</code> copie le résultat dans a1 ; <code>ecall</code> avec a0=1 affiche l’entier a1 → <b>15</b> ; a0=10 quitte.<pre><code>int add(int a, int b){ return a + b; }
+int main(){ printf("%d", add(7, 8)); return 0; }</code></pre>`],
+['TD · RISC-V',`Comment passer d’une addition à une soustraction ?`,`Remplacer <code>add a0, a0, a1</code> par <code>sub a0, a0, a1</code> : a0 = 7 − 8 = <b>−1</b>.`],
+['TD · RISC-V',`Écrire « Bonjour » + prénom (lecture d’une chaîne).`,`<pre><code>.globl __start
+.data
+buf: .space 64          # zone pour le prénom
+.rodata
+msg: .string "Prenom ? "
+hello: .string "Bonjour "
+.text
+__start:
+  li a0, 4
+  la a1, msg
+  ecall                 # affiche la question
+  li a0, 8              # read string (à confirmer dans la doc des ecalls)
+  la a1, buf            # adresse du tampon
+  li a2, 64             # taille max
+  ecall
+  li a0, 4
+  la a1, hello
+  ecall
+  li a0, 4
+  la a1, buf
+  ecall
+  li a0, 10
+  ecall</code></pre>Bien lire la partie « read string » de la doc (gestion du retour à la ligne et de la longueur).`],
+['TD · RISC-V',`Que fait le code avec <code>li t0,30 ; li a1,0 ; label1: bgt a1,t0,label2 ; li a0,1 ; ecall ; addi a1,a1,1 ; j label1 ; label2: li a0,10 ; ecall</code> ? Équivalent C ?`,`<code>bgt a1,t0,label2</code> : si a1 &gt; 30 on saute à la sortie ; sinon on affiche a1 (<code>ecall</code>, a0=1), on incrémente (<code>addi</code>), on reboucle (<code>j</code>). Affiche <b>0123…30</b> collés.<pre><code>for(int i = 0; i &lt;= 30; i++) printf("%d", i);</code></pre>`],
+['TD · RISC-V',`Modifier ce code pour afficher de 30 à 0.`,`<pre><code>  li a1, 30
+label1:
+  blt a1, zero, label2   # si a1 &lt; 0, sortir
+  li a0, 1
+  ecall
+  addi a1, a1, -1        # décrémenter
+  j label1
+label2:
+  li a0, 10
+  ecall</code></pre>Équivalent C : <code>for(int i = 30; i &gt;= 0; i--)</code>.`],
+['TD · RISC-V',`Rappel : <code>j</code>, <code>jal/jalr</code>, <code>call/ret</code>, <code>beq</code> ?`,`Un <b>label</b> = mot suivi de « : » sur lequel on saute. <code>j</code> : saut simple sans mémoriser d’où l’on vient. <code>jal</code> mémorise le retour, <code>jalr</code> y retourne ; <code>call</code> + <code>ret</code> se rapprochent d’un appel de fonction. <code>beq a,b,c</code> : saute au label c si a = b (de même <code>bne, blt, bgt, ble, bge</code>).`]
+];
+let S={};try{S=JSON.parse(localStorage.getItem('is1')||'{}')}catch(e){}
+const sv=()=>{try{localStorage.setItem('is1',JSON.stringify(S))}catch(e){}};
+const cats=[...new Set(D.map(d=>d[0]))],O=new Set(),$=i=>document.getElementById(i);
+let cat='',ord=D.map((_,i)=>i);
+function stats(){const k=Object.values(S).filter(v=>v==1).length;$('pb').style.width=100*k/D.length+'%';$('pt').textContent=k+' sues sur '+D.length;$('cnt').textContent=D.length+' fiches : cours complet + TD/TP';
+$('nav').innerHTML=['',...cats].map(c=>{const ix=D.map((d,i)=>c&&d[0]!=c?-1:i).filter(i=>i>=0),ok=ix.filter(i=>S[i]==1).length;return`<button data-c="${c}" aria-pressed="${cat==c}">${c||'Tout'}<small>${ok}/${ix.length}</small></button>`}).join('')}
+function render(){const q=$('s').value.trim().toLowerCase(),f=$('f').value;
+const h=ord.filter(i=>{const d=D[i];return(!cat||d[0]==cat)&&(!q||(d[1]+d[2]).toLowerCase().includes(q))&&(!f||(f=='new'?!S[i]:S[i]==f))}).map(i=>{const d=D[i],s=S[i];
+return`<details data-i="${i}" class="${s==1?'ok':s==2?'rv':''}"${O.has(i)?' open':''}><summary><small>${d[0]}</small>${d[1]}</summary><div class="a">${d[2]}</div><div class="act"><button class="y" data-m="1" aria-pressed="${s==1}">Je savais</button><button class="n" data-m="2" aria-pressed="${s==2}">À revoir</button></div></details>`}).join('');
+$('l').innerHTML=h||'<p class="e">Aucune fiche ne correspond : change de thème ou de filtre.</p>';stats()}
+document.addEventListener('toggle',e=>{const d=e.target;if(d.tagName=='DETAILS'){const i=+d.dataset.i;d.open?O.add(i):O.delete(i)}},true);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+if(b.dataset.c!==undefined){cat=b.dataset.c;render()}
+else if(b.dataset.m){const i=+b.closest('details').dataset.i;S[i]=S[i]==b.dataset.m?0:+b.dataset.m;sv();render()}
+else if(b.id=='sh'){ord.sort(()=>Math.random()-.5);render()}
+else if(b.id=='oa'){const ds=[...document.querySelectorAll('#l details')],op=ds.some(d=>!d.open);ds.forEach(d=>d.open=op);b.textContent=op?'Tout fermer':'Tout ouvrir'}
+else if(b.id=='rs'&&confirm('Effacer toute ta progression ?')){S={};sv();O.clear();render()}});
+$('s').oninput=$('f').onchange=render;render();
+</script>
+</body>
+</html>

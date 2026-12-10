@@ -1,0 +1,1084 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Kit DS Bash Berry</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: barre d'onglets collante + colonne de lecture ~72ch ; blocs de commandes façon terminal ; pièges en ambre */
+:root{
+  --bg:#f2f4f6; --surface:#ffffff; --ink:#16202a; --muted:#566370; --line:#d6dde4;
+  --accent:#1c5aa0; --accent-soft:#e2ecf7; --warn:#a9520a; --warn-soft:#fbeedc;
+  --ok:#2b7a4b; --ok-soft:#e1f2e7; --bad:#b3261e; --code-bg:#eaeef2; --code-ink:#1d2731; --comment:#6b7884;
+  --f-display:"Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --f-body:"IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10151b; --surface:#171f28; --ink:#e2e8ee; --muted:#9aa6b2; --line:#2a3541;
+  --accent:#86b6ee; --accent-soft:#1a2a3c; --warn:#f1a55e; --warn-soft:#33240f;
+  --ok:#72c795; --ok-soft:#14301f; --bad:#f08a80; --code-bg:#0c1116; --code-ink:#d8e1ea; --comment:#7d8b98;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10151b; --surface:#171f28; --ink:#e2e8ee; --muted:#9aa6b2; --line:#2a3541;
+  --accent:#86b6ee; --accent-soft:#1a2a3c; --warn:#f1a55e; --warn-soft:#33240f;
+  --ok:#72c795; --ok-soft:#14301f; --bad:#f08a80; --code-bg:#0c1116; --code-ink:#d8e1ea; --comment:#7d8b98;
+  color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.6}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:860px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{padding-block:28px 18px}
+.prompt{font-family:var(--f-mono);font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.prompt b{color:var(--accent);font-weight:600}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(30px,6vw,46px);line-height:1.05;margin:10px 0 8px;letter-spacing:-.01em;text-wrap:balance}
+.lede{color:var(--muted);max-width:62ch;margin:0}
+.countdown{display:inline-flex;gap:8px;align-items:baseline;margin-top:14px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:14px}
+.countdown strong{font-family:var(--f-mono);color:var(--warn)}
+nav.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-block:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav.tabs a{flex:none;padding:12px 12px;color:var(--muted);text-decoration:none;font-weight:500;font-size:15px;border-bottom:3px solid transparent;white-space:nowrap}
+nav.tabs a:hover{color:var(--ink)}
+nav.tabs a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+nav.tabs a:focus-visible,button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{padding-block:28px 80px}
+section.view{display:flex;flex-direction:column;gap:22px}
+h2{font-family:var(--f-display);font-weight:800;font-size:28px;line-height:1.15;margin:18px 0 0;text-wrap:balance;scroll-margin-top:70px}
+h3{font-family:var(--f-display);font-weight:600;font-size:20px;margin:10px 0 0;text-wrap:balance;scroll-margin-top:70px}
+p{margin:0;max-width:72ch}
+ul,ol{margin:0;padding-left:22px;max-width:72ch}
+li+li{margin-top:4px}
+a{color:var(--accent)}
+code{font-family:var(--f-mono);font-size:.88em;background:var(--code-bg);color:var(--code-ink);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{margin:0;background:var(--code-bg);color:var(--code-ink);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;font-family:var(--f-mono);font-size:13.5px;line-height:1.55;position:relative}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+pre .c{color:var(--comment)}
+pre .p{color:var(--accent);user-select:none}
+.copyable{padding-top:34px}
+.copybtn{position:absolute;top:6px;right:6px;font:500 12px var(--f-body);background:var(--surface);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer}
+.copybtn:hover{color:var(--ink)}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:none}
+th{font-weight:600;background:var(--accent-soft);color:var(--ink);font-size:13px;letter-spacing:.02em}
+td code{white-space:nowrap}
+td.wrapcode code{white-space:normal}
+.trap,.memo,.tip{border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.trap{background:var(--warn-soft);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent)}
+.trap>.lbl{color:var(--warn)}
+.memo{background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+.memo>.lbl{color:var(--accent)}
+.tip{background:var(--surface);border:1px dashed var(--line)}
+.tip>.lbl{color:var(--muted)}
+.lbl{font-family:var(--f-mono);font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.defs{display:grid;gap:10px}
+.def{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.def dt{font-weight:600}
+.def dd{margin:2px 0 0}
+dl{margin:0}
+details{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+details>summary{cursor:pointer;padding:10px 14px;font-weight:500;list-style:none;display:flex;gap:10px;align-items:baseline}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";color:var(--accent);font-size:13px;flex:none}
+details[open]>summary::before{content:"▾"}
+details>.body{padding:0 14px 14px;display:flex;flex-direction:column;gap:10px}
+.selftest{display:flex;flex-direction:column;gap:8px}
+.toc{display:flex;flex-wrap:wrap;gap:8px}
+.toc a{font-size:14px;text-decoration:none;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink)}
+.toc a:hover{border-color:var(--accent);color:var(--accent)}
+.prob{display:inline-block;font-family:var(--f-mono);font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.p5{background:var(--bad);color:var(--surface)}
+.p4{background:var(--warn);color:var(--surface)}
+.p3{background:var(--accent-soft);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.p2{background:var(--code-bg);color:var(--muted);border:1px solid var(--line)}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.day h4{margin:0;font-family:var(--f-display);font-size:17px}
+.day .when{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.day ul{padding-left:18px;font-size:14.5px}
+.q{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.qhead{display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+.qnum{font-family:var(--f-mono);font-weight:600;color:var(--accent)}
+.pts{font-family:var(--f-mono);font-size:12.5px;color:var(--muted);white-space:nowrap}
+.qtext{flex:1;min-width:0}
+.ans{display:flex;flex-direction:column;gap:8px;border-top:1px dashed var(--line);padding-top:10px}
+textarea{width:100%;min-height:62px;resize:vertical;font-family:var(--f-mono);font-size:14px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.grade{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grade span{font-size:13px;color:var(--muted)}
+.grade button{font:500 13px var(--f-body);padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.grade button[aria-pressed="true"][data-v="1"]{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.grade button[aria-pressed="true"][data-v="0.5"]{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.grade button[aria-pressed="true"][data-v="0"]{background:color-mix(in srgb,var(--bad) 12%,var(--surface));border-color:var(--bad);color:var(--bad)}
+.dsbar{position:sticky;top:calc(env(safe-area-inset-top,0px) + 50px);z-index:4;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;box-shadow:0 6px 20px -14px rgba(0,0,0,.35)}
+.timer{font-family:var(--f-mono);font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.timer.low{color:var(--warn)}
+.timer.over{color:var(--bad)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:600 14px var(--f-body);padding:7px 14px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:var(--surface);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--accent)}
+.score{font-family:var(--f-mono);font-size:15px}
+.score b{font-size:20px;color:var(--ok)}
+.tree{font-size:13px}
+.part{display:flex;flex-direction:column;gap:12px}
+.parthead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:4px}
+.parthead h3{margin:0}
+.kbd{font-family:var(--f-mono);font-size:12.5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--surface)}
+hr{border:none;border-top:1px solid var(--line);margin:8px 0;width:100%}
+.small{font-size:14px;color:var(--muted)}
+@media (max-width:560px){h2{font-size:24px} .timer{font-size:22px} pre{font-size:12.5px}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="prompt">theo@polytech:~/bashds$ <b>./reviser</b> --prof berry --duree 30min --objectif 20</div>
+    <h1>Kit DS Bash : tout pour mardi</h1>
+    <p class="lede">Une feuille à remplir en 30 min, sans aucune feuille autorisée. Tu écris des commandes exactes sur une arborescence donnée, et environ un tiers des points vient de définitions de cours. Tout est pensé pour quelqu'un qui part de zéro.</p>
+    <div class="countdown"><span>DS mardi 17 novembre</span><strong id="cd">J-3</strong></div>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Sections">
+  <div class="wrap">
+    <a href="#plan" data-view="plan">Plan d'attaque</a>
+    <a href="#fiche" data-view="fiche">Fiche</a>
+    <a href="#svdo" data-view="svdo">Projet svdo</a>
+    <a href="#annale" data-view="annale">Annale corrigée</a>
+    <a href="#ds" data-view="ds">DS blanc 30 min</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ===================================================== PLAN -->
+<section class="view" id="view-plan">
+  <h2>Ce que Berry va te demander</h2>
+  <p>Ce qu'on sait. Il a dit « sur la forme, ce sera similaire » à l'examen DaMS 2025, « sur le fond, un peu plus compliqué », parce que vous avez eu plus d'heures. Pour réviser, il cite les diapos, le projet sauvegardes et ShellOnYou. L'examen DaMS durait 1 h pour 20 points. Le tien dure 30 min, donc compte environ <strong>15 à 20 questions courtes</strong>.</p>
+
+  <div class="memo"><span class="lbl">La forme exacte (d'après l'annale)</span>
+    <ol>
+      <li><strong>Partie 1 : notions générales</strong> (≈ 40 % des points). Définitions : shell, processus, PID, root, dossiers système, sens de <code>&amp;</code> et <code>&gt;</code>, sécurité.</li>
+      <li><strong>Partie 2 : mise en situation</strong>. On te donne une arborescence et l'extrait d'un fichier CSV, puis des blocs de questions : chemins, archives, recherches et filtres, droits et transferts, redirections. Tu écris <em>la commande exacte</em>.</li>
+    </ol>
+    <p>Consigne de l'annale : « écrivez les commandes exactes […] avec les options nécessaires, en faisant attention aux majuscules et minuscules. Soyez précis sur les chemins. »</p>
+  </div>
+
+  <h3>Mon estimation, thème par thème</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Thème</th><th>Chances</th><th>Ce qu'il demandera probablement</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#f-cours">Définitions</a></td><td><span class="prob p5">quasi sûr</span></td><td>shell + 2 shells, processus, PID, ps, root vs utilisateur, 3 dossiers, sens de <code>&amp;</code> <code>&gt;</code> <code>|</code>. En plus pour vous : filtre, builtin, stdin/stdout/stderr</td></tr>
+      <tr><td><a href="#f-filtres">grep / regex</a></td><td><span class="prob p5">quasi sûr</span></td><td>lignes qui contiennent X, compter, <code>-v</code>, <code>-r -l</code>, un motif <code>-E</code> (note ≥ 10)</td></tr>
+      <tr><td><a href="#f-filtres">cut sort uniq wc head tail</a></td><td><span class="prob p5">quasi sûr</span></td><td>une colonne d'un CSV, un top 3, un comptage par catégorie, sans la ligne d'en-tête</td></tr>
+      <tr><td><a href="#f-redir">Redirections</a></td><td><span class="prob p5">quasi sûr</span></td><td>créer un fichier (<code>&gt;</code>), ajouter (<code>&gt;&gt;</code>), erreurs (<code>2&gt;</code>), trier un fichier sur lui-même</td></tr>
+      <tr><td><a href="#f-tar">tar / gzip</a></td><td><span class="prob p5">quasi sûr</span></td><td>créer <code>.tar.gz</code>, vérifier qu'un fichier y est, extraire ailleurs (<code>-C</code>), sans le dossier racine</td></tr>
+      <tr><td><a href="#f-sed">sed</a></td><td><span class="prob p4">très probable</span></td><td>vu en DO mais absent de l'annale DaMS, c'est le « plus compliqué » typique : remplacer, <code>-i</code>, supprimer des lignes, préfixer</td></tr>
+      <tr><td><a href="#f-ssh">ssh / scp / déploiement</a></td><td><span class="prob p4">très probable</span></td><td>se connecter, copier, exécuter une commande à distance, <code>tar … | ssh … 'tar x…'</code></td></tr>
+      <tr><td><a href="#f-droits">Droits & groupes</a></td><td><span class="prob p4">très probable</span></td><td><code>ls -l</code>, <code>chmod</code> en octal et en symbolique, <code>chown</code>, <code>groupadd</code>/<code>usermod -aG</code></td></tr>
+      <tr><td><a href="#f-proc">ps / kill / &amp;</a></td><td><span class="prob p3">probable</span></td><td>lister, trouver un PID, tuer (proprement ou de force), arrière-plan</td></tr>
+      <tr><td><a href="#f-tr">tr</a></td><td><span class="prob p3">probable</span></td><td>majuscules, supprimer un caractère, réduire les espaces</td></tr>
+      <tr><td><a href="#f-script">Petit script</a></td><td><span class="prob p3">probable</span></td><td>1 ou 2 questions : <code>$1</code>, <code>$#</code>, un <code>if</code>, une boucle <code>for</code></td></tr>
+      <tr><td><a href="#svdo">Projet sauvegardes</a></td><td><span class="prob p2">possible</span></td><td>garder les N dernières sauvegardes, planifier, vérifier l'intégrité, restaurer</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Stratégie pendant les 30 minutes</h3>
+  <ol>
+    <li><strong>1 min</strong> : parcours toute la feuille. Repère le dossier courant imposé (« on suppose que vous êtes dans… ») et entoure-le.</li>
+    <li><strong>Définitions d'abord</strong> : tu les récites, c'est rapide et sûr. Une ou deux phrases, pas plus.</li>
+    <li><strong>Une commande partielle vaut mieux qu'un blanc</strong>. <code>grep Excellent notes.csv</code> sans le bon chemin rapporte souvent la moitié des points.</li>
+    <li><strong>Vérifie trois choses sur chaque commande</strong> : les majuscules du motif, le chemin depuis le dossier courant, et l'en-tête du CSV (faut-il <code>tail -n +2</code> ?).</li>
+    <li>S'il y a deux façons de faire et un doute, écris la plus simple. Berry note la justesse, pas l'élégance.</li>
+  </ol>
+
+  <h3>Planning jusqu'à mardi</h3>
+  <div class="days">
+    <div class="day"><span class="when">sam. soir · 2 h</span><h4>Les bases</h4><ul><li>Fiche : <a href="#f-cours">cours</a>, <a href="#f-chemins">chemins</a>, <a href="#f-redir">redirections</a></li><li>Installe l'<a href="#f-setup">environnement d'entraînement</a></li><li>Récite les définitions à voix haute</li></ul></div>
+    <div class="day"><span class="when">dim. · 3 h</span><h4>Les commandes</h4><ul><li>Fiche : <a href="#f-filtres">filtres</a>, <a href="#f-sed">sed</a>, <a href="#f-tar">tar</a>, <a href="#f-droits">droits</a></li><li>Tape <em>chaque</em> exemple dans le terminal</li><li><a href="#annale">Annale</a> en 30 min, chronométrée, puis corrige-toi</li></ul></div>
+    <div class="day"><span class="when">lun. · 2–3 h</span><h4>DO et entraînement</h4><ul><li>Fiche : <a href="#f-ssh">ssh</a>, <a href="#f-proc">processus</a>, <a href="#f-script">scripts</a>, <a href="#svdo">svdo</a></li><li>ShellOnYou : session « Révisions Shell &amp; CLI »</li><li><a href="#ds">DS blanc</a> chronométré, puis refais les questions ratées</li></ul></div>
+    <div class="day"><span class="when">mar. matin · 20 min</span><h4>Dernier passage</h4><ul><li>Relis seulement les encadrés <span style="color:var(--warn);font-weight:600">Piège</span> et <span style="color:var(--accent);font-weight:600">Par cœur</span></li><li>Pas de nouvelle notion</li></ul></div>
+  </div>
+
+  <div class="trap"><span class="lbl">Avant de t'entraîner</span>
+    <p>Ton terminal ouvre <strong>fish</strong>, alors que le DS porte sur <strong>bash</strong>, et certaines syntaxes diffèrent (variables, <code>$?</code>, heredoc). Tape <code>bash</code> pour ouvrir un vrai bash, puis entraîne-toi dedans. <code>exit</code> pour revenir à fish.</p>
+  </div>
+</section>
+
+<!-- ===================================================== FICHE -->
+<section class="view" id="view-fiche" hidden>
+  <h2>La fiche, depuis zéro</h2>
+  <div class="toc">
+    <a href="#f-setup">0 · Environnement</a><a href="#f-cours">1 · Cours</a><a href="#f-chemins">2 · Chemins</a><a href="#f-redir">3 · Redirections</a><a href="#f-filtres">4 · Filtres &amp; grep</a><a href="#f-tr">5 · tr</a><a href="#f-sed">6 · sed</a><a href="#f-tar">7 · tar</a><a href="#f-droits">8 · Droits</a><a href="#f-proc">9 · Processus</a><a href="#f-ssh">10 · ssh</a><a href="#f-script">11 · Scripts</a><a href="#f-pieges">12 · Pièges</a>
+  </div>
+
+  <!-- 0 -->
+  <h2 id="f-setup">0 · Environnement d'entraînement</h2>
+  <p>On ne retient une commande qu'en la tapant. Ce bloc recrée l'arborescence de l'annale dans <code>~/revis/user</code>. Colle-le dans un <code>bash</code>.</p>
+<pre class="copyable"><code>mkdir -p ~/revis/user/{docs/{projets,archives/{2024,2025}},images/{perso,public},scripts} &amp;&amp; cd ~/revis/user
+printf 'Prénom,Note,Commentaire\nTom,15,Bon travail\nLina,12,Peut mieux faire\nHamza,9,Doit mieux faire\nAisha,18,Excellent\nZoe,10,Bonjour\nMax,20,Bon travail\n' &gt; docs/projets/notes.csv
+echo "Rapport de projet" &gt; docs/projets/rapport.txt
+printf 'boot ok\nError: disk full\n' &gt; docs/archives/2024/log1.txt
+echo "all good" &gt; docs/archives/2024/log2.txt
+seq 1 20 | sed 's/^/ligne /' &gt; docs/archives/2025/log3.txt
+touch images/perso/photo.png images/public/logo.jpg
+printf '#!/bin/bash\necho sauvegarde\n' &gt; scripts/sauvegarde.sh</code></pre>
+  <p>Et celui-ci crée l'arborescence du DS blanc dans <code>~/revis/ops</code> :</p>
+<pre class="copyable"><code>mkdir -p ~/revis/ops/{appli/{bin,conf,logs/old},backups,data} &amp;&amp; cd ~/revis/ops
+printf 'id;nom;ville;montant\n1;Dupont;Montpellier;250\n2;Martin;Lyon;80\n3;Durand;Montpellier;1200\n4;Petit;Paris;45\n5;Bernard;Montpellier;640\n6;Leroy;Nîmes;990\n7;Moreau;Lyon;1500\n' &gt; data/clients.csv
+printf '%s\n' "2025-11-14 08:00:02 INFO server started on port 8080" "2025-11-14 08:01:17 INFO user alice connected" "2025-11-14 08:03:45 WARNING disk usage at 85%" "2025-11-14 08:04:10 ERROR db: connection refused" "2025-11-14 08:05:33 INFO user bob connected" "2025-11-14 08:07:59 ERROR timeout on /api/orders" "2025-11-14 08:09:12 INFO backup done" "2025-11-14 08:10:40 WARNING memory usage at 91%" &gt; appli/logs/app.log
+printf 'name=appli\nport=8080\nlog=logs/app.log\n' &gt; appli/conf/app.cfg
+printf '#!/bin/bash\nwhile true; do sleep 1; done\n' &gt; appli/bin/start.sh
+printf '#!/bin/bash\necho stop\n' &gt; appli/bin/stop.sh
+touch appli/logs/old/app-2025-10.log appli/logs/old/app-2025-11.log</code></pre>
+  <p>Les fichiers du cours (<code>system_logs.txt</code>, <code>combined_logs.txt</code>, <code>serveur.log</code>) sont dans ton zip : <code>cd ~/revis &amp;&amp; unzip ~/Bureau/bashds/fichiers_donnees-20261114.zip</code>.</p>
+
+  <!-- 1 -->
+  <h2 id="f-cours">1 · Cours : les définitions à réciter</h2>
+  <p>C'est 40 % des points, et ça s'apprend par cœur. Écris chaque définition de mémoire au moins deux fois d'ici mardi.</p>
+  <dl class="defs">
+    <div class="def"><dt>Shell</dt><dd>Programme qui <strong>interprète les commandes</strong> tapées par l'utilisateur et demande au <strong>noyau</strong> de l'OS (par des appels système) de les exécuter. C'est l'interface entre l'utilisateur et le noyau. Chaque utilisateur a un shell par défaut, indiqué dans <code>/etc/passwd</code>. <em>Exemples :</em> bash, zsh (aussi sh, fish, ksh).</dd></div>
+    <div class="def"><dt>Terminal, console, CLI, TTY, POSIX</dt><dd><strong>Terminal</strong> : l'application (la fenêtre) qui affiche le texte et transmet le clavier au shell. <strong>Console</strong> : le terminal physique ou texte de la machine. <strong>CLI</strong> : interface en ligne de commande, par opposition à une interface graphique (GUI). <strong>TTY</strong> : le périphérique terminal (la commande <code>tty</code> affiche le tien). <strong>POSIX</strong> : la norme qui standardise les commandes et le shell Unix, pour que les scripts soient portables.</dd></div>
+    <div class="def"><dt>Filtre</dt><dd>Commande qui <strong>lit un flux de données</strong> (l'entrée standard ou des fichiers), le <strong>traite</strong> (sélection, transformation), puis <strong>écrit le résultat sur la sortie standard</strong>. Exemples : <code>grep</code>, <code>cut</code>, <code>sort</code>, <code>tr</code>, <code>sed</code>, <code>head</code>.</dd></div>
+    <div class="def"><dt>Commande interne (builtin) ou externe</dt><dd>Une <strong>builtin</strong> fait partie du shell lui-même (<code>cd</code>, <code>echo</code>, <code>read</code>, <code>exit</code>, <code>exec</code>, <code>export</code>). Une commande <strong>externe</strong> est un programme sur le disque (<code>/usr/bin/ls</code>), lancé dans un nouveau processus. <code>type cd</code> répond « primitive du shell », <code>type ls</code> répond <code>/usr/bin/ls</code>. <code>cd</code> doit être une builtin : un processus fils ne peut pas changer le dossier courant de son shell parent.</dd></div>
+    <div class="def"><dt>Processus</dt><dd>Un <strong>programme en cours d'exécution</strong>, avec sa mémoire, son propriétaire, son état et son parent (PPID). Un même programme lancé deux fois donne deux processus.</dd></div>
+    <div class="def"><dt>Ce qui identifie un processus</dt><dd>Son <strong>PID</strong> (Process IDentifier), un numéro unique attribué par le système.</dd></div>
+    <div class="def"><dt>Lister les processus</dt><dd><code>ps</code> (ceux du terminal), <code>ps aux</code> ou <code>ps -ef</code> (tous), <code>top</code> (en temps réel).</dd></div>
+    <div class="def"><dt>Les 3 flux standard</dt><dd><strong>0 = stdin</strong> (entrée, le clavier par défaut), <strong>1 = stdout</strong> (sortie normale, l'écran), <strong>2 = stderr</strong> (sortie d'erreur, l'écran aussi, mais un flux séparé).</dd></div>
+    <div class="def"><dt>root ou utilisateur classique</dt><dd><strong>root</strong> (UID 0) est le super-administrateur : il a tous les droits, ignore les permissions, peut modifier le système, installer, lire et supprimer n'importe quel fichier. Un <strong>utilisateur classique</strong> est limité à son dossier personnel et à ce que les permissions lui accordent. Il passe par <code>sudo</code> pour les tâches d'administration.</dd></div>
+    <div class="def"><dt>Pourquoi ne pas rester root en permanence</dt><dd>(1) Une faute de frappe (<code>rm -rf</code> sur le mauvais chemin) peut détruire le système, car rien ne te bloque. (2) Un programme malveillant ou bogué que tu lances hérite de tous les droits. (3) On perd la traçabilité. Principe du <strong>moindre privilège</strong> : on travaille en utilisateur et on utilise <code>sudo</code> ponctuellement, ce qui est journalisé.</dd></div>
+    <div class="def"><dt>Deux mesures de sécurité pour un serveur</dt><dd>Au choix : SSH <strong>par clé uniquement</strong>, avec la connexion root interdite (<code>PermitRootLogin no</code>). Un <strong>pare-feu</strong> qui n'ouvre que les ports utiles. Des <strong>mises à jour</strong> régulières. <strong>fail2ban</strong> contre le brute-force. Des comptes à moindre privilège avec sudo. Des <strong>sauvegardes chiffrées</strong> hors du serveur (ton projet !). La désactivation des services inutiles et la surveillance des logs (<code>/var/log</code>).</dd></div>
+  </dl>
+
+  <h3>Les dossiers système</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Dossier</th><th>Rôle</th></tr></thead>
+    <tbody>
+      <tr><td><code>/</code></td><td>la racine de toute l'arborescence</td></tr>
+      <tr><td><code>/etc</code></td><td>les fichiers de <strong>configuration</strong> (<code>/etc/passwd</code> = les comptes, <code>/etc/ssh/</code>)</td></tr>
+      <tr><td><code>/bin</code>, <code>/usr/bin</code></td><td>les <strong>commandes</strong> (exécutables) : <code>ls</code>, <code>cp</code>, <code>grep</code>…</td></tr>
+      <tr><td><code>/sbin</code></td><td>les commandes d'administration (réservées à root)</td></tr>
+      <tr><td><code>/home</code></td><td>les <strong>dossiers personnels</strong> des utilisateurs (<code>/home/theo</code>)</td></tr>
+      <tr><td><code>/root</code></td><td>le dossier personnel de root</td></tr>
+      <tr><td><code>/var</code></td><td>les données <strong>variables</strong>, dont les <strong>logs</strong> dans <code>/var/log</code></td></tr>
+      <tr><td><code>/tmp</code></td><td>les fichiers <strong>temporaires</strong>, vidés au redémarrage</td></tr>
+      <tr><td><code>/dev</code></td><td>les périphériques vus comme des fichiers (<code>/dev/null</code>, <code>/dev/sda</code>)</td></tr>
+      <tr><td><code>/proc</code></td><td>des infos sur les processus et le noyau, générées à la volée</td></tr>
+      <tr><td><code>/opt</code></td><td>les logiciels tiers (comme <code>/opt/musiversal</code> dans le TP)</td></tr>
+      <tr><td><code>/boot</code>, <code>/lib</code></td><td>le noyau et le démarrage ; les bibliothèques</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Les caractères spéciaux</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Caractère</th><th>Sens</th></tr></thead>
+    <tbody>
+      <tr><td><code>&amp;</code></td><td>en fin de commande : la lance <strong>en arrière-plan</strong>, le shell rend la main tout de suite (affiche <code>[1] 4242</code>)</td></tr>
+      <tr><td><code>&gt;</code></td><td><strong>redirige la sortie standard</strong> vers un fichier, en l'<strong>écrasant</strong> (il est créé s'il n'existe pas)</td></tr>
+      <tr><td><code>&gt;&gt;</code></td><td>redirige la sortie standard <strong>à la fin</strong> du fichier (ajout)</td></tr>
+      <tr><td><code>&lt;</code></td><td>prend l'entrée standard depuis un fichier</td></tr>
+      <tr><td><code>2&gt;</code> <code>2&gt;&gt;</code></td><td>redirige la sortie d'erreur (écrase / ajoute)</td></tr>
+      <tr><td><code>|</code></td><td><strong>pipe</strong> : la sortie standard de la commande de gauche devient l'entrée standard de celle de droite</td></tr>
+      <tr><td><code>&amp;&amp;</code> <code>||</code> <code>;</code></td><td>exécuter la suite si la commande réussit / si elle échoue / dans tous les cas</td></tr>
+      <tr><td><code>*</code> <code>?</code> <code>[ab]</code></td><td>globbing : n'importe quelle suite de caractères / un caractère / un caractère parmi a et b</td></tr>
+      <tr><td><code>~</code> <code>.</code> <code>..</code></td><td>dossier personnel / dossier courant / dossier parent</td></tr>
+      <tr><td><code>$</code></td><td>valeur d'une variable (<code>$HOME</code>), <code>$(cmd)</code> = résultat d'une commande</td></tr>
+      <tr><td><code>\</code></td><td>« dé-spécialise » le caractère suivant : <code>New\ York</code> (l'espace ne sépare plus les arguments)</td></tr>
+      <tr><td><code>'…'</code> <code>"…"</code></td><td>guillemets simples : texte brut, rien n'est interprété. Doubles : <code>$var</code> et <code>$(…)</code> sont remplacés</td></tr>
+      <tr><td><code>#</code></td><td>commentaire ; <code>#!/bin/bash</code> en 1re ligne = shebang</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="memo"><span class="lbl">Par cœur : la syntaxe d'une commande</span>
+    <p><code>nomCommande [options] [arguments]</code>. Une option peut avoir un tiret (<code>ls -l</code>) ou deux (<code>tar --strip-components=1</code>). Certaines ont les deux formes (<code>ls -a</code> = <code>ls --all</code>, <code>grep -i</code> = <code>grep --ignore-case</code>). Les options à un tiret se combinent : <code>ls -la</code>, <code>tar -czvf</code>.</p>
+    <p><strong>Pourquoi un <code>_</code> plutôt qu'un espace dans un nom de dossier ?</strong> L'espace sépare les arguments : <code>cd TP Musiversal</code> reçoit 2 arguments. Il faudrait écrire <code>TP\ Musiversal</code> ou <code>"TP Musiversal"</code>.</p>
+  </div>
+  <div class="tip"><span class="lbl">À vérifier en salle TP</span><p>L'annale demande « le chemin absolu de votre dossier d'accueil en salle TP ». Je ne le connais pas : c'est sûrement <code>/home/ton_login</code>, mais tape <code>echo $HOME</code> sur une machine de la salle avant mardi.</p></div>
+
+  <!-- 2 -->
+  <h2 id="f-chemins">2 · Chemins et navigation</h2>
+  <ul>
+    <li><strong>Chemin absolu</strong> : il commence par <code>/</code> et marche depuis n'importe où (<code>/home/user/scripts/sauvegarde.sh</code>).</li>
+    <li><strong>Chemin relatif</strong> : il part du dossier courant. <code>..</code> = remonter d'un niveau, <code>.</code> = ici.</li>
+    <li><strong>Méthode</strong> : remonte avec <code>..</code> jusqu'à l'ancêtre commun, puis redescends.</li>
+  </ul>
+<pre class="tree"><code>/home/user/                 <span class="c"># exemple : tu es dans /home/user/images/public</span>
+├── docs/projets/rapport.txt   <span class="c"># ../../docs/projets/rapport.txt</span>
+├── docs/archives/2025/log3.txt<span class="c"># ../../docs/archives/2025/log3.txt</span>
+└── images/public/   ← ici      <span class="c"># .. = images   ../.. = user</span></code></pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Commande</th><th>Effet</th></tr></thead>
+    <tbody>
+      <tr><td><code>pwd</code></td><td>affiche le dossier courant (Print Working Directory)</td></tr>
+      <tr><td><code>cd chemin</code> · <code>cd ..</code> · <code>cd</code> · <code>cd -</code></td><td>aller dans un dossier / au parent / chez soi / au dossier précédent</td></tr>
+      <tr><td><code>ls -l</code> · <code>-a</code> · <code>-R</code> · <code>-t</code> · <code>-h</code></td><td>détail avec les droits / fichiers cachés / récursif / tri par date / tailles lisibles</td></tr>
+      <tr><td><code>mkdir -p a/b/c</code></td><td>crée les dossiers, parents compris</td></tr>
+      <tr><td><code>cp f dest</code> · <code>cp -r dossier dest</code></td><td>copier un fichier / un dossier entier</td></tr>
+      <tr><td><code>mv a b</code></td><td>déplacer ou renommer</td></tr>
+      <tr><td><code>rm f</code> · <code>rm -r dossier</code></td><td>supprimer (sans corbeille !)</td></tr>
+      <tr><td><code>cat f</code> · <code>less f</code> · <code>more f</code></td><td>afficher un fichier, tout d'un coup / page par page</td></tr>
+      <tr><td><code>touch f</code></td><td>crée un fichier vide (ou met à jour sa date)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Globbing (le shell développe les noms <em>avant</em> de lancer la commande)</h3>
+<pre><code>ls *.txt                       <span class="c"># tous les .txt du dossier courant</span>
+ls ../archives/*/*.txt         <span class="c"># les .txt de chaque sous-dossier de archives</span>
+cat DVPERS/*/*/readme.txt      <span class="c"># TP Musiversal : ville/dev/readme.txt</span>
+ls log?.txt                    <span class="c"># log1.txt, log2.txt… (? = 1 seul caractère)</span></code></pre>
+
+  <h3>find : chercher dans toute une arborescence</h3>
+<pre><code>find ../archives -name "*.txt"     <span class="c"># fichiers .txt, à toute profondeur</span>
+find /home/user/docs -type f       <span class="c"># seulement les fichiers (-type d = dossiers)</span>
+find .. -type f | wc -l            <span class="c"># COMPTER les fichiers d'une arborescence</span>
+find . -name "readme.txt" -exec cat {} \;   <span class="c"># exécuter une commande sur chaque résultat</span></code></pre>
+  <div class="trap"><span class="lbl">Piège</span><p>Mets toujours le motif de <code>find -name</code> <strong>entre guillemets</strong> (<code>"*.txt"</code>). Sans eux, le shell développe <code>*</code> dans le dossier courant avant que <code>find</code> le reçoive.</p></div>
+
+  <!-- 3 -->
+  <h2 id="f-redir">3 · Redirections et pipes</h2>
+<pre><code>cmd &gt; f          <span class="c"># stdout → f (écrase)</span>
+cmd &gt;&gt; f         <span class="c"># stdout → fin de f (ajoute)</span>
+cmd 2&gt; err.log   <span class="c"># stderr → err.log</span>
+cmd 2&gt;&gt; err.log  <span class="c"># stderr ajouté à err.log</span>
+cmd &gt; f 2&gt;&amp;1     <span class="c"># stdout ET stderr → f (dans CET ordre)</span>
+cmd &amp;&gt; f         <span class="c"># idem, raccourci bash</span>
+cmd 2&gt; /dev/null <span class="c"># jeter les erreurs</span>
+cmd &lt; f          <span class="c"># stdin lu depuis f</span>
+cmd1 | cmd2      <span class="c"># stdout de cmd1 → stdin de cmd2</span>
+cmd | tee f      <span class="c"># affiche ET écrit dans f (tee -a : ajoute)</span>
+n=$(wc -l &lt; f)   <span class="c"># récupérer le résultat d'une commande dans une variable</span></code></pre>
+  <div class="trap"><span class="lbl">Piège classique (Q21 de l'annale)</span>
+    <p><code>sort appel.txt &gt; appel.txt</code> <strong>vide le fichier</strong>. Le shell ouvre <code>&gt;</code> (et tronque le fichier) avant que <code>sort</code> le lise. Il faut écrire <code>sort appel.txt -o appel.txt</code>, ou passer par un fichier temporaire : <code>sort appel.txt &gt; tmp &amp;&amp; mv tmp appel.txt</code>.</p>
+    <p>Autre piège : <code>cmd 2&gt;&amp;1 &gt; f</code> laisse les erreurs à l'écran. L'ordre correct est <code>&gt; f 2&gt;&amp;1</code>.</p>
+  </div>
+  <div class="memo"><span class="lbl">Vu en TP 2</span><p>Dans un script, <code>exec 2&gt;&gt; /var/log/musiversal.log</code> en première ligne envoie les erreurs de <em>toutes</em> les commandes suivantes dans le log. <code>exec</code> est une builtin.</p></div>
+
+  <!-- 4 -->
+  <h2 id="f-filtres">4 · Filtres et grep</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Commande</th><th>À retenir</th></tr></thead>
+    <tbody>
+      <tr><td><code>head -n 5 f</code></td><td>les 5 premières lignes (10 par défaut)</td></tr>
+      <tr><td><code>tail -n 5 f</code></td><td>les 5 dernières lignes. <code>tail -f log</code> suit un log en direct</td></tr>
+      <tr><td><code>tail -n +2 f</code></td><td>à partir de la ligne 2, donc <strong>sans la ligne d'en-tête du CSV</strong></td></tr>
+      <tr><td><code>cut -d',' -f2 f</code></td><td>la colonne 2, séparateur <code>,</code>. <code>-f1,3</code> = colonnes 1 et 3, <code>-f2-</code> = de 2 à la fin, <code>-c1-5</code> = caractères 1 à 5</td></tr>
+      <tr><td><code>sort</code></td><td>tri alphabétique. <code>-n</code> numérique, <code>-r</code> inverse, <code>-t';' -k4</code> sur la colonne 4, <code>-u</code> sans doublons, <code>-o f</code> écrit dans f</td></tr>
+      <tr><td><code>uniq</code></td><td>supprime les doublons <strong>consécutifs</strong> (donc <code>sort</code> avant). <code>-c</code> compte, <code>-d</code> n'affiche que les doublons</td></tr>
+      <tr><td><code>wc -l</code> · <code>-w</code> · <code>-c</code></td><td>nombre de lignes / de mots / d'octets</td></tr>
+      <tr><td><code>tee f</code></td><td>copie le flux dans un fichier tout en le laissant passer</td></tr>
+      <tr><td><code>nl f</code></td><td>numérote les lignes</td></tr>
+      <tr><td><code>cat -n</code> · <code>cat -v</code></td><td>numéros de ligne / caractères invisibles</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>grep : sélectionner des lignes</h3>
+<pre><code>grep Excellent notes.csv        <span class="c"># lignes contenant "Excellent" (sensible à la casse !)</span>
+grep -i error app.log           <span class="c"># -i : ignore majuscules/minuscules</span>
+grep -c Bon notes.csv           <span class="c"># -c : COMPTE les lignes qui matchent</span>
+grep -v INFO app.log            <span class="c"># -v : lignes qui NE contiennent PAS INFO</span>
+grep -n ERROR app.log           <span class="c"># -n : affiche le numéro de ligne</span>
+grep -w Bon notes.csv           <span class="c"># -w : mot entier (pas "Bonjour")</span>
+grep -r Error ../archives       <span class="c"># -r : récursif dans un dossier</span>
+grep -rl Error ../archives      <span class="c"># -l : seulement les NOMS de fichiers</span>
+grep -E 'ERROR|WARNING' app.log <span class="c"># -E : regex étendue (ou egrep)</span>
+grep -o '[0-9]*%' app.log       <span class="c"># -o : n'affiche que la partie qui matche</span></code></pre>
+
+  <h3>Expressions régulières (diapo 14)</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Méta</th><th>Sens</th><th>Exemple</th></tr></thead>
+    <tbody>
+      <tr><td><code>.</code></td><td>un caractère quelconque</td><td><code>l.g</code> → log, lag</td></tr>
+      <tr><td><code>*</code></td><td>0, 1 ou plusieurs fois le précédent</td><td><code>ab*</code> → a, ab, abbb</td></tr>
+      <tr><td><code>+</code></td><td>1 ou plusieurs fois (en <code>-E</code>)</td><td><code>[0-9]+</code></td></tr>
+      <tr><td><code>[…]</code> <code>[^…]</code></td><td>un caractère parmi / tout sauf</td><td><code>[a-z]</code>, <code>[^,]</code></td></tr>
+      <tr><td><code>{x}</code> <code>{x,y}</code></td><td>exactement x fois / de x à y fois (en <code>-E</code>)</td><td><code>[0-9]{4}</code> = une année</td></tr>
+      <tr><td><code>^</code> <code>$</code></td><td>début / fin de ligne</td><td><code>^[a-z]</code>, <code>^$</code> = ligne vide</td></tr>
+      <tr><td><code>\</code></td><td>dé-spécialise</td><td><code>\.</code> = un vrai point</td></tr>
+      <tr><td><code>(a|b)</code></td><td>a ou b (en <code>-E</code>)</td><td><code>(ERROR|WARN)</code></td></tr>
+    </tbody>
+  </table></div>
+  <div class="trap"><span class="lbl">Piège (diapo 21) : grep et grep -E</span><p>En <code>grep</code> simple, <code>+ ? | ( ) { }</code> sont des caractères normaux, et il faut un <code>\</code> pour activer leur sens spécial. En <code>grep -E</code> (= <code>egrep</code>), c'est l'inverse. Bonne habitude : <strong>utilise toujours <code>grep -E</code></strong> dès qu'il y a <code>+</code>, <code>|</code> ou <code>{}</code>, et mets le motif entre <code>'…'</code>.</p></div>
+
+<pre><code><span class="c"># lignes qui commencent par une minuscule (quiz diapo 19)</span>
+grep '^[a-z]' HOWTO
+<span class="c"># notes &gt;= 10 dans notes.csv (Prénom,Note,Commentaire)</span>
+grep -E '^[^,]*,(1[0-9]|20),' notes.csv
+<span class="c"># nombre de sous-dossiers de Musiversal qui contiennent un readme.txt</span>
+find Musiversal -name readme.txt | wc -l
+<span class="c"># connectés le 11 septembre avant 10h (sortie de last)</span>
+last | grep -E 'Sep 11 0[0-9]:'</code></pre>
+
+  <h3>Les combinaisons qui tombent</h3>
+<pre><code>tail -n +2 notes.csv | cut -d, -f2                   <span class="c"># colonne des notes, sans l'en-tête</span>
+tail -n +2 clients.csv | sort -t';' -k4 -n -r | head -n 3   <span class="c"># top 3 des montants</span>
+cut -d' ' -f3 app.log | sort | uniq -c               <span class="c"># nombre de lignes par niveau</span>
+cut -d' ' -f3 app.log | sort | uniq -c | sort -rn    <span class="c"># … du plus fréquent au moins fréquent</span>
+grep ERROR app.log | wc -l                           <span class="c"># = grep -c ERROR app.log</span>
+grep ';Montpellier;' clients.csv | cut -d';' -f2 | sort   <span class="c"># noms des clients de Montpellier, triés</span></code></pre>
+
+  <div class="memo"><span class="lbl">L'exercice de la diapo 23 (combined_logs.txt)</span>
+    <p>Afficher les erreurs triées par date (la plus récente d'abord), sans doublons, et garder dans <code>backup.log</code> toutes les lignes de départ non triées, sans doublons et numérotées. Le tout en une ligne :</p>
+<pre><code>uniq combined_logs.txt | nl | tee backup.log | grep ERROR | cut -f2 | sort -r -k2,3</code></pre>
+    <p><code>uniq</code> retire les doublons (ils sont consécutifs ici). <code>nl</code> numérote. <code>tee</code> sauvegarde dans backup.log. <code>grep</code> garde les ERROR. <code>cut -f2</code> retire le numéro (<code>nl</code> le sépare par une tabulation). <code>sort -r -k2,3</code> trie sur la date et l'heure, de la plus récente à la plus ancienne. Testé sur ton fichier : 5 erreurs, celle du 19 en dernier.</p>
+  </div>
+  <div class="trap"><span class="lbl">Piège : plusieurs espaces de suite</span><p><code>cut -d' '</code> compte chaque espace comme un séparateur. Si une ligne a 4 espaces d'affilée (c'est le cas dans <code>system_logs.txt</code>), les colonnes sont décalées. Compresse d'abord : <code>tr -s ' ' &lt; f | cut -d' ' -f3</code>. Autre détail du fichier : il finit par 2 lignes vides, qui faussent les comptages. <code>sed '/^$/d'</code> les supprime.</p></div>
+
+  <!-- 5 -->
+  <h2 id="f-tr">5 · tr : caractère par caractère</h2>
+  <p><code>tr</code> ne lit <strong>que l'entrée standard</strong> : on écrit <code>tr … &lt; fichier</code> ou <code>cat fichier | tr …</code>, jamais <code>tr … fichier</code>.</p>
+<pre><code>cat texte.txt | tr 'a-z' 'A-Z'          <span class="c"># tout en majuscules</span>
+tr -d ':' &lt; system_logs.txt             <span class="c"># supprimer les ":" (08:12:01 → 081201)</span>
+tr -s ' ' &lt; system_logs.txt             <span class="c"># plusieurs espaces → un seul (squeeze)</span>
+tr 'A-Za-z' 'N-ZA-Mn-za-m' &lt; msg.txt    <span class="c"># ROT13 : 13 = la moitié de 26, la même commande chiffre ET déchiffre</span></code></pre>
+  <div class="trap"><span class="lbl">Limite de tr</span><p><code>tr</code> remplace caractère par caractère. Il ne sait pas remplacer le mot <code>ERROR</code> par <code>ERR</code> : c'est le rôle de <code>sed</code>.</p></div>
+
+  <!-- 6 -->
+  <h2 id="f-sed">6 · sed : modifier des lignes</h2>
+  <p>Forme de base : <code>sed 's/motif/remplacement/g' fichier</code>. Le <code>s</code> veut dire substituer, et le <code>g</code> remplace toutes les occurrences de la ligne (sans lui, seulement la première). <code>sed</code> affiche le résultat <strong>sans modifier le fichier</strong>, sauf avec <code>-i</code>.</p>
+<pre><code>sed 's/ERROR/ERR/g' system_logs.txt          <span class="c"># remplacer partout (affichage)</span>
+sed -i 's/port=8080/port=9090/' app.cfg      <span class="c"># -i : modifie le fichier EN PLACE</span>
+sed '/^$/d' f                                <span class="c"># supprimer les lignes vides</span>
+sed -i '/INFO/d' system_logs.txt             <span class="c"># supprimer (en place) les lignes contenant INFO</span>
+sed -n '/ERROR/p' f                          <span class="c"># -n + p : n'afficher QUE les lignes ERROR (comme grep)</span>
+sed '1d' notes.csv                           <span class="c"># supprimer la ligne 1 (l'en-tête)</span>
+sed -n '5,10p' f                             <span class="c"># afficher les lignes 5 à 10</span>
+sed 's/^2025-10-20/*&amp;/' system_logs.txt      <span class="c"># &amp; = le texte trouvé → préfixer d'une *</span>
+sed -i 's|http://|https://|g' script.sh      <span class="c"># autre délimiteur | quand il y a des / dans le motif</span>
+sed -i 's|^|/opt/musiversal/bin/|' modules.cfg   <span class="c"># TP2 : ajouter un préfixe à chaque ligne</span>
+sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/X.X.X.X/g' serveur.log   <span class="c"># masquer les adresses IP</span>
+sed -i 's/Listen 80/Listen 8080/' /etc/apache2/ports.conf      <span class="c"># changer le port Apache</span></code></pre>
+  <div class="memo"><span class="lbl">Les exercices de la diapo 17</span>
+<pre><code>sed 's/^2025-10-20/*&amp;/' system_logs.txt                  <span class="c"># préfixer d'une * les lignes du 20/10</span>
+sed -i '/INFO/d' system_logs.txt                         <span class="c"># supprimer en place les lignes INFO</span>
+sed -n '/ERROR/p' system_logs.txt | tr 'a-z' 'A-Z'       <span class="c"># seulement les ERROR, en majuscules</span>
+sed 's/.*WARNING.*/\x1b[33m&amp;\x1b[0m/' system_logs.txt    <span class="c"># WARNING en orange (codes couleur ANSI)</span></code></pre>
+  </div>
+  <div class="trap"><span class="lbl">Pièges sed</span><ul><li>Oublier <code>-i</code> quand on demande de « modifier le fichier » : sans lui, rien n'est enregistré.</li><li>Écrire <code>s/^/\/opt\/…</code> avec des <code>/</code> partout : c'est juste mais illisible. Change de délimiteur : <code>s|^|/opt/…|</code>.</li><li><code>{1,3}</code>, <code>+</code> et <code>( )</code> demandent <code>sed -E</code>.</li></ul></div>
+
+  <!-- 7 -->
+  <h2 id="f-tar">7 · Archives et compression</h2>
+  <p><strong>Archiver</strong> (<code>tar</code>) regroupe plusieurs fichiers en un seul. <strong>Compresser</strong> (<code>gzip</code>, <code>bzip2</code>, <code>zstd</code>) réduit la taille. <code>tar</code> sait faire les deux avec <code>z</code>.</p>
+  <div class="memo"><span class="lbl">Par cœur : tar [c|t|x][z][v]f archive [fichiers]</span>
+    <p><strong>c</strong> create (créer) · <strong>t</strong> lister le contenu · <strong>x</strong> extraire · <strong>z</strong> avec gzip · <strong>v</strong> verbeux · <strong>f</strong> le nom de l'archive suit (donc <code>f</code> toujours <strong>en dernier</strong> dans le paquet de lettres).</p>
+  </div>
+<pre><code>tar cvf projet.tar Musiversal                 <span class="c"># créer une archive (non compressée)</span>
+tar czf archive.tar.gz dossier                <span class="c"># créer une archive compressée</span>
+tar tf projet.tar                             <span class="c"># lister le contenu</span>
+tar tzf archive.tar.gz | grep log3.txt        <span class="c"># vérifier qu'un fichier est dedans</span>
+tar xzf archive.tar.gz                        <span class="c"># extraire ici</span>
+tar xzf archive.tar.gz -C /tmp/restau         <span class="c"># -C : extraire AILLEURS</span>
+tar xf exploitation.tar --strip-components=1  <span class="c"># sans recréer le 1er dossier (Musiversal/)</span>
+tar czf ~/archive.tar.gz -C /home/user/docs archives   <span class="c"># -C à la création : chemins propres</span>
+tar rf projet.tar nouveau.txt                 <span class="c"># ajouter à une archive NON compressée</span></code></pre>
+<pre><code>gzip projet.tar          <span class="c"># → projet.tar.gz (l'original DISPARAÎT)</span>
+gzip -d projet.tar.gz    <span class="c"># décompresser (= gunzip) → projet.tar, toujours archivé</span>
+gzip -k f                <span class="c"># garder l'original</span>
+gzip -l f.gz             <span class="c"># infos : taille compressée / non compressée</span></code></pre>
+  <div class="trap"><span class="lbl">Pièges tar</span>
+    <ul>
+      <li><strong>Le chemin donné à la création est conservé</strong> dans l'archive (sans le <code>/</code> initial). <code>tar czf a.tar.gz /home/user/docs/archives</code> stocke <code>home/user/docs/archives/…</code> : à l'extraction, tu récupères tout <code>home/user/docs/</code>. Pour ne stocker que <code>archives/…</code>, utilise <code>-C /home/user/docs archives</code> ou fais un <code>cd</code> avant.</li>
+      <li><code>tar czf dossier archive.tar.gz</code> (ordre inversé) : faux. Le nom de l'archive vient juste après <code>f</code>.</li>
+      <li>Extensions : <code>.tar</code> = archive seule, <code>.gz</code> = compression gzip, <code>.tar.gz</code>/<code>.tgz</code> = les deux, <code>.zst</code> = zstd (ton projet).</li>
+      <li>Les fichiers extraits appartiennent à <strong>celui qui extrait</strong>.</li>
+    </ul>
+  </div>
+  <div class="tip"><span class="lbl">Question énergie du TP 2</span><p>Compresser coûte du <strong>calcul</strong> des deux côtés (compression puis décompression). Envoyer coûte de la <strong>transmission réseau</strong>, proportionnelle à la taille. Petit fichier : on l'envoie tel quel. Gros fichier texte qui se compresse bien : on compresse.</p></div>
+
+  <!-- 8 -->
+  <h2 id="f-droits">8 · Droits, utilisateurs et groupes</h2>
+<pre><code>$ ls -l start.sh
+-rwxr-x--- 1 theo dev 41 nov. 14 16:28 start.sh
+│└┬┘└┬┘└┬┘   └┬─┘ └┬┘
+│ u  g  o    propriétaire, groupe
+└ type : - fichier, d dossier, l lien</code></pre>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Sur un fichier</th><th>Sur un dossier</th><th>Valeur</th></tr></thead>
+    <tbody>
+      <tr><td><code>r</code></td><td>lire</td><td>lister le contenu (<code>ls</code>)</td><td>4</td></tr>
+      <tr><td><code>w</code></td><td>modifier</td><td>créer/supprimer des fichiers dedans</td><td>2</td></tr>
+      <tr><td><code>x</code></td><td>exécuter</td><td>traverser (<code>cd</code>)</td><td>1</td></tr>
+    </tbody>
+  </table></div>
+  <p><strong>Octal</strong> : on additionne par catégorie, dans l'ordre u, g, o. <code>rwx</code>=7, <code>rw-</code>=6, <code>r-x</code>=5, <code>r--</code>=4. Les valeurs courantes : <code>755</code> (script ou dossier public), <code>644</code> (fichier normal), <code>600</code> (privé), <code>700</code>, <code>750</code>, <code>775</code> (dossier partagé avec le groupe).</p>
+<pre><code>chmod a+x sauvegarde.sh     <span class="c"># exécutable pour tout le monde (a = all ; = chmod +x)</span>
+chmod u+x,go-w f            <span class="c"># +x pour moi, retirer w au groupe et aux autres</span>
+chmod 740 *.sh              <span class="c"># rwx pour moi, r pour le groupe, rien pour les autres</span>
+chmod -R 755 dossier        <span class="c"># récursif</span>
+chown theo:musiversal f     <span class="c"># changer le propriétaire ET le groupe</span>
+chgrp musiversal /opt/musiversal   <span class="c"># changer seulement le groupe</span>
+sudo groupadd musiversal            <span class="c"># créer un groupe</span>
+sudo usermod -aG musiversal theo    <span class="c"># ajouter theo au groupe (-a indispensable !)</span>
+groups theo ; id theo               <span class="c"># voir les groupes</span>
+umask 077                           <span class="c"># les fichiers créés ensuite seront privés (600)</span></code></pre>
+  <div class="memo"><span class="lbl">TP 2, partie 1 : le corrigé</span>
+<pre><code>ssh admin@lame                          <span class="c"># compte avec sudo</span>
+sudo mkdir /opt/musiversal
+sudo groupadd musiversal
+sudo usermod -aG musiversal ops
+sudo chgrp musiversal /opt/musiversal
+sudo chmod 775 /opt/musiversal          <span class="c"># ou g+w ; bonus 2775 (g+s) : les nouveaux fichiers héritent du groupe</span>
+<span class="c"># /opt reste root:root en 755 : on n'y touche pas</span>
+sudo touch /var/log/musiversal.log
+sudo chown ops /var/log/musiversal.log  <span class="c"># ops peut écrire dans le log</span></code></pre></div>
+  <div class="trap"><span class="lbl">Piège</span><p><code>usermod -G groupe user</code> sans <code>-a</code> <strong>remplace</strong> tous les groupes secondaires de l'utilisateur. Autre point : un nouveau groupe ne prend effet qu'à la prochaine connexion.</p></div>
+
+  <!-- 9 -->
+  <h2 id="f-proc">9 · Processus</h2>
+<pre><code>ps                      <span class="c"># processus de ce terminal</span>
+ps aux                  <span class="c"># TOUS les processus (PID = 2e colonne)</span>
+ps -ef                  <span class="c"># idem, autre format (PID et PPID)</span>
+ps aux | grep firefox   <span class="c"># trouver le PID d'un programme</span>
+pgrep -l firefox        <span class="c"># directement le PID</span>
+top                     <span class="c"># en temps réel (q pour quitter)</span>
+
+kill 4242               <span class="c"># envoie SIGTERM (15) : arrêt propre</span>
+kill -9 4242            <span class="c"># SIGKILL : arrêt forcé, impossible à ignorer</span>
+killall firefox         <span class="c"># par nom (ou pkill firefox)</span>
+kill -l                 <span class="c"># liste des signaux</span>
+
+./long.sh &amp;             <span class="c"># arrière-plan → [1] 4242</span>
+jobs                    <span class="c"># tâches du terminal</span>
+fg %1   /   bg %1       <span class="c"># ramener au premier plan / relancer en fond</span>
+kill %1                 <span class="c"># tuer la tâche n°1</span>
+nohup ./long.sh &amp;       <span class="c"># survit à la fermeture du terminal</span>
+echo $$  $!  $?         <span class="c"># PID du shell, PID du dernier &amp;, code retour de la dernière commande</span></code></pre>
+  <p><span class="kbd">Ctrl</span>+<span class="kbd">C</span> envoie SIGINT et interrompt le programme. <span class="kbd">Ctrl</span>+<span class="kbd">Z</span> le suspend (on le reprend avec <code>fg</code> ou <code>bg</code>).</p>
+  <div class="trap"><span class="lbl">Piège</span><p><code>ps aux | grep firefox</code> affiche aussi la ligne du <code>grep</code> lui-même. Astuces : <code>grep [f]irefox</code>, ou <code>pgrep</code>. Attention aussi à <code>pkill -f motif</code> : il tue <em>tout</em> processus dont la ligne de commande contient le motif, y compris ton propre shell si le motif y apparaît.</p></div>
+
+  <!-- 10 -->
+  <h2 id="f-ssh">10 · Réseau : ssh, scp et déploiement</h2>
+<pre><code>ssh dams4_1@mouse.isim.intra                 <span class="c"># se connecter (session interactive)</span>
+ssh -p 2222 ops@srv                          <span class="c"># autre port (p minuscule)</span>
+ssh ops@srv ls /opt                          <span class="c"># exécuter UNE commande à distance puis rendre la main</span>
+ssh ops@srv 'df -h; uptime'                  <span class="c"># plusieurs commandes : guillemets</span>
+
+scp rapport.txt dams4_1@mouse.isim.intra:~/  <span class="c"># copier vers le home distant</span>
+scp -r dossier ops@srv:/opt/                 <span class="c"># un dossier entier</span>
+scp ops@srv:/var/log/app.log .               <span class="c"># récupérer un fichier distant ici</span>
+scp -P 2222 f ops@srv:                       <span class="c"># port : -P MAJUSCULE pour scp !</span>
+
+ssh-keygen -t ed25519                        <span class="c"># créer une paire de clés</span>
+ssh-copy-id ops@srv                          <span class="c"># installer la clé publique (→ ~/.ssh/authorized_keys)</span></code></pre>
+
+  <h3>tar à travers ssh (TP 2, partie 2)</h3>
+  <p>Le <code>-</code> à la place du nom d'archive veut dire « lire l'archive sur l'entrée standard » (ou écrire sur la sortie standard). Le flux traverse le tunnel ssh, sans fichier .tar sur le serveur.</p>
+<pre><code><span class="c"># extraire l'archive locale directement dans /opt/musiversal du serveur, sans le dossier Musiversal/</span>
+ssh ops@srv 'tar xf - -C /opt/musiversal --strip-components=1' &lt; exploitation.tar
+
+<span class="c"># envoyer un dossier sans créer d'archive du tout</span>
+tar czf - -C /home/ops appli | ssh ops@srv 'tar xzf - -C /opt'
+
+<span class="c"># sauvegarder un dossier local sur le serveur (le principe de svdo)</span>
+tar czf - -C ~ projet | ssh ops@srv 'cat &gt; /backups/projet.tar.gz'
+
+<span class="c"># exécuter un script LOCAL sur le serveur</span>
+ssh ops@srv bash &lt; deploy.sh</code></pre>
+  <div class="trap"><span class="lbl">Piège subtil (TP 2, partie 4)</span><p>Dans <code>ssh ops@srv bash 2&gt;&gt; /var/log/musiversal.log &lt; deploy.sh</code>, c'est <strong>ton shell local</strong> qui interprète <code>2&gt;&gt;</code> : le log est écrit sur <em>ta</em> machine. Pour qu'il soit sur le serveur, mets <code>exec 2&gt;&gt; /var/log/musiversal.log</code> dans le script, ou écris la redirection entre guillemets : <code>ssh ops@srv 'bash 2&gt;&gt; /var/log/musiversal.log' &lt; deploy.sh</code>.</p></div>
+
+  <h3>Intégrité et vérification</h3>
+<pre><code>md5sum exploitation.tar &gt; exploitation.tar.md5   <span class="c"># calculer l'empreinte (avant l'envoi)</span>
+md5sum -c exploitation.tar.md5                  <span class="c"># vérifier à l'arrivée → "exploitation.tar: OK"</span>
+sha256sum f                                     <span class="c"># idem, plus solide (utilisé dans svdo)</span>
+shellcheck /opt/musiversal/*.sh                 <span class="c"># détecter les erreurs dans les scripts, sans boucle grâce au *</span></code></pre>
+  <p>Où placer la vérification md5 ? <strong>Juste après le transfert, avant l'extraction et l'exécution</strong> : on ne déploie pas une archive corrompue.</p>
+
+  <details><summary>Le deploy.sh complet du TP 2 (syntaxe vérifiée)</summary><div class="body">
+<pre><code>#!/bin/bash
+LOG=/var/log/musiversal.log
+exec 2&gt;&gt; "$LOG"                                         <span class="c"># toutes les erreurs → log</span>
+echo "$(date '+%F %T') début du déploiement" &gt;&gt; "$LOG"
+cd /tmp || exit 1
+md5sum -c exploitation.tar.md5 || { echo "$(date '+%F %T') archive corrompue" &gt;&gt; "$LOG"; exit 1; }
+rm -rf /opt/musiversal/*                                <span class="c"># supprimer la version précédente</span>
+tar xf /tmp/exploitation.tar -C /opt/musiversal --strip-components=1
+sed -i 's|^|/opt/musiversal/bin/|' /opt/musiversal/modules.cfg
+shellcheck /opt/musiversal/*.sh
+cd /opt/musiversal || exit 1
+./running.pl || echo "$(date '+%F %T') ERREUR : running.pl a échoué" &gt;&gt; "$LOG"
+echo "$(date '+%F %T') fin du déploiement" &gt;&gt; "$LOG"</code></pre>
+    <p class="small">Lancement : <code>scp exploitation.tar exploitation.tar.md5 ops@srv:/tmp/</code> puis <code>ssh ops@srv bash &lt; deploy.sh</code>. Le script arrive par l'entrée standard, donc <code>tar</code> ne peut pas lire l'archive sur ce même flux : on l'envoie d'abord avec <code>scp</code>.</p>
+  </div></details>
+
+  <!-- 11 -->
+  <h2 id="f-script">11 · Scripts bash, depuis zéro</h2>
+  <h3>Créer et lancer</h3>
+<pre><code>#!/bin/bash              <span class="c"># 1re ligne : shebang = quel interpréteur utiliser</span>
+echo "Bonjour"
+
+chmod u+x script.sh      <span class="c"># le rendre exécutable</span>
+./script.sh              <span class="c"># ./ obligatoire : le dossier courant n'est pas dans le PATH</span>
+bash script.sh           <span class="c"># ou sans le droit x</span>
+bash -x script.sh        <span class="c"># debug : affiche chaque commande exécutée</span>
+bash -n script.sh        <span class="c"># vérifie la syntaxe sans exécuter</span></code></pre>
+
+  <h3>Variables et arguments</h3>
+<pre><code>nom="Berry"              <span class="c"># PAS d'espace autour du = !</span>
+echo "Bonjour $nom"      <span class="c"># → Bonjour Berry</span>
+echo 'Bonjour $nom'      <span class="c"># → Bonjour $nom (simples quotes : rien n'est interprété)</span>
+fichier="${nom}_v1.txt"  <span class="c"># accolades pour coller du texte</span>
+n=$(wc -l &lt; app.log)     <span class="c"># résultat d'une commande</span>
+total=$((n * 2 + 1))     <span class="c"># calcul entier</span>
+read -r reponse          <span class="c"># lire au clavier</span></code></pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Variable</th><th>Contenu</th></tr></thead>
+    <tbody>
+      <tr><td><code>$0</code></td><td>le nom du script</td></tr>
+      <tr><td><code>$1</code> … <code>$9</code></td><td>les arguments (<code>./s.sh a b</code> → <code>$1</code>=a, <code>$2</code>=b)</td></tr>
+      <tr><td><code>$#</code></td><td>le <strong>nombre</strong> d'arguments</td></tr>
+      <tr><td><code>"$@"</code></td><td>tous les arguments, chacun séparément (à utiliser dans les boucles)</td></tr>
+      <tr><td><code>$?</code></td><td>le code retour de la dernière commande (<strong>0 = succès</strong>, sinon erreur)</td></tr>
+      <tr><td><code>$$</code> · <code>$!</code></td><td>le PID du script · le PID du dernier processus lancé avec <code>&amp;</code></td></tr>
+      <tr><td><code>$HOME</code> <code>$USER</code> <code>$PATH</code></td><td>des variables d'environnement</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Conditions : <code>[ … ]</code> (des espaces partout !)</h3>
+<pre><code>if [ $# -ne 1 ]; then
+  echo "Usage : $0 FICHIER" &gt;&amp;2      <span class="c"># &gt;&amp;2 : message sur la sortie d'erreur</span>
+  exit 1
+elif [ ! -f "$1" ]; then
+  echo "$1 n'existe pas" &gt;&amp;2
+  exit 1
+else
+  echo "OK"
+fi</code></pre>
+  <div class="tbl"><table>
+    <thead><tr><th>Test</th><th>Vrai si…</th></tr></thead>
+    <tbody>
+      <tr><td><code>-f f</code> · <code>-d d</code> · <code>-e x</code></td><td>f est un fichier · d est un dossier · x existe</td></tr>
+      <tr><td><code>-r</code> <code>-w</code> <code>-x</code> · <code>-s f</code></td><td>lisible, modifiable, exécutable · non vide</td></tr>
+      <tr><td><code>-z "$s"</code> · <code>-n "$s"</code></td><td>chaîne vide · non vide</td></tr>
+      <tr><td><code>"$a" = "$b"</code> · <code>!=</code></td><td>chaînes égales · différentes</td></tr>
+      <tr><td><code>-eq -ne -lt -le -gt -ge</code></td><td>nombres : = ≠ &lt; ≤ &gt; ≥</td></tr>
+      <tr><td><code>!</code> · <code>&amp;&amp;</code> · <code>||</code></td><td>négation · et · ou (entre deux <code>[ ]</code>)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Boucles, case, fonctions</h3>
+<pre><code>for f in *.txt; do            <span class="c"># sur des fichiers</span>
+  echo "traitement de $f"
+done
+
+for i in 1 2 3; do echo "$i"; done
+for i in $(seq 1 10); do echo "$i"; done
+
+i=1
+while [ $i -le 3 ]; do
+  echo "tour $i"
+  i=$((i + 1))
+done
+
+while read -r ligne; do       <span class="c"># lire un fichier ligne par ligne</span>
+  echo "&gt; $ligne"
+done &lt; modules.cfg
+
+case "$1" in
+  start) echo "démarrage" ;;
+  stop)  echo "arrêt" ;;
+  *)     echo "option inconnue : $1" ;;
+esac
+
+carre() { echo $(( $1 * $1 )); }   <span class="c"># fonction : ses arguments sont $1, $2…</span>
+carre 7                             <span class="c"># → 49</span></code></pre>
+
+  <h3>Deux scripts types (testés)</h3>
+<pre><code>#!/bin/bash
+# compte.sh NIVEAU : compte les lignes de app.log de ce niveau
+if [ $# -ne 1 ]; then
+  echo "Usage : $0 NIVEAU" &gt;&amp;2
+  exit 1
+fi
+n=$(grep -c "$1" app.log)
+echo "$n lignes de niveau $1"</code></pre>
+<pre><code>#!/bin/bash
+# minisave.sh DOSSIER : archive datée dans ~/backups, garde les 7 plus récentes
+if [ $# -ne 1 ] || [ ! -d "$1" ]; then
+  echo "Usage : $0 DOSSIER" &gt;&amp;2
+  exit 1
+fi
+dest="$HOME/backups"
+mkdir -p "$dest"
+nom="$(basename "$1")_$(date +%Y%m%d_%H%M%S).tar.gz"
+if tar czf "$dest/$nom" -C "$(dirname "$1")" "$(basename "$1")"; then
+  echo "Sauvegarde OK : $dest/$nom"
+else
+  echo "Échec de la sauvegarde" &gt;&amp;2
+  exit 1
+fi
+cd "$dest" &amp;&amp; ls -1t ./*.tar.gz | tail -n +8 | xargs -r rm -f</code></pre>
+  <div class="trap"><span class="lbl">Erreurs de script qui coûtent des points</span><ul>
+    <li><code>nom = "x"</code> avec des espaces : bash cherche une commande <code>nom</code>.</li>
+    <li><code>[$# -ne 1]</code> sans espaces : erreur. Il faut <code>[ $# -ne 1 ]</code>.</li>
+    <li><code>[ $a &gt; $b ]</code> pour des nombres : <code>&gt;</code> y est une redirection ! On écrit <code>-gt</code>.</li>
+    <li>Oublier les guillemets autour de <code>"$1"</code> : ça casse dès qu'un nom contient un espace (<code>New York</code>).</li>
+    <li>Oublier <code>fi</code>, <code>done</code>, <code>esac</code> ou le <code>;</code> avant <code>then</code> et <code>do</code> sur la même ligne.</li>
+  </ul></div>
+  <p>Utiles en plus : <code>set -e</code> (arrêter le script à la 1re erreur), <code>set -u</code> (erreur si une variable n'existe pas), <code>set -o pipefail</code> (un pipeline échoue si une de ses commandes échoue), <code>basename</code>/<code>dirname</code> (le nom / le dossier d'un chemin), <code>date +%F</code> (2026-11-17).</p>
+
+  <!-- 12 -->
+  <h2 id="f-pieges">12 · Les pièges, en une liste (à relire mardi matin)</h2>
+  <div class="trap"><span class="lbl">Les points perdus bêtement</span><ol>
+    <li><strong>Majuscules</strong> : <code>grep error</code> ≠ <code>grep Error</code>. Recopie le mot exactement comme dans l'énoncé.</li>
+    <li><strong>L'en-tête du CSV</strong> : <code>Prénom,Note,…</code> sort avec <code>cut</code>, <code>sort</code> et <code>wc</code>. Ajoute <code>tail -n +2</code>.</li>
+    <li><strong>Le séparateur de cut</strong> : la tabulation par défaut. Il faut <code>-d,</code> ou <code>-d';'</code>.</li>
+    <li><strong>uniq sans sort</strong> ne supprime que les doublons consécutifs.</li>
+    <li><strong>sort sans -n</strong> sur des nombres : il classe 80 au-dessus de 1200.</li>
+    <li><strong><code>sort f &gt; f</code></strong> vide le fichier. Il faut <code>sort f -o f</code>.</li>
+    <li><strong><code>&gt;</code> au lieu de <code>&gt;&gt;</code></strong> quand on demande d'« ajouter à la fin ».</li>
+    <li><strong>tar</strong> : <code>f</code> en dernier, le nom de l'archive juste après, <code>z</code> pour .gz, <code>-C</code> pour un autre dossier.</li>
+    <li><strong>Le chemin relatif depuis le bon dossier</strong> : relis « on suppose que vous êtes dans… ».</li>
+    <li><strong><code>grep -c</code></strong> compte des lignes, pas des occurrences (deux fois le mot sur une ligne = 1).</li>
+    <li><strong><code>scp -P</code></strong> majuscule, <strong><code>ssh -p</code></strong> minuscule.</li>
+    <li><strong><code>chmod +x</code> sur un script</strong>, puis on le lance avec <code>./script.sh</code>.</li>
+  </ol></div>
+</section>
+
+<!-- ===================================================== SVDO -->
+<section class="view" id="view-svdo" hidden>
+  <h2>Ton projet svdo, expliqué</h2>
+  <p>Berry a dit « relisez le projet rendu sur les sauvegardes ». Il ne va pas te demander de réécrire svdo, mais il peut tirer une question des idées qui sont dedans : une sauvegarde par ssh en une ligne, garder les N dernières, vérifier l'intégrité, planifier, restaurer. Voilà ce que fait chaque partie, en clair.</p>
+
+  <h3>En une phrase</h3>
+  <p><code>svdo</code> archive un dossier (<code>tar</code>), le compresse (<code>zstd</code>), le chiffre (<code>openssl cms</code> avec une clé publique) et l'envoie sur un serveur par <code>ssh</code>, sans fichier temporaire local. Il vérifie que l'empreinte sha256 est la même des deux côtés, ne garde que les N sauvegardes les plus récentes, et se lance chaque jour grâce à un timer systemd.</p>
+
+  <h3>Le cœur : un seul pipeline</h3>
+<pre><code>tar -C "$SOURCE_DIR" -cf - "${EXCLUDES[@]}" .     <span class="c"># 1. archive le dossier vers stdout (-f -)</span>
+  | zstd -q -3                                     <span class="c"># 2. compresse</span>
+  | openssl cms -encrypt -binary -aes256 -outform DER -recip "$PUB_KEY"   <span class="c"># 3. chiffre</span>
+  | tee &gt;(sha256sum | awk '{print $1}' &gt; "$HASH_FILE")    <span class="c"># 4. calcule le hash local au passage</span>
+  | ssh user@srv "cat &gt; fichier.part &amp;&amp; sha256sum fichier.part"   <span class="c"># 5. écrit sur le serveur + hash distant</span></code></pre>
+  <ul>
+    <li><code>-C "$SOURCE_DIR"</code> et <code>.</code> : on archive le <em>contenu</em> du dossier, avec des chemins relatifs propres (cf. le piège tar).</li>
+    <li><code>-f -</code> : l'archive part sur la sortie standard au lieu d'un fichier. C'est la même idée que dans le TP 2.</li>
+    <li><code>tee &gt;(…)</code> : <code>tee</code> envoie une copie du flux à une autre commande (substitution de processus), qui calcule le hash local pendant que le flux continue vers ssh.</li>
+    <li>On écrit d'abord un fichier <code>.part</code>, puis un <code>mv</code> le renomme seulement si les deux hash sont identiques. Une sauvegarde à moitié envoyée n'a donc jamais l'air valide.</li>
+  </ul>
+
+  <h3>La rotation : garder les 7 plus récentes</h3>
+<pre><code>ls -1t PREFIXE_*.tar.zst.cms | tail -n +8 | xargs -r -d '\n' rm -f --</code></pre>
+  <p><code>ls -1t</code> : une par ligne, de la plus récente à la plus ancienne. <code>tail -n +8</code> : à partir de la 8e ligne, donc tout ce qui dépasse les 7 premières. <code>xargs rm</code> : passe ces noms en arguments à <code>rm</code>. <code>-r</code> : ne lance pas <code>rm</code> si la liste est vide. Dans svdo, le 8 vient de <code>$((MAX_BACKUPS + 1))</code>.</p>
+
+  <h3>La restauration : le chemin inverse</h3>
+<pre><code>ssh user@srv "cat fichier" | openssl cms -decrypt … -inkey priv.key | zstd -d | tar -C "$destination" -xf -</code></pre>
+  <p>Pourquoi deux clés ? On <strong>chiffre avec la clé publique</strong> (le certificat), et seule la <strong>clé privée</strong> peut déchiffrer. Le serveur ne stocke que des fichiers illisibles : même s'il est piraté, les données restent protégées. Il faut garder la clé privée ailleurs que sur le serveur.</p>
+
+  <h3>Les autres idées du script</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Dans svdo</th><th>Ce que ça veut dire</th></tr></thead>
+    <tbody>
+      <tr><td class="wrapcode"><code>while [ $# -gt 0 ]; do case "$1" in -v) … ;; esac; shift; done</code></td><td>lecture des options : on regarde <code>$1</code>, puis <code>shift</code> décale (<code>$2</code> devient <code>$1</code>)</td></tr>
+      <tr><td class="wrapcode"><code>echo "[$1] $2" &gt;&amp;2</code></td><td>les erreurs vont sur stderr (flux 2), pas sur stdout</td></tr>
+      <tr><td class="wrapcode"><code>set -o pipefail</code></td><td>si <code>tar</code> échoue au milieu du pipeline, tout le pipeline est en échec (sinon seul le code du dernier <code>ssh</code> compterait)</td></tr>
+      <tr><td class="wrapcode"><code>( umask 077; printf '%s=%q\n' … ) &gt; svdo.conf</code></td><td>la config est créée en 600 (lisible par toi seul), <code>%q</code> protège les valeurs bizarres</td></tr>
+      <tr><td class="wrapcode"><code>. "$CONFIG_FILE"</code></td><td>« sourcer » la config : ses variables sont chargées dans le script</td></tr>
+      <tr><td class="wrapcode"><code>[ -t 0 ]</code></td><td>vrai si l'entrée standard est un terminal. Lancé par le timer, il n'y a personne pour répondre au setup</td></tr>
+      <tr><td class="wrapcode"><code>exec 9&gt; svdo.lock; flock -n 9</code></td><td>verrou : une seule sauvegarde à la fois</td></tr>
+      <tr><td class="wrapcode"><code>trap cleanup EXIT</code> · <code>trap '…' INT</code></td><td>exécute <code>cleanup</code> à la sortie, même sur <kbd class="kbd">Ctrl</kbd>+<kbd class="kbd">C</kbd> (SIGINT) ou un <code>kill</code> (SIGTERM)</td></tr>
+      <tr><td class="wrapcode"><code>code=$?; [ "$code" -eq 255 ]</code></td><td><code>ssh</code> renvoie 255 quand c'est la <em>connexion</em> qui échoue, et le code de la commande distante sinon</td></tr>
+      <tr><td class="wrapcode"><code>"${SSH[@]}"</code></td><td>un tableau bash qui contient la commande ssh et toutes ses options, réutilisé partout</td></tr>
+      <tr><td class="wrapcode"><code>-o BatchMode=yes</code></td><td>ssh ne demande jamais de mot de passe (il faut une clé). Indispensable en automatique</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>La planification</h3>
+  <p>svdo crée deux fichiers dans <code>~/.config/systemd/user/</code> : <code>svdo.service</code> (quoi lancer) et <code>svdo.timer</code> (quand, avec <code>OnCalendar=*-*-* 02:30:00</code>). Ensuite <code>systemctl --user enable --now svdo.timer</code> l'active, <code>systemctl --user list-timers</code> affiche la prochaine exécution, et <code>journalctl --user -u svdo.service</code> montre les logs.</p>
+  <p>L'équivalent cron, si Berry le demande (plus court à écrire) : <code>crontab -e</code>, puis la ligne <code>30 2 * * * /usr/bin/svdo</code>. L'ordre des champs est minute, heure, jour du mois, mois, jour de la semaine.</p>
+
+  <h3>Le paquet .deb</h3>
+  <p><code>sudo dpkg -i svdo_1.0_all.deb</code> l'installe, <code>dpkg -c</code> liste son contenu. Le fichier <code>control</code> déclare les dépendances (<code>Depends: bash, openssh-client, tar, zstd, openssl</code>), et le <code>postinst</code> s'exécute après l'installation.</p>
+
+  <h3>Questions qu'il pourrait poser, avec les réponses</h3>
+  <div class="selftest">
+    <details><summary>Sauvegarder <code>~/projet</code> compressé sur srv dans /backups, en une ligne, sans fichier local.</summary><div class="body"><pre><code>tar czf - -C ~ projet | ssh user@srv 'cat &gt; /backups/projet.tar.gz'</code></pre></div></details>
+    <details><summary>Dans /backups, ne garder que les 7 archives les plus récentes.</summary><div class="body"><pre><code>cd /backups &amp;&amp; ls -1t *.tar.gz | tail -n +8 | xargs -r rm -f</code></pre></div></details>
+    <details><summary>Vérifier que l'archive n'a pas été corrompue pendant le transfert.</summary><div class="body"><p>Calcule l'empreinte des deux côtés et compare : <code>sha256sum f</code> (ou <code>md5sum</code>) en local, puis <code>ssh user@srv sha256sum /backups/f</code>. Autre méthode : <code>md5sum f &gt; f.md5</code>, envoyer les deux fichiers, puis <code>md5sum -c f.md5</code> sur le serveur.</p></div></details>
+    <details><summary>Lancer la sauvegarde tous les jours à 2h30.</summary><div class="body"><p>Avec cron : <code>crontab -e</code> et la ligne <code>30 2 * * * /chemin/sauvegarde.sh</code>. Avec systemd : un timer contenant <code>OnCalendar=*-*-* 02:30:00</code>, puis <code>systemctl --user enable --now svdo.timer</code>.</p></div></details>
+    <details><summary>Restaurer une archive du serveur dans ~/restau.</summary><div class="body"><pre><code>mkdir -p ~/restau
+ssh user@srv 'cat /backups/projet.tar.gz' | tar xzf - -C ~/restau
+<span class="c"># ou en deux temps :</span>
+scp user@srv:/backups/projet.tar.gz . &amp;&amp; tar xzf projet.tar.gz -C ~/restau</code></pre></div></details>
+    <details><summary>Pourquoi chiffrer avec une clé publique plutôt qu'avec un mot de passe ?</summary><div class="body"><p>Le script tourne sans personne devant l'écran, et la clé publique n'a pas besoin d'être secrète : on peut la laisser sur la machine. Seul le détenteur de la clé privée, rangée ailleurs, peut déchiffrer. Si quelqu'un vole la machine ou le serveur, les sauvegardes restent illisibles.</p></div></details>
+  </div>
+</section>
+
+<!-- ===================================================== ANNALE -->
+<section class="view" id="view-annale" hidden>
+  <h2>Annale DaMS 2025, corrigée</h2>
+  <p>Fais-la d'abord <strong>sans regarder</strong>, en 30 min, sur une feuille (tout sauf la partie 1 si tu manques de temps). Ensuite, ouvre chaque correction. Tout a été testé sur l'arborescence recréée (voir <a href="#f-setup">l'environnement</a>).</p>
+
+<pre class="tree"><code>/home/user/
+├── docs/
+│   ├── projets/ rapport.txt  notes.csv
+│   └── archives/ 2024/ log1.txt log2.txt   2025/ log3.txt
+├── images/ perso/photo.png   public/logo.jpg
+└── scripts/ sauvegarde.sh
+
+notes.csv :  Prénom,Note,Commentaire
+             Tom,15,Bon travail
+             Lina,12,Peut mieux faire …</code></pre>
+
+  <div class="part">
+    <div class="parthead"><h3>1 · Notions générales</h3><span class="pts">8 pts</span></div>
+    <details><summary>Q1 · Définir un shell, citer deux shells (1,5)</summary><div class="body"><p>Programme qui interprète les commandes tapées par l'utilisateur et les fait exécuter par le noyau. C'est l'interface entre l'utilisateur et le noyau de l'OS. Exemples : <strong>bash, zsh</strong>.</p></div></details>
+    <details><summary>Q2 · Trois dossiers importants et leur rôle (0,75)</summary><div class="body"><p><code>/etc</code> : fichiers de configuration. <code>/home</code> : dossiers personnels des utilisateurs. <code>/var/log</code> : journaux du système. (Ou <code>/bin</code> : les commandes, <code>/tmp</code> : les fichiers temporaires.)</p></div></details>
+    <details><summary>Q3 · Qu'est-ce qu'un processus ? (1)</summary><div class="body"><p>Un programme en cours d'exécution, avec sa mémoire, son propriétaire, son état et un processus parent.</p></div></details>
+    <details><summary>Q4 · Qu'est-ce qui identifie un processus ? (0,5)</summary><div class="body"><p>Son <strong>PID</strong> (Process IDentifier), un numéro unique.</p></div></details>
+    <details><summary>Q5 · Lister les processus en cours dans un terminal (0,5)</summary><div class="body"><p><code>ps</code> (et <code>ps aux</code> pour tous ceux du système).</p></div></details>
+    <details><summary>Q6 · Chemin absolu de ton dossier d'accueil en salle TP (0,5)</summary><div class="body"><p><code>/home/ton_login</code>. Vérifie avec <code>echo $HOME</code> en salle TP.</p></div></details>
+    <details><summary>Q7 · Différences entre root et un utilisateur classique (0,5)</summary><div class="body"><p>root (UID 0) a tous les droits sur tout le système et ignore les permissions. L'utilisateur classique est limité à ses fichiers et aux permissions accordées, et passe par <code>sudo</code> pour administrer.</p></div></details>
+    <details><summary>Q8 · Pourquoi ne pas travailler en root en permanence ? (0,75)</summary><div class="body"><p>Une erreur (une commande ou un chemin mal tapé) peut endommager tout le système sans garde-fou. Un programme malveillant ou bogué lancé en root a tous les droits. On applique donc le moindre privilège et on utilise <code>sudo</code> ponctuellement.</p></div></details>
+    <details><summary>Q9 · Deux mesures de sécurité pour un serveur (1)</summary><div class="body"><p>(1) SSH par clé uniquement, avec la connexion root interdite. (2) Un pare-feu qui n'ouvre que les ports nécessaires. Autres réponses valables : mises à jour régulières, fail2ban, sauvegardes chiffrées.</p></div></details>
+    <details><summary>Q10 · Sens de <code>&amp;</code> et <code>&gt;</code> (1)</summary><div class="body"><p><code>&amp;</code> : lance la commande en arrière-plan, le shell rend la main tout de suite. <code>&gt;</code> : redirige la sortie standard vers un fichier en l'écrasant (il est créé s'il n'existe pas).</p></div></details>
+  </div>
+
+  <div class="part">
+    <div class="parthead"><h3>2.1 · Navigation et chemins</h3><span class="pts">3 pts</span></div>
+    <details><summary>Q1 · Depuis /home/user/images/public : chemin relatif de a) rapport.txt, b) log3.txt</summary><div class="body"><p>a) <code>../../docs/projets/rapport.txt</code>  b) <code>../../docs/archives/2025/log3.txt</code></p></div></details>
+    <details><summary>Q2 · Afficher le dossier courant</summary><div class="body"><p><code>pwd</code></p></div></details>
+    <details><summary>Q3 · Afficher sauvegarde.sh, quel que soit le dossier courant</summary><div class="body"><p><code>cat /home/user/scripts/sauvegarde.sh</code>. « Quel que soit le dossier » demande un chemin <strong>absolu</strong>.</p></div></details>
+    <details><summary>Q4 · Aller dans /home/user/docs/projets</summary><div class="body"><p><code>cd /home/user/docs/projets</code></p></div></details>
+    <details><summary>Q5 · Depuis projets, lister tous les fichiers texte de l'arborescence des archives</summary><div class="body"><p><code>find ../archives -name "*.txt"</code> ou <code>ls ../archives/*/*.txt</code></p></div></details>
+  </div>
+
+  <div class="part">
+    <div class="parthead"><h3>2.2 · Archives</h3><span class="pts">2 pts</span></div>
+    <details><summary>Q6 · Créer archive.tar.gz dans le home de user avec tout le contenu de docs/archives</summary><div class="body"><pre><code>tar czf /home/user/archive.tar.gz -C /home/user/docs archives</code></pre><p>Accepté aussi : <code>tar czf /home/user/archive.tar.gz /home/user/docs/archives</code>, mais l'archive contient alors <code>home/user/docs/archives/…</code>. L'énoncé écrit « archive » au lieu d'« archives » : c'est une coquille.</p></div></details>
+    <details><summary>Q7 · Vérifier que log3.txt est dans l'archive</summary><div class="body"><pre><code>tar tzf /home/user/archive.tar.gz | grep log3.txt</code></pre></div></details>
+  </div>
+
+  <div class="part">
+    <div class="parthead"><h3>2.3 · Recherches et filtres (depuis projets)</h3><span class="pts">3,5 pts</span></div>
+    <details><summary>Q8 · Les lignes de notes.csv contenant « Excellent »</summary><div class="body"><p><code>grep Excellent notes.csv</code></p></div></details>
+    <details><summary>Q9 et Q12 · Compter les lignes contenant « Bon »</summary><div class="body"><p><code>grep -c Bon notes.csv</code> (ou <code>grep Bon notes.csv | wc -l</code>). Bonus : <code>grep -cw Bon</code> ne compte pas « Bonjour ».</p></div></details>
+    <details><summary>Q10 · Les lignes avec une note ≥ 10</summary><div class="body"><pre><code>grep -E '^[^,]*,(1[0-9]|20),' notes.csv</code></pre><p>Lecture : depuis le début de ligne, un prénom (tout sauf des virgules), une virgule, puis 10 à 19 ou 20, puis une virgule. Version awk (si vous l'avez vue) : <code>awk -F, 'NR&gt;1 &amp;&amp; $2&gt;=10' notes.csv</code>. Le <code>NR&gt;1</code> est indispensable, sinon l'en-tête « Note » passe le test, comme je l'ai vérifié.</p></div></details>
+    <details><summary>Q11 · Afficher uniquement la 2e colonne</summary><div class="body"><p><code>cut -d, -f2 notes.csv</code>. Sans l'en-tête : <code>tail -n +2 notes.csv | cut -d, -f2</code>.</p></div></details>
+    <details><summary>Q13 · Lister les fichiers contenant « Error » dans archives</summary><div class="body"><p><code>grep -rl Error ../archives</code>. <code>-r</code> = récursif, <code>-l</code> = seulement les noms de fichiers.</p></div></details>
+    <details><summary>Q14 · Compter tous les fichiers de docs et de ses sous-dossiers</summary><div class="body"><p><code>find .. -type f | wc -l</code>. Depuis projets, <code>..</code> désigne docs. Ou en absolu : <code>find /home/user/docs -type f | wc -l</code>.</p></div></details>
+  </div>
+
+  <div class="part">
+    <div class="parthead"><h3>2.4 · Droits et transferts</h3><span class="pts">2 pts</span></div>
+    <details><summary>Q15 · Connaître les droits des fichiers de scripts</summary><div class="body"><p><code>ls -l /home/user/scripts</code></p></div></details>
+    <details><summary>Q16 · Rendre sauvegarde.sh exécutable pour tout le monde</summary><div class="body"><p><code>chmod a+x /home/user/scripts/sauvegarde.sh</code> (ou <code>chmod +x</code>, ou <code>chmod ugo+x</code>)</p></div></details>
+    <details><summary>Q17 · Copier rapport.txt dans le home de dams4_1 sur mouse.isim.intra</summary><div class="body"><p><code>scp rapport.txt dams4_1@mouse.isim.intra:~/</code> (depuis projets)</p></div></details>
+    <details><summary>Q18 · Se connecter en SSH en tant que dams4_1</summary><div class="body"><p><code>ssh dams4_1@mouse.isim.intra</code></p></div></details>
+  </div>
+
+  <div class="part">
+    <div class="parthead"><h3>2.5 · Redirections et combinaisons</h3><span class="pts">1,5 pt</span></div>
+    <details><summary>Q19 · Créer appel.txt avec uniquement les prénoms</summary><div class="body"><p><code>tail -n +2 notes.csv | cut -d, -f1 &gt; appel.txt</code>. Le <code>tail -n +2</code> évite d'inclure « Prénom ».</p></div></details>
+    <details><summary>Q20 · Ajouter les 10 premières lignes de log3.txt à la fin d'appel.txt</summary><div class="body"><p><code>head -n 10 ../archives/2025/log3.txt &gt;&gt; appel.txt</code></p></div></details>
+    <details><summary>Q21 · Trier appel.txt par ordre alphabétique</summary><div class="body"><p><code>sort appel.txt -o appel.txt</code>. Si on veut seulement l'afficher : <code>sort appel.txt</code>. Surtout pas <code>sort appel.txt &gt; appel.txt</code>, qui vide le fichier (je l'ai testé : 0 ligne).</p></div></details>
+  </div>
+</section>
+
+<!-- ===================================================== DS BLANC -->
+<section class="view" id="view-ds" hidden>
+  <h2>DS blanc, façon Berry version DO</h2>
+  <p>Même forme que l'annale, avec le niveau DO en plus : sed, ssh, processus, un petit script. Lance le chrono, écris tes réponses dans les cases (elles restent dans ton navigateur), puis ouvre chaque corrigé et note-toi honnêtement. Tu peux aussi le faire sur papier et ne te servir que des corrigés.</p>
+
+  <div class="dsbar" role="region" aria-label="Chronomètre et score">
+    <div class="timer" id="timer" aria-live="off">30:00</div>
+    <div class="btns">
+      <button class="btn" id="tstart" type="button">Démarrer</button>
+      <button class="btn ghost" id="treset" type="button">Remettre à zéro</button>
+    </div>
+    <div class="score">Score : <b id="score">0</b> / <span id="scoremax">20</span></div>
+  </div>
+
+  <div class="tip"><span class="lbl">Énoncé</span>
+    <p>Pour les questions pratiques, écrivez les commandes exactes avec les options nécessaires. Attention aux majuscules et aux chemins. Arborescence :</p>
+<pre class="tree"><code>/home/ops/
+├── appli/
+│   ├── bin/        start.sh  stop.sh
+│   ├── conf/       app.cfg
+│   └── logs/       app.log
+│       └── old/    app-2025-10.log  app-2025-11.log
+├── backups/
+└── data/           clients.csv</code></pre>
+<pre><code><span class="c"># clients.csv (séparateur ;)          # app.log</span>
+id;nom;ville;montant                   2025-11-14 08:00:02 INFO server started on port 8080
+1;Dupont;Montpellier;250               2025-11-14 08:03:45 WARNING disk usage at 85%
+2;Martin;Lyon;80                       2025-11-14 08:04:10 ERROR db: connection refused
+3;Durand;Montpellier;1200              2025-11-14 08:07:59 ERROR timeout on /api/orders
+…                                      …
+<span class="c"># app.cfg contient notamment la ligne : port=8080</span>
+<span class="c"># Serveur : srv.do.intra, utilisateur ops</span></code></pre>
+  </div>
+
+  <div id="dsq"></div>
+  <p class="small">Le barème suit celui de l'annale. Avec plus de 10, tu as ton objectif minimum. Au-dessus de 16, tu es prêt pour la très bonne note.</p>
+</section>
+
+</main>
+
+<script>
+(function(){
+  /* ---------- données du DS blanc ---------- */
+  var DS = [
+    {part:"1 · Notions générales", pts:5},
+    {n:1, p:1, q:"Définir ce qu'est un shell et citer deux shells.",
+     a:"<p>Programme qui interprète les commandes de l'utilisateur et les fait exécuter par le noyau (appels système) : l'interface entre l'utilisateur et le noyau. Exemples : bash, zsh.</p>"},
+    {n:2, p:1, q:"Quelle différence entre une commande interne (builtin) et une commande externe ? Comment savoir laquelle est <code>cd</code> ?",
+     a:"<p>Une builtin fait partie du shell et s'exécute dans le shell lui-même. Une commande externe est un programme sur le disque (<code>/usr/bin/ls</code>) lancé dans un nouveau processus. <code>type cd</code> → « cd est une primitive du shell ». cd doit être interne, sinon il ne pourrait pas changer le dossier courant du shell.</p>"},
+    {n:3, p:1, q:"Citez les trois flux standard avec leur numéro. Écrivez une redirection qui <em>ajoute</em> les erreurs d'une commande <code>cmd</code> au fichier <code>erreurs.log</code>.",
+     a:"<p>0 = stdin (entrée), 1 = stdout (sortie), 2 = stderr (erreurs).</p><pre><code>cmd 2&gt;&gt; erreurs.log</code></pre>"},
+    {n:4, p:1, q:"Qu'est-ce qu'un PID ? Donnez la commande pour arrêter proprement le processus 4242, puis celle pour le forcer s'il ne répond pas.",
+     a:"<p>Le PID est le numéro unique qui identifie un processus.</p><pre><code>kill 4242      # SIGTERM, arrêt propre\nkill -9 4242   # SIGKILL, forcé</code></pre>"},
+    {n:5, p:1, q:"Donnez le sens de <code>|</code> et de <code>2&gt;&amp;1</code>.",
+     a:"<p><code>|</code> : la sortie standard de la commande de gauche devient l'entrée standard de celle de droite. <code>2&gt;&amp;1</code> : la sortie d'erreur est envoyée au même endroit que la sortie standard.</p>"},
+
+    {part:"2.1 · Navigation", pts:2},
+    {n:6, p:1, q:"Vous êtes dans <code>/home/ops/appli/logs/old</code>. Donnez le chemin relatif de a) <code>app.cfg</code>, b) <code>clients.csv</code>.",
+     a:"<p>a) <code>../../conf/app.cfg</code>  b) <code>../../../data/clients.csv</code></p>"},
+    {n:7, p:0.5, q:"Afficher les droits de tous les fichiers du dossier <code>bin</code> (commande valable depuis n'importe où).",
+     a:"<pre><code>ls -l /home/ops/appli/bin</code></pre>"},
+    {n:8, p:0.5, q:"Lister tous les fichiers <code>.log</code> de l'arborescence <code>/home/ops/appli</code>, quelle que soit leur profondeur.",
+     a:"<pre><code>find /home/ops/appli -name \"*.log\"</code></pre>"},
+
+    {part:"2.2 · Filtres (vous êtes dans /home/ops/appli/logs)", pts:5},
+    {n:9, p:0.5, q:"Afficher les lignes d'erreur (<code>ERROR</code>) de <code>app.log</code>.",
+     a:"<pre><code>grep ERROR app.log</code></pre>"},
+    {n:10, p:0.5, q:"Compter les lignes de <code>app.log</code> qui ne sont <em>pas</em> des <code>INFO</code>.",
+     a:"<pre><code>grep -vc INFO app.log</code></pre><p>(ou <code>grep -v INFO app.log | wc -l</code>) → 4</p>"},
+    {n:11, p:1, q:"Afficher le nombre de lignes de <code>app.log</code> pour chaque niveau (INFO, WARNING, ERROR).",
+     a:"<pre><code>cut -d' ' -f3 app.log | sort | uniq -c</code></pre><p>Le niveau est le 3e champ quand on coupe sur les espaces. <code>sort</code> regroupe les niveaux identiques, et <code>uniq -c</code> compte chaque groupe. Ou <code>awk '{print $3}' app.log | sort | uniq -c</code>.</p>"},
+    {n:12, p:1, q:"Afficher les noms des clients de Montpellier, triés par ordre alphabétique.",
+     a:"<pre><code>grep ';Montpellier;' ../../data/clients.csv | cut -d';' -f2 | sort</code></pre><p>Les <code>;</code> autour du nom évitent de matcher « Montpellier » dans une autre colonne. Le <code>-d';'</code> est entre guillemets : sinon le shell prend <code>;</code> pour une fin de commande !</p>"},
+    {n:13, p:1, q:"Afficher les 3 lignes de <code>clients.csv</code> avec les plus gros montants (sans l'en-tête).",
+     a:"<pre><code>tail -n +2 ../../data/clients.csv | sort -t';' -k4 -n -r | head -n 3</code></pre><p>Sans <code>-n</code>, le tri est alphabétique et 990 passe devant 1500 (testé).</p>"},
+    {n:14, p:0.5, q:"Dans <code>app.cfg</code>, remplacer (dans le fichier lui-même) <code>port=8080</code> par <code>port=9090</code>.",
+     a:"<pre><code>sed -i 's/port=8080/port=9090/' ../conf/app.cfg</code></pre>"},
+    {n:15, p:0.5, q:"Afficher les erreurs de <code>app.log</code> à l'écran <em>et</em> les enregistrer dans <code>erreurs.txt</code>, en une seule commande.",
+     a:"<pre><code>grep ERROR app.log | tee erreurs.txt</code></pre>"},
+
+    {part:"2.3 · Archives et réseau", pts:4.5},
+    {n:16, p:1, q:"Créer dans <code>backups</code> une archive compressée <code>logs.tar.gz</code> du dossier <code>logs</code>, telle qu'à l'extraction on obtienne un dossier <code>logs/</code> (et non <code>home/ops/appli/logs/</code>).",
+     a:"<pre><code>tar czf /home/ops/backups/logs.tar.gz -C /home/ops/appli logs</code></pre><p>Ou <code>cd /home/ops/appli &amp;&amp; tar czf ../backups/logs.tar.gz logs</code>.</p>"},
+    {n:17, p:0.5, q:"Vérifier que <code>app-2025-10.log</code> est bien dans cette archive.",
+     a:"<pre><code>tar tzf /home/ops/backups/logs.tar.gz | grep app-2025-10.log</code></pre>"},
+    {n:18, p:1, q:"Extraire cette archive dans <code>/tmp/restau</code> (qui n'existe pas encore).",
+     a:"<pre><code>mkdir -p /tmp/restau\ntar xzf /home/ops/backups/logs.tar.gz -C /tmp/restau</code></pre>"},
+    {n:19, p:0.5, q:"Afficher l'espace disque du serveur (<code>df -h</code>) sans ouvrir de session interactive.",
+     a:"<pre><code>ssh ops@srv.do.intra df -h</code></pre>"},
+    {n:20, p:1, q:"Envoyer le dossier <code>appli</code> sur le serveur, pour obtenir <code>/opt/appli</code>, en un seul flux tar à travers ssh (aucun fichier .tar créé).",
+     a:"<pre><code>tar czf - -C /home/ops appli | ssh ops@srv.do.intra 'tar xzf - -C /opt'</code></pre><p>Le <code>-</code> fait écrire tar sur stdout à gauche, et lire depuis stdin à droite (testé).</p>"},
+    {n:21, p:0.5, q:"Copier <code>clients.csv</code> dans le dossier personnel de ops sur le serveur.",
+     a:"<pre><code>scp /home/ops/data/clients.csv ops@srv.do.intra:~/</code></pre>"},
+
+    {part:"2.4 · Droits et processus", pts:1.5},
+    {n:22, p:0.5, q:"Donner à <code>start.sh</code> et <code>stop.sh</code> les droits : tout pour le propriétaire, lecture seule pour le groupe, rien pour les autres.",
+     a:"<pre><code>chmod 740 /home/ops/appli/bin/*.sh</code></pre><p>rwx = 7, r-- = 4, --- = 0</p>"},
+    {n:23, p:0.5, q:"Lancer <code>start.sh</code> en arrière-plan, en envoyant sa sortie <em>et</em> ses erreurs dans <code>start.log</code>.",
+     a:"<pre><code>/home/ops/appli/bin/start.sh &gt; start.log 2&gt;&amp;1 &amp;</code></pre>"},
+    {n:24, p:0.5, q:"Retrouver le PID de ce processus, puis le terminer.",
+     a:"<pre><code>ps aux | grep start.sh     # PID = 2e colonne\nkill PID</code></pre><p>Ou <code>pgrep -f start.sh</code>, ou <code>kill %1</code> depuis le même terminal.</p>"},
+
+    {part:"2.5 · Script", pts:2},
+    {n:25, p:2, q:"Écrire un script <code>compte.sh</code> qui prend un niveau (ex : <code>ERROR</code>) en argument et affiche « N lignes de niveau ERROR » pour <code>app.log</code>. Sans argument, il affiche un message d'usage sur la sortie d'erreur et s'arrête avec un code d'erreur. Comment le rendre exécutable et le lancer ?",
+     a:"<pre><code>#!/bin/bash\nif [ $# -ne 1 ]; then\n  echo \"Usage : $0 NIVEAU\" &gt;&amp;2\n  exit 1\nfi\nn=$(grep -c \"$1\" app.log)\necho \"$n lignes de niveau $1\"</code></pre><pre><code>chmod u+x compte.sh\n./compte.sh ERROR      # → 2 lignes de niveau ERROR</code></pre><p>Barème probable : shebang, test de <code>$#</code>, <code>&gt;&amp;2</code> et <code>exit 1</code>, puis <code>$(…)</code> et l'affichage.</p>"}
+  ];
+
+  /* ---------- stockage local (facultatif) ---------- */
+  var KEY = "kitds-bash-v1";
+  var state = {answers:{}, grades:{}, remaining:1800};
+  try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); state.answers = s.answers||{}; state.grades = s.grades||{}; if (typeof s.remaining === "number") state.remaining = s.remaining; } } catch(e) {}
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {} }
+
+  /* ---------- rendu du DS ---------- */
+  var host = document.getElementById("dsq");
+  var html = "", total = 0;
+  DS.forEach(function(it){
+    if (it.part) { html += '<div class="parthead" style="margin-top:12px"><h3>'+it.part+'</h3><span class="pts">'+String(it.pts).replace(".",",")+' pts</span></div>'; return; }
+    total += it.p;
+    var id = "ds-a"+it.n;
+    html += '<div class="q" data-n="'+it.n+'" data-p="'+it.p+'">'
+      + '<div class="qhead"><span class="qnum">Q'+it.n+'</span><span class="qtext">'+it.q+'</span><span class="pts">'+String(it.p).replace(".",",")+' pt'+(it.p>1?'s':'')+'</span></div>'
+      + '<label class="small" for="'+id+'">Ta réponse</label><textarea id="'+id+'" spellcheck="false" autocomplete="off"></textarea>'
+      + '<details><summary>Voir le corrigé</summary><div class="body">'+it.a
+      + '<div class="grade" role="group" aria-label="Auto-correction Q'+it.n+'"><span>Je me note :</span>'
+      + '<button type="button" data-v="1" aria-pressed="false">Juste</button>'
+      + '<button type="button" data-v="0.5" aria-pressed="false">À moitié</button>'
+      + '<button type="button" data-v="0" aria-pressed="false">Faux</button></div>'
+      + '</div></details></div>';
+  });
+  host.innerHTML = '<div class="part">'+html+'</div>';
+  document.getElementById("scoremax").textContent = String(total).replace(".",",");
+
+  host.querySelectorAll("textarea").forEach(function(t){
+    var n = t.id.slice(4);
+    if (state.answers[n]) t.value = state.answers[n];
+    t.addEventListener("input", function(){ state.answers[n] = t.value; save(); });
+  });
+  function refreshScore(){
+    var s = 0;
+    host.querySelectorAll(".q").forEach(function(q){
+      var n = q.dataset.n, p = parseFloat(q.dataset.p), g = state.grades[n];
+      q.querySelectorAll(".grade button").forEach(function(b){ b.setAttribute("aria-pressed", String(g !== undefined && parseFloat(b.dataset.v) === g)); });
+      if (g !== undefined) s += g * p;
+    });
+    document.getElementById("score").textContent = (Math.round(s*100)/100).toString().replace(".",",");
+  }
+  host.addEventListener("click", function(e){
+    var b = e.target.closest(".grade button"); if (!b) return;
+    var n = b.closest(".q").dataset.n, v = parseFloat(b.dataset.v);
+    if (state.grades[n] === v) delete state.grades[n]; else state.grades[n] = v;
+    save(); refreshScore();
+  });
+  refreshScore();
+
+  /* ---------- chrono ---------- */
+  var tEl = document.getElementById("timer"), tBtn = document.getElementById("tstart"), tick = null;
+  function fmt(sec){ var neg = sec < 0, a = Math.abs(sec); return (neg?"-":"") + String(Math.floor(a/60)).padStart(2,"0") + ":" + String(a%60).padStart(2,"0"); }
+  function paint(){ tEl.textContent = fmt(state.remaining); tEl.classList.toggle("low", state.remaining <= 300 && state.remaining > 0); tEl.classList.toggle("over", state.remaining <= 0); }
+  tBtn.addEventListener("click", function(){
+    if (tick) { clearInterval(tick); tick = null; tBtn.textContent = "Reprendre"; save(); return; }
+    tBtn.textContent = "Pause";
+    tick = setInterval(function(){ state.remaining--; paint(); if (state.remaining % 10 === 0) save(); }, 1000);
+  });
+  document.getElementById("treset").addEventListener("click", function(){
+    if (tick) { clearInterval(tick); tick = null; }
+    state.remaining = 1800; state.grades = {}; state.answers = {};
+    host.querySelectorAll("textarea").forEach(function(t){ t.value = ""; });
+    host.querySelectorAll("details").forEach(function(d){ d.open = false; });
+    tBtn.textContent = "Démarrer"; save(); paint(); refreshScore();
+  });
+  if (state.remaining !== 1800) tBtn.textContent = "Reprendre";
+  paint();
+
+  /* ---------- boutons copier ---------- */
+  document.querySelectorAll("pre.copyable").forEach(function(pre){
+    var b = document.createElement("button"); b.type = "button"; b.className = "copybtn"; b.textContent = "Copier";
+    b.addEventListener("click", function(){
+      var txt = pre.querySelector("code").innerText;
+      var done = function(){ b.textContent = "Copié"; setTimeout(function(){ b.textContent = "Copier"; }, 1500); };
+      var fallback = function(){ var r = document.createRange(); r.selectNodeContents(pre.querySelector("code")); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Sélectionné : Ctrl+C"; };
+      try { navigator.clipboard.writeText(txt).then(done, fallback); } catch(e) { fallback(); }
+    });
+    pre.appendChild(b);
+  });
+
+  /* ---------- compte à rebours ---------- */
+  var exam = new Date(2026, 10, 17), now = new Date(); now.setHours(0,0,0,0);
+  var d = Math.round((exam - now) / 86400000);
+  document.getElementById("cd").textContent = d > 0 ? "J-" + d : (d === 0 ? "C'est aujourd'hui" : "Passé");
+
+  /* ---------- navigation par onglets ---------- */
+  var views = ["plan","fiche","svdo","annale","ds"];
+  function route(){
+    var h = (location.hash || "#plan").slice(1), view = h, target = null;
+    if (h.indexOf("f-") === 0) { view = "fiche"; target = document.getElementById(h); }
+    if (views.indexOf(view) < 0) view = "plan";
+    views.forEach(function(v){ document.getElementById("view-"+v).hidden = (v !== view); });
+    document.querySelectorAll("nav.tabs a").forEach(function(a){ if (a.dataset.view === view) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
+    if (target) { requestAnimationFrame(function(){ target.scrollIntoView(); }); }
+    else { window.scrollTo(0, 0); }
+  }
+  window.addEventListener("hashchange", route);
+  route();
+})();
+</script>
+
+</body></html>

@@ -1,0 +1,1743 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Révisions Bash</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Mise en page : une colonne de lecture (~980px), barre de navigation collante, blocs « terminal » sombres dans les deux thèmes */
+:root{
+  --bg:#f3f5f1;--surface:#ffffff;--surface2:#eaeee8;--ink:#17201c;--muted:#5a6761;--line:#d9dfd8;
+  --accent:#0b6b52;--accent-ink:#ffffff;--accent-soft:#d8eee5;
+  --good:#1d7a3e;--good-soft:#e0f2e6;--warn:#9a5b00;--warn-soft:#fbeed6;--bad:#b23a30;--bad-soft:#f8e2de;--nv:#c4ccc6;
+  --term-bg:#151d19;--term-fg:#d6ecdf;--term-dim:#7f978b;--hole:#f2c14e;
+  --f-display:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1311;--surface:#151c19;--surface2:#1c2521;--ink:#e2eae5;--muted:#93a39b;--line:#28322d;
+  --accent:#4cc79c;--accent-ink:#06140f;--accent-soft:#163a2e;
+  --good:#5fcf87;--good-soft:#16301f;--warn:#e3a64c;--warn-soft:#382a12;--bad:#f07c71;--bad-soft:#3b1d1a;--nv:#3a4540;
+  --term-bg:#0a0f0d;--term-fg:#cfe8da;--term-dim:#6f877b;--hole:#f2c14e;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1311;--surface:#151c19;--surface2:#1c2521;--ink:#e2eae5;--muted:#93a39b;--line:#28322d;
+  --accent:#4cc79c;--accent-ink:#06140f;--accent-soft:#163a2e;
+  --good:#5fcf87;--good-soft:#16301f;--warn:#e3a64c;--warn-soft:#382a12;--bad:#f07c71;--bad-soft:#3b1d1a;--nv:#3a4540;
+  --term-bg:#0a0f0d;--term-fg:#cfe8da;--term-dim:#6f877b;--hole:#f2c14e;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15.5px;line-height:1.55}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+a{color:var(--accent)}
+code,.mono,kbd{font-family:var(--f-mono);font-size:.9em}
+code{background:var(--surface2);padding:.08em .35em;border-radius:5px;overflow-wrap:anywhere}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 .35em;background:var(--surface)}
+h1,h2,h3{font-family:var(--f-display);line-height:1.15;text-wrap:balance;margin:0 0 .5em}
+h1{font-size:clamp(1.7rem,4vw,2.4rem);font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.25rem;font-weight:700}
+h3{font-size:1.05rem;font-weight:700;margin-top:1.4em}
+p{margin:.4em 0 .8em}
+.lead{font-size:1.05rem;color:var(--muted);max-width:68ch}
+.muted{color:var(--muted)}.small{font-size:.88rem}
+.eyebrow{font-family:var(--f-mono);font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:0 0 .4em}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.topin{max-width:1020px;margin:0 auto;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.brand{font-family:var(--f-mono);font-weight:600;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand span{color:var(--accent)}
+nav.main{display:flex;gap:4px;flex-wrap:wrap}
+nav.main a{text-decoration:none;color:var(--muted);padding:6px 11px;border-radius:8px;font-weight:500}
+nav.main a:hover{color:var(--ink);background:var(--surface2)}
+nav.main a.on{color:var(--accent-ink);background:var(--accent)}
+main{max-width:1020px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:26px}
+main>*{min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.center{justify-content:center}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:500;padding:8px 14px;border-radius:8px;cursor:pointer;text-decoration:none;line-height:1.2}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.sm{padding:5px 10px;font-size:.88rem}
+.btn.big{padding:12px 22px;font-size:1.05rem}
+.btn.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+/* accueil */
+.hero{display:grid;grid-template-columns:1.3fr 1fr;gap:24px;align-items:end}
+.hero h1{margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stats div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column}
+.stats b{font-family:var(--f-display);font-size:1.6rem;font-variant-numeric:tabular-nums}
+.stats span{font-size:.82rem;color:var(--muted);line-height:1.3}
+.sh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.legend{font-size:.82rem;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--nv);flex:none}
+.dot.ok{background:var(--good)}.dot.enc{background:var(--warn)}.dot.rev{background:var(--bad)}
+.chlist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.chrow{display:grid;grid-template-columns:minmax(0,1fr) auto 140px 48px;gap:14px;align-items:center;padding:10px 16px;text-decoration:none;color:var(--ink);border-top:1px solid var(--line)}
+.chrow:first-child{border-top:0}
+.chrow:hover{background:var(--surface2)}
+.chn{display:flex;flex-direction:column;min-width:0;font-weight:500}
+.chn small{font-family:var(--f-mono);font-size:.72rem;color:var(--muted);font-weight:400}
+.dots{display:flex;gap:4px;flex-wrap:wrap;max-width:150px}
+.pc{font-variant-numeric:tabular-nums;font-size:.88rem;text-align:right;color:var(--muted)}
+.bar{display:block;height:8px;border-radius:99px;background:var(--surface2);overflow:hidden;min-width:60px}
+.bar span{display:block;height:100%;background:var(--accent);border-radius:99px}
+.bar.low span{background:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+ul.tags,ul.errs,ul.next,ul.exams,ul.chres,ul.blres{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+ul.tags li,ul.next li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+ul.tags li:first-child,ul.next li:first-child{border-top:0}
+ul.tags li>span,ul.next li>span:first-child{display:flex;flex-direction:column;min-width:0}
+ul.tags li>span:first-child{flex-direction:row;align-items:center;gap:8px}
+ul.tags small,ul.next small{color:var(--muted);font-size:.82rem}
+.card ul.tags li>span{flex-direction:column;align-items:flex-start;gap:0}
+.fnot ul.tags li>span:first-child{flex-direction:row;align-items:center;gap:8px}
+ul.errs li{padding:9px 0;border-top:1px solid var(--line);font-size:.92rem;display:flex;flex-direction:column;gap:3px}
+ul.errs li:first-child{border-top:0}
+ul.errs small{color:var(--muted);font-size:.78rem}
+.ans{font-size:.85rem;color:var(--muted)}
+ul.exams li{display:flex;gap:14px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line)}
+ul.exams li:first-child{border-top:0}
+ul.exams b{font-family:var(--f-display);font-size:1.15rem;min-width:70px;font-variant-numeric:tabular-nums}
+.foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+#sync::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:7px;vertical-align:middle}
+#sync[data-s="ok"]::before{background:var(--good)}#sync[data-s="err"]::before{background:var(--bad)}
+/* fiches */
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.fcard{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);text-decoration:none;color:var(--ink)}
+.fcard:hover{border-color:var(--accent)}
+.fcard small{font-family:var(--f-mono);font-size:.72rem;color:var(--muted)}
+.fcard b{font-family:var(--f-display);font-size:1.05rem;line-height:1.25}
+.fmeta{font-size:.82rem;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:auto}
+.fiche{max-width:800px}
+.back{font-size:.9rem;text-decoration:none;display:inline-block;margin-bottom:14px}
+.fbody{display:flex;flex-direction:column}
+.fbody>*{min-width:0}
+pre.term{background:var(--term-bg);color:var(--term-fg);font-family:var(--f-mono);font-size:.86rem;line-height:1.55;padding:14px 16px;border-radius:8px;overflow-x:auto;margin:.6em 0 1em;white-space:pre}
+.tw{overflow-x:auto;margin:.4em 0 1em}
+table.tbl{border-collapse:collapse;width:100%;font-size:.93rem;background:var(--surface)}
+table.tbl th,table.tbl td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+table.tbl th{background:var(--surface2);font-weight:600;font-size:.85rem}
+.trap{border:1px solid var(--warn);background:var(--warn-soft);border-radius:8px;padding:12px 16px;margin:1em 0}
+.trap b{color:var(--warn)}
+.trap ul{margin:.3em 0 0;padding-left:1.2em}
+.src{font-family:var(--f-mono);font-size:.78rem;color:var(--muted);margin-top:1.2em}
+ol.steps{padding-left:1.3em}
+.fnot{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+.factions{margin-top:18px}
+.pn{display:flex;justify-content:space-between;margin-top:26px;font-weight:500}
+.pn a{text-decoration:none}
+/* exercices */
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:.84rem;padding:5px 10px;border-radius:99px;border:1px solid var(--line);text-decoration:none;color:var(--muted);background:var(--surface)}
+.chip:hover{color:var(--ink);border-color:var(--accent)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.qcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.qcard.good{border-left:4px solid var(--good)}.qcard.bad{border-left:4px solid var(--bad)}
+.qmeta{display:flex;gap:8px;flex-wrap:wrap;font-size:.78rem;font-family:var(--f-mono)}
+.qmeta>*{padding:2px 8px;border-radius:5px;background:var(--surface2);color:var(--muted);text-decoration:none}
+.qmeta a{color:var(--accent)}
+.qmeta .num{background:var(--ink);color:var(--surface);font-weight:600}
+.qmeta .okt{background:var(--good-soft);color:var(--good)}.qmeta .kot{background:var(--bad-soft);color:var(--bad)}
+.qtext{font-size:1.02rem;min-width:0}
+.qtext pre.term{margin:.5em 0}
+.hint{display:block;font-size:.85rem;color:var(--muted);margin-top:.3em}
+ul.mini{margin:.4em 0;padding-left:1.2em}
+form#qf{display:flex;flex-direction:column;gap:12px}
+.opts{display:flex;flex-direction:column;gap:6px}
+.opts.multi{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--surface)}
+.opt:hover{border-color:var(--accent)}
+.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.opt input{margin-top:.25em;accent-color:var(--accent)}
+.opt span{min-width:0;overflow-wrap:anywhere}
+.prompt{display:flex;align-items:center;background:var(--term-bg);border-radius:8px;padding:0 12px}
+.prompt span{color:var(--accent);font-family:var(--f-mono);font-weight:600;margin-right:10px}
+:root .prompt span{color:#4cc79c}
+.prompt input{flex:1;min-width:0;background:transparent;border:0;color:var(--term-fg);font-size:1rem;padding:12px 0;outline:none}
+.prompt:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+textarea{width:100%;background:var(--term-bg);color:var(--term-fg);border:0;border-radius:8px;padding:12px;font-size:.95rem;resize:vertical}
+.kbd{font-size:.8rem}
+.fb{border-radius:8px;padding:14px 16px;border:1px solid}
+.fb.good{background:var(--good-soft);border-color:var(--good)}.fb.good>b{color:var(--good)}
+.fb.bad{background:var(--bad-soft);border-color:var(--bad)}.fb.bad>b{color:var(--bad)}
+.fb pre.term{margin:.3em 0 .6em}
+.expl{font-size:.93rem}
+.mine{font-size:.92rem}
+/* examen */
+.exparts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.exparts div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;background:var(--surface)}
+.exparts b{font-family:var(--f-display);font-size:1.4rem;color:var(--accent)}
+.exparts span{font-size:.9rem}.exparts small{color:var(--muted);font-size:.8rem}
+.exbar{position:sticky;top:calc(env(safe-area-inset-top,0px) + 54px);z-index:4;display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:8px 14px;box-shadow:0 6px 18px -12px rgba(0,0,0,.35)}
+#clock{font-size:1.4rem;font-weight:600;font-variant-numeric:tabular-nums}
+#clock.late{color:var(--bad)}
+.exbar .btn{margin-left:auto}
+.expart{display:flex;flex-direction:column;gap:14px}
+.expart>h2{margin:10px 0 0}
+pre.case{font-size:.85rem}
+.hole{background:var(--hole);color:#1b1400;border-radius:4px;padding:0 5px;font-weight:600}
+.hole.okh{background:#5fcf87;color:#06140f}.hole.koh{background:#f07c71;color:#1f0503}
+.blanks{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.blank{display:flex;flex-direction:column;gap:4px;font-size:.9rem}
+.blank input{background:var(--term-bg);color:var(--term-fg);border:0;border-radius:6px;padding:9px 10px;font-size:.95rem;min-width:0}
+.result h1 small{font-size:1.1rem;color:var(--muted)}
+ul.chres li{display:grid;grid-template-columns:minmax(0,1fr) 160px 70px;gap:12px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:.92rem}
+ul.chres small{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+ul.blres li{padding:5px 0;font-size:.92rem}
+ul.blres li.okt::before{content:"✓ ";color:var(--good)}ul.blres li.kot::before{content:"✗ ";color:var(--bad)}
+/* plan */
+.day h2 small{font-family:var(--f-body);font-weight:400;font-size:.9rem;color:var(--muted);margin-left:6px}
+ul.steps2{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+ul.steps2 li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 16px;border-top:1px solid var(--line)}
+ul.steps2 li:first-child{border-top:0}
+ul.steps2 input{width:18px;height:18px;margin-top:3px;accent-color:var(--accent)}
+ul.steps2 label{display:flex;flex-direction:column;cursor:pointer}
+ul.steps2 label span{font-size:.88rem;color:var(--muted)}
+ul.steps2 li.done label b{text-decoration:line-through;color:var(--muted)}
+.prio{border-color:var(--accent)}
+@media (max-width:760px){
+  .hero{grid-template-columns:1fr}.two{grid-template-columns:1fr}
+  .chrow{grid-template-columns:minmax(0,1fr) 48px;row-gap:6px}.chrow .dots{grid-column:1/-1;max-width:none;order:3}.chrow .bar{display:none}
+  .exparts{grid-template-columns:1fr 1fr}.blanks{grid-template-columns:1fr}
+  ul.steps2 li{grid-template-columns:auto minmax(0,1fr)}ul.steps2 li>.row{grid-column:2}
+  ul.chres li{grid-template-columns:minmax(0,1fr) 70px}ul.chres .bar{display:none}
+  .stats b{font-size:1.3rem}
+  .exbar{top:calc(env(safe-area-inset-top,0px) + 92px)}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<header class="top"><div class="topin"><a class="brand" href="#accueil">~/révisions<span>$</span> bash</a>
+<nav class="main"><a href="#accueil" data-r="accueil">Tableau de bord</a><a href="#fiches" data-r="fiches">Fiches</a><a href="#entrainement-faibles" data-r="entrainement">Entraînement</a><a href="#examen" data-r="examen">Examen blanc</a><a href="#plan" data-r="plan">Plan 2 jours</a></nav></div></header>
+<main id="view"></main>
+<template id="f-c1">
+<p class="lead">Le <b>terminal</b> est l'application qui affiche la fenêtre ; le <b>shell</b> (bash, zsh…) interprète ce que tu tapes et demande au noyau de l'exécuter. Il tourne en boucle : lire une commande, l'exécuter, afficher le résultat.</p>
+<h3>Format d'une commande</h3>
+<pre class="term">nomCde [-options] [arguments]      # un espace entre chaque élément
+ls -l /etc                          # commande, option, argument</pre>
+<h3>Commandes de base</h3>
+<div class="tw"><table class="tbl"><tr><th>Commande</th><th>Rôle</th></tr>
+<tr><td><code>whoami</code></td><td>nom de l'utilisateur connecté</td></tr>
+<tr><td><code>pwd</code></td><td>répertoire courant (Print Working Directory)</td></tr>
+<tr><td><code>date</code></td><td>date et heure</td></tr>
+<tr><td><code>man cmd</code></td><td>manuel de <code>cmd</code> (q pour quitter, / pour chercher)</td></tr>
+<tr><td><code>ls</code>, <code>ls -l</code>, <code>ls -a</code>, <code>ls -R</code></td><td>lister ; détaillé ; avec fichiers cachés ; récursif</td></tr>
+<tr><td><code>cd dossier</code></td><td>changer de répertoire</td></tr>
+</table></div>
+<h3>Chemins</h3>
+<p>Sous Linux, tout est fichier, rangé dans un arbre dont la racine est <code>/</code>.</p>
+<div class="tw"><table class="tbl"><tr><th>Symbole</th><th>Sens</th></tr>
+<tr><td><code>/</code> en tête</td><td>la racine : le chemin est <b>absolu</b></td></tr>
+<tr><td><code>.</code></td><td>le dossier courant</td></tr>
+<tr><td><code>..</code></td><td>le dossier parent</td></tr>
+<tr><td><code>~</code></td><td>ton dossier personnel (<code>$HOME</code>, ex. <code>/home/mike</code>)</td></tr>
+</table></div>
+<pre class="term"># arbre : /home/mike/Docs  et  /bin
+cd /home/mike        # absolu : marche de n'importe où
+ls ../../bin         # relatif depuis /home/mike/Docs
+cd ~                 # (ou cd tout court) retour au dossier perso</pre>
+<div class="trap"><b>Pièges</b><ul><li>Un chemin relatif dépend du répertoire courant : vérifie toujours avec <code>pwd</code>.</li><li><code>cd ../..</code> remonte de deux niveaux, <code>cd ..</code> d'un seul.</li></ul></div>
+<p class="src">Source : CM1, diapos 7 à 17 et 39.</p>
+</template>
+
+<template id="f-c2">
+<p class="lead">Gérer fichiers et dossiers sans quitter le terminal. Retiens surtout quelles commandes ont besoin de <code>-r</code> pour un dossier.</p>
+<div class="tw"><table class="tbl"><tr><th>Commande</th><th>Fichier</th><th>Dossier</th><th>Exemple</th></tr>
+<tr><td><code>cd</code></td><td>non</td><td>oui</td><td><code>cd Docs</code></td></tr>
+<tr><td><code>ls</code></td><td>oui</td><td>oui</td><td><code>ls -l Docs</code></td></tr>
+<tr><td><code>mv</code></td><td>oui</td><td>oui</td><td><code>mv ../melinda/main.c Docs/teamWork.c</code></td></tr>
+<tr><td><code>cp</code></td><td>oui</td><td><b>-r</b></td><td><code>cp -r src sauvegarde/</code></td></tr>
+<tr><td><code>rm</code></td><td>oui</td><td><b>-r</b></td><td><code>rm -r vieux_dossier</code></td></tr>
+<tr><td><code>mkdir</code></td><td>non</td><td>oui</td><td><code>mkdir -p a/b/c</code> (crée les parents)</td></tr>
+<tr><td><code>touch</code></td><td>crée vide</td><td>—</td><td><code>touch notes.txt</code></td></tr>
+</table></div>
+<pre class="term">cp [-r] source destination
+mv source destination        # déplace OU renomme
+mv a.txt b.txt               # renomme (écrase b.txt s'il existe)
+mv a.txt Docs/               # déplace dans Docs</pre>
+<h3>Afficher un fichier</h3>
+<div class="tw"><table class="tbl"><tr><td><code>cat f</code></td><td>tout d'un coup ; <code>cat -v</code> montre les caractères invisibles</td></tr>
+<tr><td><code>less f</code></td><td>page par page ; <code>/mot</code> cherche, <code>=</code> donne le n° de ligne, <code>q</code> quitte ; <code>-s</code> regroupe les lignes vides</td></tr>
+<tr><td><code>head -n 5 f</code> / <code>tail -n 5 f</code></td><td>5 premières / 5 dernières lignes</td></tr></table></div>
+<div class="trap"><b>Pièges</b><ul><li><code>rm</code> ne passe pas par une corbeille. <code>rm -r *</code> vide tout le dossier courant.</li><li><code>mv</code> et <code>cp</code> écrasent la destination sans prévenir.</li></ul></div>
+<p class="src">Source : CM1, diapos 14 à 19 et 32-33.</p>
+</template>
+
+<template id="f-c3">
+<p class="lead">Chaque fichier a un propriétaire, un groupe, et 3 blocs de droits : <b>u</b>tilisateur, <b>g</b>roupe, <b>o</b>thers (autres).</p>
+<pre class="term">-rwxr-x---  1 alice musiversal 2048 nov. 28 rapport.txt
+ └u┘└g┘└o┘    proprio  groupe
+ type : - fichier, d dossier</pre>
+<h3>chmod octal : r = 4, w = 2, x = 1</h3>
+<div class="tw"><table class="tbl"><tr><th>Chiffre</th><th>Droits</th><th>Chiffre</th><th>Droits</th></tr>
+<tr><td>7</td><td><code>rwx</code></td><td>3</td><td><code>-wx</code></td></tr>
+<tr><td>6</td><td><code>rw-</code></td><td>2</td><td><code>-w-</code></td></tr>
+<tr><td>5</td><td><code>r-x</code></td><td>1</td><td><code>--x</code></td></tr>
+<tr><td>4</td><td><code>r--</code></td><td>0</td><td><code>---</code></td></tr></table></div>
+<pre class="term">chmod 755 tp1.txt            # rwxr-xr-x
+chmod 640 rapport.txt        # rw-r-----</pre>
+<h3>chmod symbolique : classe, opération, droits</h3>
+<p>Classes <code>u g o a</code> (a = tous) ; opérations <code>+</code> ajoute, <code>-</code> retire, <code>=</code> remplace exactement ; droits <code>r w x</code>. On peut enchaîner avec des virgules.</p>
+<pre class="term">chmod u=rwx,go=rx tp1.txt    # = chmod 755
+chmod a+x script.py          # exécution pour tous, le reste inchangé
+chmod go-w notes.txt         # retire l'écriture au groupe et aux autres
+chmod o= secret.txt          # plus aucun droit pour les autres</pre>
+<h3>Droits sur un dossier</h3>
+<p><code>r</code> = lister le contenu, <code>w</code> = créer ou supprimer des fichiers dedans (avec <code>x</code>), <code>x</code> = y entrer (<code>cd</code>) et accéder aux fichiers.</p>
+<h3>Groupes (TP MusiV)</h3>
+<pre class="term">sudo groupadd musiversal                    # créer un groupe
+sudo usermod -aG musiversal lea             # ajouter lea (-a : sans retirer ses autres groupes)
+sudo chgrp musiversal /opt/musiversal       # changer le groupe du dossier
+sudo chown root:musiversal /opt/musiversal  # propriétaire:groupe
+sudo chmod 775 /opt/musiversal              # le groupe peut écrire, les autres non
+groups lea                                  # voir les groupes de lea</pre>
+<div class="trap"><b>Pièges</b><ul><li><code>=</code> retire ce qui n'est pas cité : <code>chmod g=r</code> enlève w et x au groupe.</li><li><code>usermod -G</code> sans <code>-a</code> remplace tous les groupes secondaires.</li><li>Ne pas mettre 777 « pour que ça marche » : le TP demande explicitement de ne pas trop ouvrir <code>/opt</code>.</li></ul></div>
+<p class="src">Source : CM1, diapo 20 ; TP MusiV partie 1.</p>
+</template>
+
+<template id="f-c4">
+<p class="lead">Les méta-caractères ont un sens spécial pour le shell : <code>espace ! ^ * ? [ ] \ ; &amp; &lt; &gt; | &gt;&gt; ' "</code>. Le shell les traite <b>avant</b> de lancer la commande.</p>
+<h3>Globbing (noms de fichiers)</h3>
+<div class="tw"><table class="tbl"><tr><th>Motif</th><th>Sens</th><th>Exemple</th></tr>
+<tr><td><code>*</code></td><td>n'importe quelle suite (même vide)</td><td><code>ls *.txt</code></td></tr>
+<tr><td><code>?</code></td><td>exactement un caractère</td><td><code>ls tp?.txt</code> → tp1.txt, pas tp10.txt</td></tr>
+<tr><td><code>[abc]</code>, <code>[a-m]</code></td><td>un caractère de la liste / de l'intervalle</td><td><code>ls [A-Z]*</code></td></tr>
+</table></div>
+<h3>Séparer, protéger</h3>
+<div class="tw"><table class="tbl">
+<tr><td><code>;</code></td><td>enchaîne deux commandes, quoi qu'il arrive</td></tr>
+<tr><td><code>&amp;&amp;</code> / <code>||</code></td><td>lance la suite seulement si la 1re réussit / échoue</td></tr>
+<tr><td><code>\</code></td><td>inhibe le méta-caractère qui suit : <code>ls Metallica\ Sonate\ 9.mp3</code></td></tr>
+<tr><td><code>'...'</code></td><td>rien n'est interprété, tout forme un seul argument</td></tr>
+<tr><td><code>"..."</code></td><td>un seul argument, mais <code>$variable</code> et <code>$(...)</code> sont remplacés</td></tr></table></div>
+<pre class="term">NOM=Lennon
+echo 'Bonjour $NOM'     # Bonjour $NOM
+echo "Bonjour $NOM"     # Bonjour Lennon
+echo "Prix : \$NOM"     # Prix : $NOM
+echo "${NOM}_bak"       # Lennon_bak
+echo "$NOM_bak"         # (vide : variable NOM_bak inexistante)</pre>
+<div class="trap"><b>Pièges</b><ul><li><code>rm *</code> est développé avant exécution : vérifie avec <code>ls *</code> d'abord.</li><li>Sans guillemets, un nom avec espaces devient plusieurs arguments.</li></ul></div>
+<p class="src">Source : CM1, diapos 21-22.</p>
+</template>
+
+<template id="f-c5">
+<p class="lead">Chaque commande a 3 canaux : <b>stdin</b> (0, le clavier), <b>stdout</b> (1, l'écran), <b>stderr</b> (2, l'écran aussi, mais séparé). Rediriger, c'est brancher un canal ailleurs.</p>
+<div class="tw"><table class="tbl"><tr><th>Syntaxe</th><th>Effet</th></tr>
+<tr><td><code>cmd &lt; f</code></td><td>f devient l'entrée standard</td></tr>
+<tr><td><code>cmd &gt; f</code></td><td>sortie dans f (<b>écrase</b>)</td></tr>
+<tr><td><code>cmd &gt;&gt; f</code></td><td>sortie <b>ajoutée</b> à la fin de f</td></tr>
+<tr><td><code>cmd 2&gt; f</code></td><td>erreurs dans f (<code>2&gt;&gt;</code> pour ajouter)</td></tr>
+<tr><td><code>cmd &amp;&gt; f</code></td><td>sortie et erreurs dans f (équivalent : <code>&gt; f 2&gt;&amp;1</code>)</td></tr>
+<tr><td><code>cmd 2&gt; /dev/null</code></td><td>jeter les erreurs</td></tr>
+<tr><td><code>c1 | c2</code></td><td>la sortie de c1 devient l'entrée de c2 (pipe)</td></tr></table></div>
+<pre class="term">ls &gt; liste              # écrit la liste (écrase)
+ls .. &gt;&gt; liste          # ajoute le contenu du parent
+wc -l &lt; liste           # compte les lignes
+ls | wc -l              # nb de fichiers, sans fichier temporaire
+# sans pipe : ls &gt; temp ; wc -l &lt; temp ; rm temp</pre>
+<h3>exec dans un script (TP)</h3>
+<pre class="term">exec 2&gt;&gt; /var/log/musiversal.log   # toutes les erreurs suivantes du script vont dans le log</pre>
+<div class="trap"><b>Pièges</b><ul><li>Le pipe ne transporte que stdout : les erreurs s'affichent quand même.</li><li><code>&gt;</code> vide le fichier <b>avant</b> que la commande démarre.</li><li><code>2 &gt; f</code> avec un espace ne marche pas : c'est <code>2&gt;</code> collé.</li></ul></div>
+<p class="src">Source : CM1, diapos 23-25 ; TP MusiV partie 4.</p>
+</template>
+
+<template id="f-c6">
+<p class="lead"><b>Archiver</b> = regrouper plusieurs fichiers en un seul (<code>.tar</code>). <b>Compresser</b> = réduire la taille (<code>.gz</code>). <code>tar</code> sait faire les deux.</p>
+<pre class="term">tar [c|t|x][z][v]f archive [fichiers|dossiers]</pre>
+<div class="tw"><table class="tbl"><tr><th>Lettre</th><th>Sens</th></tr>
+<tr><td><code>c</code></td><td>create : créer une archive</td></tr>
+<tr><td><code>t</code></td><td>lister le contenu</td></tr>
+<tr><td><code>x</code></td><td>extraire</td></tr>
+<tr><td><code>z</code></td><td>compression gzip</td></tr>
+<tr><td><code>v</code></td><td>verbeux : affiche les fichiers traités</td></tr>
+<tr><td><code>f</code></td><td>l'argument suivant est le nom de l'archive (<code>-</code> = entrée/sortie standard)</td></tr>
+<tr><td><code>-C dossier</code></td><td>extraire dans ce dossier</td></tr>
+<tr><td><code>--strip-components=1</code></td><td>enlève le premier dossier des chemins à l'extraction</td></tr></table></div>
+<pre class="term">tar cf plage-j1.tar plage/           # archive
+tar czvf plage-j1.tar.gz plage/      # archive compressée, bavarde
+tar tf plage-j1.tar                  # lister
+tar xzf plage-j1.tar.gz              # extraire ici
+tar xf exploitation.tar -C /opt/musiversal --strip-components=1</pre>
+<h3>gzip</h3>
+<pre class="term">gzip uneArchive.tar          # produit uneArchive.tar.gz (l'original disparaît)
+gzip -d uneArchive.tar.gz    # redonne uneArchive.tar (pas encore désarchivé)
+gzip -l f.gz                 # tailles compressée / non compressée
+gzip -r dossier              # compresse chaque fichier séparément</pre>
+<div class="trap"><b>Pièges</b><ul><li>Une seule action parmi c, t, x.</li><li><code>f</code> doit être <b>juste avant</b> le nom de l'archive : <code>tar cfz a.tar.gz</code> prend « z » pour le nom… écris <code>czf</code>.</li><li>Les fichiers extraits appartiennent à celui qui désarchive.</li></ul></div>
+<p class="src">Source : CM1, diapos 26-30 ; TP MusiV partie 2.</p>
+</template>
+
+<template id="f-c7">
+<p class="lead">Un <b>filtre</b> lit un flux (fichier ou stdin) et en affiche une partie ou une version formatée. Ils se combinent avec des pipes.</p>
+<div class="tw"><table class="tbl"><tr><th>Commande</th><th>Rôle</th><th>Options clés</th></tr>
+<tr><td><code>cat</code></td><td>tout afficher</td><td><code>-v</code> invisibles</td></tr>
+<tr><td><code>less</code></td><td>page par page</td><td><code>-s</code></td></tr>
+<tr><td><code>grep motif f</code></td><td>lignes qui contiennent le motif</td><td><code>-c</code> compter, <code>-v</code> inverser, <code>-i</code> ignorer la casse, <code>-n</code> numéros, <code>-E</code> regex étendue, <code>-q</code> silencieux</td></tr>
+<tr><td><code>cut</code></td><td>garder certaines colonnes</td><td><code>-d:</code> séparateur, <code>-f2</code> ou <code>-f1,3</code> champs</td></tr>
+<tr><td><code>wc</code></td><td>compter</td><td><code>-l</code> lignes, <code>-w</code> mots, <code>-c</code> octets</td></tr>
+<tr><td><code>head</code> / <code>tail</code></td><td>début / fin</td><td><code>-n 3</code> ; <code>tail -1</code> dernière ligne</td></tr>
+<tr><td><code>sort</code> / <code>uniq</code></td><td>trier / enlever les doublons consécutifs</td><td><code>sort -r</code>, <code>uniq -c</code></td></tr></table></div>
+<pre class="term">grep 'options' documentation.txt     # lignes contenant options
+egrep '^[a-z]' HOWTO                 # lignes commençant par une minuscule
+ls -R | egrep -c readme.txt          # combien de readme.txt
+cut -d: -f1 /etc/passwd              # noms des comptes
+du -h ~ | tail -1 | cut -f1          # taille totale du dossier perso
+head -n 3 f | tail -n 1              # 3e ligne
+sort villes | uniq | wc -l           # nb de valeurs distinctes</pre>
+<div class="trap"><b>Pièges</b><ul><li><code>cut</code> numérote les champs à partir de 1.</li><li><code>uniq</code> sans <code>sort</code> laisse les doublons non consécutifs.</li><li><code>wc -l f</code> affiche aussi le nom du fichier ; <code>wc -l &lt; f</code> juste le nombre.</li></ul></div>
+<p class="src">Source : CM1, diapos 31-37 ; CM2 diapo 16.</p>
+</template>
+
+<template id="f-c8">
+<p class="lead">Une expression régulière décrit un motif de texte. On l'utilise avec <code>grep</code>, <code>egrep</code> (= <code>grep -E</code>) et <code>sed</code>.</p>
+<div class="tw"><table class="tbl"><tr><th>Méta</th><th>Sens</th><th>Exemple</th></tr>
+<tr><td><code>.</code></td><td>un caractère quelconque</td><td><code>t.p</code> : tap, top, t9p</td></tr>
+<tr><td><code>*</code></td><td>0, 1 ou plusieurs fois le précédent</td><td><code>ab*c</code> : ac, abc, abbc</td></tr>
+<tr><td><code>+</code></td><td>1 ou plusieurs fois (ERE)</td><td><code>o+k</code> : ok, oook</td></tr>
+<tr><td><code>[liste]</code></td><td>un caractère parmi</td><td><code>[0-9]</code>, <code>[a-zA-Z]</code></td></tr>
+<tr><td><code>[^x]</code></td><td>tout sauf</td><td><code>[^0-9]$</code> : ne finit pas par un chiffre</td></tr>
+<tr><td><code>{n}</code>, <code>{n,m}</code></td><td>exactement n fois, entre n et m fois (ERE)</td><td><code>[0-9]{5}</code></td></tr>
+<tr><td><code>^</code> / <code>$</code></td><td>début / fin de ligne</td><td><code>^$</code> : ligne vide</td></tr>
+<tr><td><code>\</code></td><td>dé-spécialise</td><td><code>\.sh$</code></td></tr>
+<tr><td><code>(a|b)</code></td><td>a ou b (ERE)</td><td><code>(chat|chien)</code></td></tr></table></div>
+<pre class="term">last | egrep "Sep 11 0[0-9]:"        # connectés le 11 sept. avant 10h
+grep -E '^[0-9]{5}$' codes.txt       # lignes = exactement 5 chiffres
+grep -v '^#' config                  # sans les commentaires</pre>
+<h3>Basique (grep) ou étendue (grep -E / egrep)</h3>
+<p>En regex <b>basique</b>, <code>{ } ( ) | + ?</code> sont des caractères normaux ; pour leur rendre leur sens spécial il faut un <code>\</code>. En <b>étendue</b>, c'est l'inverse.</p>
+<pre class="term">last | grep "(3+"       # OK : cherche littéralement "(3+"
+last | egrep "(3+"      # erreur : parentheses not balanced
+last | grep "\(3+"      # erreur : groupe ouvert
+last | egrep "\(3+"     # OK</pre>
+<div class="trap"><b>Pièges</b><ul><li>Regex ≠ globbing : en regex <code>*</code> répète le caractère précédent, <code>.</code> est n'importe quel caractère.</li><li>Mets le motif entre quotes simples pour que le shell n'y touche pas.</li><li>grep est sensible à la casse sans <code>-i</code>.</li></ul></div>
+<p class="src">Source : CM1, diapos 34-37 et 40.</p>
+</template>
+
+<template id="f-c9">
+<p class="lead">Un <b>processus</b> est un programme en cours d'exécution, identifié par un <b>PID</b>. Chaque commande lancée crée un processus fils du shell.</p>
+<div class="tw"><table class="tbl"><tr><th>Action</th><th>Commande</th></tr>
+<tr><td>lister mes processus</td><td><code>ps ux</code> (ou <code>ps aux</code> pour tous)</td></tr>
+<tr><td>voir l'arbre parent / fils</td><td><code>pstree</code></td></tr>
+<tr><td>suivi en temps réel</td><td><code>top</code> (q pour quitter)</td></tr>
+<tr><td>lancer en arrière-plan</td><td><code>firefox &amp;</code></td></tr>
+<tr><td>interrompre le programme au premier plan</td><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td></tr>
+<tr><td>suspendre</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td></tr>
+<tr><td>lister les tâches du terminal</td><td><code>jobs</code></td></tr>
+<tr><td>reprendre en arrière-plan / premier plan</td><td><code>bg</code> / <code>fg</code></td></tr>
+<tr><td>arrêter un processus</td><td><code>kill PID</code> ; forcer : <code>kill -9 PID</code></td></tr></table></div>
+<pre class="term">$ sleep 300
+^Z
+[1]+  Stopped    sleep 300
+$ bg            # repart en arrière-plan
+$ ps ux | grep sleep
+$ kill 4242</pre>
+<h3>Shell fils : pourquoi cd dans un script ne marche pas</h3>
+<p><code>./cd+.sh</code> s'exécute dans un <b>shell fils</b>. Son <code>cd</code> change le <code>$PWD</code> du fils, qui disparaît à la fin : ton terminal n'a pas bougé. Solution : une <b>fonction</b> ou <code>source</code>, qui s'exécutent dans le shell courant.</p>
+<p class="src">Source : CM1, compétences visées ; CM2, diapos 23-25.</p>
+</template>
+
+<template id="f-c10">
+<p class="lead">Une variable stocke une valeur texte. On écrit le nom pour l'affecter, <code>$nom</code> pour l'utiliser.</p>
+<pre class="term">nom=valeur               # PAS d'espace autour de =
+echo $nom
+echo ${HH}h:${MM}m       # accolades pour délimiter le nom
+WORK="$HOME/3A Shell_CLI"
+cd "${WORK}"             # guillemets : chemin avec espaces</pre>
+<h3>Environnement</h3>
+<div class="tw"><table class="tbl"><tr><td><code>export VAR=val</code></td><td>la variable est transmise aux programmes lancés depuis ce shell (processus fils)</td></tr>
+<tr><td><code>env</code></td><td>liste les variables d'environnement</td></tr>
+<tr><td><code>$HOME</code>, <code>$USER</code>, <code>$PWD</code>, <code>$SHELL</code></td><td>dossier perso, utilisateur, répertoire courant, shell</td></tr>
+<tr><td><code>$PATH</code></td><td>dossiers où chercher les commandes, séparés par <code>:</code></td></tr></table></div>
+<pre class="term">V=1;        bash -c 'echo $V'   # ligne vide : V n'est pas exportée
+export V=1; bash -c 'echo $V'   # 1</pre>
+<h3>Tableaux</h3>
+<pre class="term">month=("Jan" "Feb" "Mar" "Apr")
+echo ${month[0]}         # Jan (premier indice : 0)
+echo ${month[3]}         # Apr
+echo ${month[@]}         # tous les éléments
+echo ${#month[@]}        # 4 (nombre d'éléments)
+month[1]="Fév"           # modifier un élément</pre>
+<div class="trap"><b>Pièges</b><ul><li><code>x = 3</code> lance la commande <code>x</code> avec les arguments <code>=</code> et <code>3</code>.</li><li><code>x=$x+1</code> donne le texte « 3+1 » : il faut <code>$((x+1))</code>.</li><li><code>"$nom_bak"</code> cherche la variable <code>nom_bak</code> ; écris <code>"${nom}_bak"</code>.</li></ul></div>
+<p class="src">Source : CM2, diapos 3-6 et 44-46.</p>
+</template>
+
+<template id="f-c11">
+<h3>sed : chercher / remplacer</h3>
+<pre class="term">sed 's/regexp/remplacement/g' fichier     # affiche le résultat
+sed -i 's/localhost/srv-prod/g' app.cfg   # modifie le fichier en place
+echo "$f" | sed 's/ /_/g'                 # dans un pipeline
+sed -i 's#^#/opt/musiversal/bin/#' modules.cfg   # autre séparateur (#) pour les chemins</pre>
+<p>Sans <code>g</code> : seule la première occurrence de chaque ligne est remplacée. <code>^</code> = début de ligne, <code>$</code> = fin, <code>&amp;</code> = le texte trouvé.</p>
+<h3>Substitution de commande : $( )</h3>
+<p><code>$(cmd)</code> lance <code>cmd</code> dans un shell fils et se remplace par sa sortie.</p>
+<pre class="term">echo "Il y a $(ls | wc -l) fichiers"
+mv "$f" "$(echo "$f" | sed 's/ /_/g')"   # renommer sans espaces
+for f in * ; do mv "$f" "$(echo "$f" | sed 's/ /_/g')" ; done</pre>
+<h3>Arithmétique : $(( ))</h3>
+<pre class="term">a=7; b=3
+echo $((a + b))   # 10
+echo $((a / b))   # 2  (division entière)
+echo $((a % b))   # 1  (reste)
+res=$((a * b))    # on range le résultat</pre>
+<div class="trap"><b>Pièges</b><ul><li><code>$((1+2))</code> ou <code>$(cat f)</code> seuls sur une ligne : le shell essaie d'exécuter le résultat (« 3: command not found »). Range-le : <code>res=$((1+2))</code>.</li><li>Les guillemets autour de <code>$(...)</code> préservent les espaces du résultat.</li></ul></div>
+<p class="src">Source : CM2, diapos 8-13 ; TP MusiV partie 3.</p>
+</template>
+
+<template id="f-c12">
+<p class="lead">Un script est un fichier texte de commandes exécutées à la suite. Il s'utilise comme une commande.</p>
+<pre class="term">#!/usr/bin/env bash        # shebang : 1re ligne, choisit l'interpréteur
+# commentaire
+du -h "$1" | tail -1 | cut -f1</pre>
+<pre class="term">chmod +x espace_occupe.sh   # droit d'exécution
+./espace_occupe.sh ~/Docs   # ./ car . n'est pas dans $PATH
+bash espace_occupe.sh ~/Docs   # autre façon, sans chmod</pre>
+<h3>Arguments</h3>
+<div class="tw"><table class="tbl"><tr><td><code>$1 $2 …</code></td><td>arguments positionnels</td></tr><tr><td><code>$#</code></td><td>nombre d'arguments</td></tr><tr><td><code>$@</code></td><td>tous les arguments</td></tr><tr><td><code>$0</code></td><td>nom du script</td></tr><tr><td><code>$?</code></td><td>code de retour de la dernière commande (0 = succès)</td></tr></table></div>
+<h3>Conditions</h3>
+<pre class="term">if [ $# -eq 0 ]; then
+  echo "Aucun argument reçu"
+  exit 1
+elif [ ! -d "$1" ]; then
+  echo "Erreur : $1 n'est pas un dossier" >&amp;2
+  exit 1
+else
+  echo "Arguments reçus : $@"
+fi</pre>
+<div class="tw"><table class="tbl"><tr><th>Test</th><th>Vrai si</th></tr>
+<tr><td><code>-e f</code> / <code>-f f</code> / <code>-d f</code></td><td>existe / est un fichier / est un dossier</td></tr>
+<tr><td><code>-r -w -x f</code></td><td>lisible / modifiable / exécutable</td></tr>
+<tr><td><code>a -eq b</code>, <code>-ne</code>, <code>-lt</code>, <code>-le</code>, <code>-gt</code>, <code>-ge</code></td><td>entiers : =, ≠, &lt;, ≤, &gt;, ≥</td></tr>
+<tr><td><code>"$a" = "$b"</code>, <code>!=</code></td><td>chaînes égales / différentes</td></tr>
+<tr><td><code>-z "$a"</code> / <code>-n "$a"</code></td><td>chaîne vide / non vide</td></tr>
+<tr><td><code>!</code>, <code>-a</code>, <code>-o</code></td><td>non, et, ou</td></tr></table></div>
+<h3>Boucles</h3>
+<pre class="term">for f in *.txt; do
+  echo "$f"
+done
+
+i=1
+while [ $i -le 10 ]; do
+  echo $i
+  i=$((i+1))
+done
+
+read nom              # lit une ligne au clavier</pre>
+<h3>Fonctions</h3>
+<pre class="term">cd+() { cd "$1" &amp;&amp; ls; }    # s'exécute dans le shell courant
+cd+ ~/Documents
+inverse() { echo "$2 $1"; }  # $1, $2, $# = arguments de la fonction</pre>
+<div class="trap"><b>Pièges</b><ul><li>Espaces obligatoires : <code>[ $n -eq 0 ]</code>, jamais <code>[$n -eq 0]</code>.</li><li><code>-eq</code> pour les nombres, <code>=</code> pour les chaînes.</li><li>Mets <code>"$1"</code> entre guillemets pour supporter les espaces.</li><li>Un script lancé avec <code>./</code> tourne dans un shell fils (pas d'effet sur ton <code>cd</code> ou tes variables).</li></ul></div>
+<p class="src">Source : CM2, diapos 14-27.</p>
+</template>
+
+<template id="f-c13">
+<h3>Alias</h3>
+<pre class="term">alias ll='ls -l'      # pas d'espace autour de = (la diapo en met, bash refuse)
+alias                 # liste les alias
+unalias ll            # supprime</pre>
+<h3>Fichiers de configuration</h3>
+<p>Pour garder variables et alias d'une session à l'autre, on les écrit dans <code>~/.bashrc</code> (lu à chaque nouveau terminal) ou <code>~/.bash_profile</code> (connexion).</p>
+<pre class="term"># ~/.bashrc
+export PATH="$PATH:$HOME/scripts"     # ajoute un dossier sans écraser les autres
+alias ll='ls -l'
+
+source ~/.bashrc      # (ou . ~/.bashrc) applique tout de suite au terminal ouvert</pre>
+<p>Un programme peut aussi avoir son propre fichier, ex. <code>~/.nanorc</code> (<code>set mouse</code>, <code>set autoindent</code>) : ça évite de polluer l'environnement de tous les programmes. S'il n'existe pas, on le crée (<code>touch ~/.nanorc</code> ou <code>nano ~/.nanorc</code>).</p>
+<h3>Le prompt : PS1</h3>
+<div class="tw"><table class="tbl"><tr><td><code>\u</code></td><td>utilisateur</td><td><code>\h</code></td><td>machine</td></tr>
+<tr><td><code>\w</code></td><td>chemin complet (~ pour le dossier perso)</td><td><code>\W</code></td><td>dernier dossier seul</td></tr>
+<tr><td><code>\e[0;36m … \e[m</code></td><td>couleur (36 = cyan)</td><td><code>\$(date +%k:%M)</code></td><td>commande dans le prompt</td></tr></table></div>
+<pre class="term">PS1='[\u@\h \W]\$ '      # [vberry@i17 Cours]$
+export PS1="[\$(date +%k:%M)] \e[0;36m\u\e[m \e[0;33m\W\e[m&gt; "   # [15:47] vberry Cours&gt;</pre>
+<h3>nano en bref</h3>
+<p><kbd>Ctrl</kbd>+<kbd>O</kbd> enregistrer, <kbd>Ctrl</kbd>+<kbd>X</kbd> quitter, <kbd>Ctrl</kbd>+<kbd>W</kbd> chercher, <kbd>Ctrl</kbd>+<kbd>K</kbd> couper la ligne, <kbd>Ctrl</kbd>+<kbd>U</kbd> coller, <kbd>Ctrl</kbd>+<kbd>C</kbd> position du curseur, <kbd>Ctrl</kbd>+<kbd>G</kbd> aide.</p>
+<p class="src">Source : CM2, diapos 47-56.</p>
+</template>
+
+<template id="f-c14">
+<h3>SSH : connexion distante sécurisée</h3>
+<pre class="term">ssh login@machine.domaine            # ouvre une session
+ssh ops@192.168.1.42 ls /opt         # exécute UNE commande puis rend la main
+ssh -i ~/.ssh/cle_pro alice@pro.example.com
+ssh-keygen -t ed25519 -C "moi@exemple.fr"   # crée ~/.ssh/id_ed25519 (privée) + .pub (publique)</pre>
+<p>Tu donnes ta clé <b>publique</b> à l'admin, qui l'ajoute dans <code>~/.ssh/authorized_keys</code> sur le serveur. La clé <b>privée</b> ne quitte jamais ta machine.</p>
+<pre class="term"># ~/.ssh/config
+Host pro
+    HostName pro.example.com
+    User alice
+    IdentityFile ~/.ssh/id_rsa_pro
+# ensuite : ssh pro</pre>
+<h3>scp : copier à travers le réseau</h3>
+<pre class="term">scp [-r] source destination          # côté distant : [login@]machine:chemin
+scp projet.tar igco19.isim.intra:.   # vers ton dossier perso distant, même login
+scp -r site/ alice@ovh-serveur:/var/www/
+scp ops@srv:/tmp/rapport.pdf .       # rapatrier</pre>
+<h3>curl, ping</h3>
+<pre class="term">curl http://htmlbordel.fr/creer-une-page-html/            # affiche la page
+curl -o page.html http://...      # enregistre dans page.html (--output)
+curl -O https://.../archive.tgz   # garde le nom distant
+curl -I http://...                # seulement les en-têtes HTTP
+curl -I http://... | grep -c -i set-cookie   # compter les cookies
+ping google.fr                    # la machine répond ? temps de réponse</pre>
+<h3>Planifier avec systemd</h3>
+<ol class="steps"><li>écrire le script ;</li><li>écrire <code>backup.service</code> dans <code>~/.config/systemd/user/</code> ;</li><li>écrire <code>backup.timer</code> au même endroit ;</li><li>activer le timer, qui lance le service ;</li><li>l'arrêter quand on veut.</li></ol>
+<pre class="term">systemctl --user daemon-reload                 # relire les fichiers d'unités
+systemctl --user list-unit-files --type=service
+systemctl --user enable --now backup.timer     # activer + démarrer
+systemctl --user stop backup.timer
+loginctl enable-linger $USER                   # continuer après déconnexion</pre>
+<h3>Intégrité : MD5</h3>
+<pre class="term">md5sum exploitation.tar &gt; exploitation.md5   # avant l'envoi
+md5sum -c exploitation.md5                   # à l'arrivée : OK ou FAILED</pre>
+<p class="src">Source : CM2, diapos 29-43 ; TP MusiV parties 2 et 6.</p>
+</template>
+
+<template id="f-c15">
+<p class="lead">Le TP met tout bout à bout : préparer un serveur, y livrer l'app par le réseau, la reconfigurer, journaliser et vérifier. Sache refaire chaque étape de tête.</p>
+<h3>1. Préparer le serveur (root / sudo)</h3>
+<pre class="term">ssh admin@ip_serveur
+sudo mkdir /opt/musiversal
+sudo groupadd musiversal
+sudo usermod -aG musiversal $USER
+sudo chgrp musiversal /opt/musiversal
+sudo chmod 775 /opt/musiversal        # ou 2775 : les nouveaux fichiers héritent du groupe
+# /opt reste root:root en 755</pre>
+<h3>2. Déployer en un seul flux</h3>
+<pre class="term">ssh ops@ip_serveur ls /opt            # une commande distante, puis retour local
+ssh ops@ip_serveur 'tar xf - -C /opt/musiversal --strip-components=1' &lt; exploitation.tar</pre>
+<p><code>f -</code> : tar lit l'archive sur son entrée standard, qui arrive par le tunnel SSH. <code>-C</code> : dossier cible. <code>--strip-components=1</code> : ne pas recréer <code>Musiversal/</code>. Compression : pour une petite archive, le coût CPU de compresser/décompresser dépasse le gain de transfert ; pour une grosse, compresser devient rentable.</p>
+<h3>3. Reconfigurer avec sed</h3>
+<pre class="term">sed -i 's#^#/opt/musiversal/bin/#' modules.cfg      # module1.sh → /opt/musiversal/bin/module1.sh
+ssh ops@ip_serveur bash &lt; deploy.sh                 # exécute le script local sur le serveur</pre>
+<h3>4. Journaliser</h3>
+<pre class="term">sudo touch /var/log/musiversal.log
+sudo chown ops /var/log/musiversal.log
+# dans deploy.sh :
+exec 2&gt;&gt; /var/log/musiversal.log
+echo "Déploiement démarré le $(date)" &gt;&gt; /var/log/musiversal.log
+...
+echo "Déploiement terminé le $(date)" &gt;&gt; /var/log/musiversal.log</pre>
+<h3>5-6. Tester et auditer</h3>
+<pre class="term">md5sum -c exploitation.md5 || exit 1     # avant extraction / exécution
+shellcheck /opt/musiversal/bin/*.sh       # globbing, pas de boucle
+./start.sh
+if [ $? -ne 0 ]; then
+  echo "Échec du lancement le $(date)" &gt;&gt; /var/log/musiversal.log
+fi</pre>
+<p class="src">Source : TP Musiversal p2 (devops).</p>
+</template>
+<script>
+/* ================= Générateurs d'exercices ================= */
+const rint=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+const sample=(a,k)=>shuffle(a).slice(0,k);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C=s=>'<code>'+esc(s)+'</code>';
+const PRE=s=>'<pre class="term">'+esc(s)+'</pre>';
+
+function smart(s){return String(s==null?'':s).replace(/[“”«»]/g,'"').replace(/[‘’`´]/g,"'").replace(/\u00a0/g,' ');}
+/* Découpe une ligne de commande comme le shell (guillemets, \, opérateurs) */
+function words(input){
+  const s=smart(input).trim().replace(/\s*;\s*$/,'');
+  const out=[];let cur='',inW=false,q=null;
+  const flush=()=>{if(inW){out.push(cur);cur='';inW=false;}};
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(q==="'"){if(c==="'")q=null;else cur+=c;continue;}
+    if(q==='"'){if(c==='"')q=null;else if(c==='\\'&&i+1<s.length&&'"\\$'.includes(s[i+1]))cur+=s[++i];else cur+=c;continue;}
+    if(c==='\\'&&i+1<s.length){cur+=s[++i];inW=true;continue;}
+    if(c==="'"||c==='"'){q=c;inW=true;continue;}
+    if(/\s/.test(c)){flush();continue;}
+    if(c==='>'||c==='<'){
+      let op=c;
+      if(inW&&(cur==='2'||cur==='&'||cur==='1')){op=cur+c;cur='';inW=false;}else flush();
+      if(s[i+1]==='>'&&c==='>'){op+='>';i++;}
+      out.push(op);continue;
+    }
+    if(c==='|'){flush();if(s[i+1]==='|'){out.push('||');i++;}else out.push('|');continue;}
+    if(c==='&'){
+      if(s[i+1]==='&'){flush();out.push('&&');i++;continue;}
+      if(s[i+1]==='>'){flush();i++;let op='&>';if(s[i+1]==='>'){op+='>';i++;}out.push(op);continue;}
+      if(/[0-9]/.test(s[i+1]||'')){cur+=c;inW=true;continue;}
+      flush();out.push('&');continue;
+    }
+    if(c===';'){flush();out.push(';');continue;}
+    cur+=c;inW=true;
+  }
+  if(q)return null;
+  flush();
+  return out;
+}
+function stripSudo(w){return w&&w[0]==='sudo'?w.slice(1):w;}
+function sameWords(a,b){return !!a&&!!b&&a.length===b.length&&a.every((x,i)=>x===b[i]);}
+function acceptWords(accepts){return s=>{const w=stripSudo(words(s));if(!w||!w.length)return false;return accepts.some(x=>sameWords(w,words(x)));};}
+function normLines(s){return smart(s).replace(/\r/g,'').split('\n').map(l=>l.trim().replace(/\s+/g,' ')).join('\n').trim();}
+function outCheck(expected){const e=normLines(expected);return s=>{const n=normLines(s);if(e==='')return n===''||/^\(?(vide|rien|ligne vide|aucun)\)?$/i.test(n);return n===e;};}
+const slash=p=>p.length>1?p.replace(/\/+$/,''):p;
+
+/* ---------- chemins ---------- */
+function resolvePath(cwd,arg,home){
+  if(arg==='~'||arg==='')return home;
+  let parts;
+  if(arg.startsWith('/'))parts=[];
+  else if(arg.startsWith('~/')){parts=home.split('/').filter(Boolean);arg=arg.slice(2);}
+  else parts=cwd.split('/').filter(Boolean);
+  for(const p of arg.split('/').filter(Boolean)){if(p==='.')continue;if(p==='..')parts.pop();else parts.push(p);}
+  return '/'+parts.join('/');
+}
+function relPath(from,to){
+  const a=from.split('/').filter(Boolean),b=to.split('/').filter(Boolean);
+  let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;
+  const up=a.slice(i).map(()=>'..');return up.concat(b.slice(i)).join('/')||'.';
+}
+/* ---------- droits ---------- */
+function octToStr(o){return o.split('').map(d=>{d=+d;return (d&4?'r':'-')+(d&2?'w':'-')+(d&1?'x':'-');}).join('');}
+function strToOct(s){let o='';for(let i=0;i<9;i+=3){let v=0;if(s[i]==='r')v+=4;if(s[i+1]==='w')v+=2;if(s[i+2]==='x')v+=1;o+=v;}return o;}
+function applyChmod(perm,spec){
+  if(/^0?[0-7]{3}$/.test(spec))return octToStr(spec.slice(-3));
+  const p=perm.split('');
+  for(const clause of spec.split(',')){
+    const m=clause.match(/^([ugoa]*)([+\-=])([rwx]*)$/);if(!m)return null;
+    let who=m[1]||'a';if(who.includes('a'))who='ugo';
+    for(const w of who){const base={u:0,g:3,o:6}[w];
+      for(let k=0;k<3;k++){const L='rwx'[k],has=m[3].includes(L);
+        if(m[2]==='=')p[base+k]=has?L:'-';else if(has)p[base+k]=m[2]==='+'?L:'-';}}
+  }
+  return p.join('');
+}
+function describePerm(p){
+  const n=k=>{const r=[];if(p[k]==='r')r.push('lecture');if(p[k+1]==='w')r.push('écriture');if(p[k+2]==='x')r.push('exécution');return r.length?r.join(' + '):'aucun droit';};
+  return '<ul class="mini"><li>utilisateur (propriétaire) : '+n(0)+'</li><li>groupe : '+n(3)+'</li><li>autres : '+n(6)+'</li></ul>';
+}
+function symFor(p){const part=(w,k)=>w+'='+p.slice(k,k+3).replace(/-/g,'');return [part('u',0),part('g',3),part('o',6)].join(',');}
+/* ---------- tar ---------- */
+function parseTar(input){
+  const w=stripSudo(words(input));if(!w||w[0]!=='tar')return null;
+  const r={flags:new Set(),archive:null,C:null,strip:null,files:[]};let i=1,first=true;
+  while(i<w.length){const t=w[i];
+    if(t==='-C'){r.C=w[i+1];i+=2;continue;}
+    if(/^-C./.test(t)){r.C=t.slice(2);i++;continue;}
+    if(t.startsWith('--directory')){r.C=t.includes('=')?t.split('=')[1]:w[++i];i++;continue;}
+    if(t.startsWith('--strip-components')){if(t.includes('=')){r.strip=t.split('=')[1];i++;}else{r.strip=w[i+1];i+=2;}continue;}
+    if(t==='--gzip'){r.flags.add('z');i++;continue;}
+    if((first&&/^-?[ctxzvjf]+$/.test(t))||/^-[ctxzvjf]+$/.test(t)){
+      const L=t.replace(/^-/,'');for(const x of L)r.flags.add(x);first=false;i++;
+      if(L.endsWith('f')){r.archive=w[i];i++;}continue;}
+    first=false;r.files.push(t);i++;
+  }
+  return r;
+}
+function tarCheck(e){ // e={mode, z:true|false|'opt', archive, files:[], C}
+  return s=>{const r=parseTar(s);if(!r)return false;
+    const modes=['c','t','x'].filter(m=>r.flags.has(m));if(modes.length!==1||modes[0]!==e.mode)return false;
+    if(e.z===true&&!r.flags.has('z'))return false;if(e.z===false&&r.flags.has('z'))return false;
+    if(r.archive!==e.archive)return false;
+    const a=r.files.map(slash).sort().join('|'),b=(e.files||[]).map(slash).sort().join('|');if(a!==b)return false;
+    if((e.C?slash(e.C):null)!==(r.C?slash(r.C):null))return false;
+    if(e.strip&&String(r.strip)!==String(e.strip))return false;
+    return true;};
+}
+/* ---------- sed ---------- */
+function parseSedScript(sc){
+  if(!sc||sc[0]!=='s'||sc.length<4)return null;const d=sc[1];const parts=[];let cur='';
+  for(let i=2;i<sc.length;i++){const c=sc[i];
+    if(c==='\\'&&i+1<sc.length){if(sc[i+1]===d){cur+=d;i++;continue;}cur+=c+sc[i+1];i++;continue;}
+    if(c===d){parts.push(cur);cur='';continue;}cur+=c;}
+  parts.push(cur);if(parts.length!==3)return null;return {pat:parts[0],rep:parts[1],flags:parts[2]};
+}
+function breToJs(p,ere){
+  if(ere)return p;let js='';
+  for(let i=0;i<p.length;i++){const c=p[i];
+    if(c==='\\'&&i+1<p.length){const n=p[i+1];i++;if('(){}+?|'.includes(n))js+=n;else js+='\\'+n;continue;}
+    if('(){}+?|/'.includes(c))js+='\\'+c;else js+=c;}
+  return js;
+}
+function posixClasses(p){return p.replace(/\[:digit:\]/g,'0-9').replace(/\[:alpha:\]/g,'a-zA-Z').replace(/\[:upper:\]/g,'A-Z').replace(/\[:lower:\]/g,'a-z').replace(/\[:alnum:\]/g,'a-zA-Z0-9').replace(/\[:space:\]/g,' \\t');}
+function sedApply(line,s,ere){
+  let re;try{re=new RegExp(posixClasses(breToJs(s.pat,ere)),s.flags.includes('g')?'g':'');}catch(e){return null;}
+  let rep='';for(let i=0;i<s.rep.length;i++){const c=s.rep[i];
+    if(c==='\\'&&i+1<s.rep.length){const n=s.rep[++i];rep+=/[0-9]/.test(n)?'$'+n:(n==='$'?'$$':n);continue;}
+    if(c==='&'){rep+='$&';continue;}if(c==='$'){rep+='$$';continue;}rep+=c;}
+  return line.replace(re,rep);
+}
+function sedCheck(o){ // o={lines, expected, file, inplace, pipe}
+  return s=>{const w=stripSudo(words(s));if(!w)return false;const k=w.indexOf('sed');if(k<0)return false;
+    let inplace=false,ere=false,script=null,files=[],i=k+1,redirIn=null;
+    for(;i<w.length;i++){const t=w[i];
+      if(t==='|'||t==='>'||t==='>>'||t===';'||t==='&&')break;
+      if(t==='<'){redirIn=w[i+1];i++;continue;}
+      if(script===null&&t==='-e'){script=w[++i];continue;}
+      if(script===null&&/^-[a-zA-Z]+$/.test(t)){if(t.includes('i'))inplace=true;if(/[Er]/.test(t))ere=true;continue;}
+      if(script===null){script=t;continue;}
+      files.push(t);}
+    const sc=parseSedScript(script);if(!sc)return false;
+    if(o.inplace&&!inplace)return false;
+    if(o.file){const ok=(files.length===1&&files[0]===o.file)||(files.length===0&&redirIn===o.file&&!o.inplace);if(!ok)return false;}
+    if(o.pipe&&!(k>0&&w[k-1]==='|'))return false;
+    for(let j=0;j<o.lines.length;j++){const r=sedApply(o.lines[j],sc,ere);if(r!==o.expected[j])return false;}
+    return true;};
+}
+/* ---------- glob & regex ---------- */
+function globToRe(g){let r='^';for(let i=0;i<g.length;i++){const c=g[i];
+  if(c==='*')r+='[^/]*';else if(c==='?')r+='.';else if(c==='['){const j=g.indexOf(']',i+1);let inner=g.slice(i+1,j);if(inner[0]==='!')inner='^'+inner.slice(1);r+='['+inner+']';i=j;}
+  else r+=c.replace(/[.+^${}()|\\]/g,'\\$&');}
+  return new RegExp(r+'$');}
+function ereTest(p,line){try{return new RegExp(posixClasses(p)).test(line);}catch(e){return null;}}
+function unquote(s){s=smart(s).trim();if(/^grep|^egrep/.test(s)){const w=words(s);if(w){const nonOpt=w.slice(1).filter(x=>!/^-/.test(x));if(nonOpt.length)return nonOpt[0];}}
+  if(s.length>=2&&(s[0]==="'"||s[0]==='"')&&s[s.length-1]===s[0])return s.slice(1,-1);return s;}
+
+/* ---------- données réutilisables ---------- */
+const USERS=['alice','bob','lea','tom','ops','nina','yanis','sami'];
+const HOSTS=['srv-prod','lame07.polytech.fr','igco19.isim.intra','192.168.1.42','10.0.3.15'];
+const PEOPLE=[['alice','28','Montpellier','dev'],['bob','35','Lyon','ops'],['chloe','22','Nantes','data'],['driss','41','Lille','dev'],['emma','30','Lyon','design'],['farid','26','Montpellier','ops'],['gina','33','Paris','dev'],['hugo','24','Nantes','data']];
+const LOGW=['INFO','WARN','ERROR','DEBUG'];
+const MSGS=['connexion ok','disque plein','timeout réseau','service redémarré','erreur de lecture','backup terminé','utilisateur créé','fichier introuvable'];
+
+const GENS=[];
+function G(id,ch,form,tags,make){GENS.push({id,ch,form,tags,make});}
+
+/* ===== c1 Terminal & chemins ===== */
+G('cd_seq','c1','out',['chemins'],()=>{
+  const u=pick(USERS),home='/home/'+u;
+  let cwd=pick([home+'/Documents/cours',home+'/Projets/web/css',home,'/usr/share/doc',home+'/Musique']);
+  const start=cwd;
+  const ops=['..','../..','~','/tmp','src','../Projets','~/Documents','.','/etc/systemd'];
+  const seq=sample(ops,rint(2,3));
+  for(const a of seq)cwd=resolvePath(cwd,a,home);
+  const cmds=seq.map(a=>'cd '+a).join('\n');
+  return {q:'Tu es connecté en tant que '+C(u)+' et ton répertoire courant est '+C(start)+'. Tu tapes :'+PRE(cmds+'\npwd')+'Qu\'affiche '+C('pwd')+' ? (on suppose que tous les dossiers existent)',
+    check:s=>slash(smart(s).trim())===cwd,answer:cwd,
+    expl:C('..')+' remonte d\'un niveau, '+C('~')+' est ton dossier personnel ('+C(home)+'), un chemin qui commence par '+C('/')+' part de la racine, sinon il part du répertoire courant.'};
+});
+G('relpath','c1','cmd',['chemins'],()=>{
+  const u=pick(['mike','melinda','dupont','lea']),h='/home/'+u;
+  const tree='/\n├── etc/\n├── usr/\n│   └── bin/\n└── home/\n    ├── '+u+'/\n    │   ├── Documents/\n    │   │   ├── notes.txt\n    │   │   └── cours/\n    │   │       └── tp1.tex\n    │   └── Projets/\n    │       └── web/\n    │           └── index.html\n    └── invite/';
+  const dirs=[h,h+'/Documents',h+'/Documents/cours',h+'/Projets/web','/home/invite','/usr/bin','/etc'];
+  const targets=[h+'/Documents/cours/tp1.tex',h+'/Documents/notes.txt',h+'/Projets/web/index.html','/usr/bin','/etc','/home/invite',h+'/Documents'];
+  let cwd,t;do{cwd=pick(dirs);t=pick(targets);}while(cwd===t);
+  const abs=Math.random()<0.35;
+  return {q:'Arborescence :'+PRE(tree)+'Répertoire courant : '+C(cwd)+'.<br>Donne le <b>chemin '+(abs?'absolu':'relatif')+'</b> de '+C(t.split('/').pop()||'/')+' ('+(abs?'à partir de la racine':'depuis le répertoire courant')+'). Écris seulement le chemin.',
+    check:s=>{s=smart(s).trim();if(!s)return false;if(abs&&!s.startsWith('/'))return false;if(!abs&&(s.startsWith('/')||s.startsWith('~')))return false;return slash(resolvePath(cwd,s,h))===t;},
+    answer:abs?t:relPath(cwd,t),
+    expl:abs?'Un chemin absolu commence par '+C('/')+' (la racine) et liste tous les dossiers jusqu\'à la cible.':'Depuis '+C(cwd)+', on remonte avec '+C('..')+' jusqu\'à l\'ancêtre commun puis on redescend. Toute écriture équivalente est acceptée.'};
+});
+const BASEQ=[
+ ['Quelle commande affiche le nom de l\'utilisateur connecté ?','whoami',['pwd','id -g','users -l']],
+ ['Quelle commande affiche le répertoire courant ?','pwd',['cd','ls -d','whoami']],
+ ['Comment obtenir le manuel de la commande '+C('cut')+' ?','man cut',['help cut','cut --manual','info -m cut']],
+ ['Quelle commande liste le contenu d\'un dossier de façon détaillée (droits, taille, date) ?','ls -l',['ls -a','ls -R','ls -d']],
+ ['Quelle commande liste aussi les fichiers cachés (qui commencent par un point) ?','ls -a',['ls -l','ls -h','ls -R']],
+ ['Quelle commande liste récursivement tous les sous-dossiers ?','ls -R',['ls -r','ls -a','ls -l']],
+ ['Dans un chemin, que désigne '+C('~')+' ?','le dossier personnel de l\'utilisateur',['la racine du système','le dossier parent','le dossier courant']],
+ ['Dans un chemin, que désigne '+C('.')+' seul ?','le dossier courant',['le dossier parent','la racine','un fichier caché']],
+ ['Quel est le format général d\'une commande ?','nomCde [options] [arguments], séparés par des espaces',['[arguments] nomCde [options]','nomCde,options,arguments','options puis nomCde puis arguments']],
+ ['Quel est le rôle du shell ?','interpréter les commandes tapées et demander au noyau de les exécuter',['afficher la fenêtre du terminal','gérer le matériel directement','compiler les programmes']],
+ ['Que fait la boucle du terminal ?','lire une commande, l\'exécuter, afficher le résultat, recommencer',['exécuter un script puis s\'arrêter','afficher le prompt une seule fois','compiler puis exécuter']],
+];
+G('basecmd','c1','qcm',['commandes-base'],()=>{const [q,a,d]=pick(BASEQ);return mkQcm(q,a,d,'');});
+function mkQcm(q,a,d,expl){const ch=shuffle([a].concat(d));return {type:'qcm',q,choices:ch,correct:ch.indexOf(a),answer:a,expl};}
+function mkMulti(q,opts,correctSet,expl){return {type:'multi',q,choices:opts,correct:opts.map((o,i)=>correctSet.includes(o)?i:-1).filter(i=>i>=0),answer:correctSet.join(', ')||'aucun',expl};}
+
+/* ===== c2 Fichiers ===== */
+G('fileops','c2','cmd',['cp','mv','rm','mkdir'],()=>{
+  const D=pick(['tp1','Projets','photos','rendu_final','scripts']),F=pick(['rapport.txt','main.c','notes.md','deploy.sh','data.csv']);
+  const N=pick(['bilan.txt','old_main.c','notes_v2.md','install.sh','donnees.csv']);
+  const tasks=[
+    {t:['cp'],q:'Copie le dossier '+C(D)+' <b>et tout son contenu</b> dans le dossier '+C('sauvegarde')+' (qui existe).',a:['cp -r '+D+' sauvegarde','cp -r '+D+' sauvegarde/','cp -R '+D+' sauvegarde','cp -R '+D+' sauvegarde/','cp -a '+D+' sauvegarde','cp -r '+D+'/ sauvegarde/'],x:'Sans '+C('-r')+' (récursif), '+C('cp')+' refuse de copier un dossier.'},
+    {t:['mv'],q:'Renomme le fichier '+C(F)+' en '+C(N)+'.',a:['mv '+F+' '+N],x:'Renommer = déplacer vers un nouveau nom : '+C('mv ancien nouveau')+'.'},
+    {t:['mv','chemins'],q:'Déplace '+C(F)+' dans le dossier parent du répertoire courant.',a:['mv '+F+' ..','mv '+F+' ../','mv '+F+' ../'+F],x:C('..')+' désigne le dossier parent.'},
+    {t:['rm'],q:'Supprime le dossier '+C(D)+' qui contient des fichiers.',a:['rm -r '+D,'rm -rf '+D,'rm -R '+D,'rm -fr '+D,'rm -r '+D+'/','rm -rf '+D+'/'],x:C('rm')+' sur un dossier a besoin de '+C('-r')+'. '+C('rmdir')+' ne marche que sur un dossier vide.'},
+    {t:['mkdir'],q:'Crée en une seule commande les dossiers imbriqués '+C('2026/'+D+'/rendus')+' (aucun n\'existe encore).',a:['mkdir -p 2026/'+D+'/rendus'],x:C('-p')+' crée aussi les dossiers parents manquants.'},
+    {t:['cp'],q:'Copie le fichier '+C(F)+' dans le dossier '+C(D)+' en gardant son nom.',a:['cp '+F+' '+D,'cp '+F+' '+D+'/','cp '+F+' '+D+'/'+F],x:'Pour un fichier simple, pas besoin de '+C('-r')+'.'},
+    {t:['mkdir'],q:'Crée un dossier '+C(D)+' dans ton dossier personnel, quel que soit le répertoire courant.',a:['mkdir ~/'+D,'mkdir $HOME/'+D,'mkdir "$HOME/'+D+'"','mkdir ${HOME}/'+D],x:C('~')+' (ou '+C('$HOME')+') désigne ton dossier personnel.'},
+  ];
+  const k=pick(tasks);return {tags:k.t,q:k.q+' Écris la commande.',check:acceptWords(k.a),answer:k.a[0],expl:k.x};
+});
+const FILEQ=[
+ ['Parmi ces commandes, laquelle a besoin de l\'option '+C('-r')+' pour agir sur un dossier ?','cp',['mv','mkdir','ls']],
+ ['Que fait '+C('mv a.txt Docs/')+' si '+C('Docs')+' est un dossier ?','déplace a.txt dans Docs',['renomme Docs en a.txt','copie a.txt dans Docs','supprime a.txt']],
+ ['Que fait '+C('mv a.txt b.txt')+' si b.txt existe déjà ?','écrase b.txt sans prévenir',['refuse et affiche une erreur','crée b.txt.1','fusionne les deux fichiers']],
+ ['Quelle commande affiche tout le contenu d\'un fichier dans le terminal ?','cat',['less -n','touch','head -0']],
+ ['Quelle commande affiche un long fichier page par page (avec retour arrière et recherche par /) ?','less',['cat','more -r','wc']],
+ ['Quelle commande crée un fichier vide (ou met à jour sa date) ?','touch',['mkdir','cat','new']],
+ ['Que fait '+C('rm -r *')+' ?','supprime tout le contenu du dossier courant, sans corbeille',['vide la corbeille','supprime uniquement les fichiers texte','demande toujours confirmation']],
+];
+G('fileqcm','c2','qcm',['cp','rm','mv'],()=>{const [q,a,d]=pick(FILEQ);const r=mkQcm(q,a,d,'');r.tags=[/rm/.test(q)?'rm':/mv/.test(q)?'mv':'cp'];return r;});
+
+/* ===== c3 Droits ===== */
+function randPerm(){return pick(['7','6','5','4','0','7','5','4'])+pick(['7','6','5','4','0','5','4'])+pick(['7','5','4','0','0','4','1']);}
+G('perm_oct','c3','out',['chmod-octal'],()=>{const o=randPerm(),s=octToStr(o);
+  return {q:'Un fichier a les droits '+C('-'+s)+' (affichage de '+C('ls -l')+'). Quel est le code octal (3 chiffres) ?',check:x=>{x=smart(x).trim();return x===o||x==='0'+o;},answer:o,expl:'r = 4, w = 2, x = 1. On additionne par groupe : '+[0,3,6].map(k=>C(s.slice(k,k+3))+' = '+o[k/3]).join(', ')+'.'};});
+G('oct_perm','c3','out',['chmod-octal'],()=>{const o=randPerm(),s=octToStr(o);
+  return {q:'Après '+C('chmod '+o+' fichier')+', que montre '+C('ls -l')+' dans la colonne des droits ? (9 caractères, ex. '+C('rw-r--r--')+')',check:x=>{x=smart(x).trim();return x===s||x==='-'+s;},answer:s,expl:'Chaque chiffre se décompose en 4 (r) + 2 (w) + 1 (x) : '+o.split('').map(d=>d+' → '+octToStr(d)).join(', ')+'.'};});
+G('chmod_sym','c3','out',['chmod-symbolique'],()=>{
+  const init=octToStr(randPerm());
+  const clauses=[];const n=rint(1,2);const used=new Set();
+  while(clauses.length<n){let who=pick(['u','g','o','go','a','ug','']);let op=pick(['+','-','=']);let r=pick(['x','w','r','rw','rx','rwx','']);if(op!=='='&&!r)r='x';if(who==='')who='a';if(used.has(who))continue;used.add(who);clauses.push(who+op+r);}
+  const spec=clauses.join(','),res=applyChmod(init,spec);
+  return {q:'Droits actuels : '+C('-'+init)+'. On tape '+C('chmod '+spec+' fichier')+'. Quels sont les nouveaux droits ? (9 caractères)',check:x=>{x=smart(x).trim();return x===res||x==='-'+res;},answer:res,
+    expl:'u = utilisateur, g = groupe, o = autres, a = tous. '+C('+')+' ajoute, '+C('-')+' retire, '+C('=')+' remplace exactement (ce qui n\'est pas cité est retiré).'};});
+G('chmod_write','c3','cmd',['chmod-octal','chmod-symbolique'],()=>{
+  const f=pick(['tp1.txt','script.py','deploy.sh','rapport.pdf','notes.md']);
+  const init=octToStr(pick(['644','600','755','640','700','664']));
+  const v=rint(0,2);let target,q,ans;
+  if(v===0){target=octToStr(pick(['755','750','640','600','744','700','644','751','711']));q='Fixe exactement ces droits sur '+C(f)+' :'+describePerm(target);ans='chmod '+strToOct(target)+' '+f+'   (ou chmod '+symFor(target)+' '+f+')';}
+  else if(v===1){const who=pick([['a','tout le monde'],['u','l\'utilisateur'],['g','le groupe'],['o','les autres']]);const r=pick([['x','l\'exécution'],['w','l\'écriture'],['r','la lecture']]);target=applyChmod(init,who[0]+'+'+r[0]);q='Les droits de '+C(f)+' sont '+C('-'+init)+'. Ajoute '+r[1]+' pour '+who[1]+', sans toucher au reste.';ans='chmod '+who[0]+'+'+r[0]+' '+f;}
+  else{const who=pick([['go','le groupe et les autres'],['o','les autres'],['g','le groupe']]);target=applyChmod(init,who[0]+'-rwx');q='Les droits de '+C(f)+' sont '+C('-'+init)+'. Retire tous les droits pour '+who[1]+', sans toucher à ceux de l\'utilisateur.';ans='chmod '+who[0]+'-rwx '+f+'   (ou chmod '+strToOct(target)+' '+f+')';}
+  return {q:q+' Écris la commande '+C('chmod')+'.',check:s=>{const w=stripSudo(words(s));if(!w||w.length!==3||w[0]!=='chmod'||w[2]!==f)return false;return applyChmod(init,w[1])===target;},answer:ans,
+    expl:'Résultat attendu : '+C('-'+target)+' = '+C(strToOct(target))+'. Octal et symbolique sont acceptés tant que le résultat est le bon.'};});
+G('lsl','c3','qcm',['droits-lecture'],()=>{
+  const p=octToStr(randPerm());const owner=pick(USERS);let grp=pick(['musiversal','dev','staff','etudiants']);
+  let other;do{other=pick(USERS);}while(other===owner);
+  const who=rint(0,2);const act=rint(0,2);const acts=['lire','modifier','exécuter'];
+  const person=who===0?C(owner)+' (le propriétaire)':who===1?C(other)+', membre du groupe '+C(grp):C(other)+', qui n\'est pas dans le groupe '+C(grp);
+  const ok=p[who*3+act]!=='-';
+  const line='-'+p+' 1 '+owner+' '+grp+' 2048 nov. 28 14:02 rapport.txt';
+  const r=mkQcm('Voici une ligne de '+C('ls -l')+' :'+PRE(line)+'Est-ce que '+person+' peut <b>'+acts[act]+'</b> ce fichier ?',ok?'Oui':'Non',[ok?'Non':'Oui','Seulement avec sudo','Seulement s\'il est dans le même dossier'],
+    'Les 9 caractères se lisent par blocs de 3 : utilisateur '+C(p.slice(0,3))+', groupe '+C(p.slice(3,6))+', autres '+C(p.slice(6))+'. Ici on regarde le bloc '+['utilisateur','groupe','autres'][who]+', lettre '+'rwx'[act]+'.');return r;});
+const GRPQ=[
+ ['Quelle commande crée un nouveau groupe Unix nommé '+C('musiversal')+' ?','groupadd musiversal',['useradd musiversal','addgroup -u musiversal','chgrp musiversal']],
+ ['Quelle commande ajoute l\'utilisateur '+C('lea')+' au groupe '+C('musiversal')+' sans le retirer de ses autres groupes ?','usermod -aG musiversal lea',['usermod -G musiversal lea','groupadd lea musiversal','chown lea musiversal']],
+ ['Quelle commande donne le groupe '+C('musiversal')+' au dossier '+C('/opt/musiversal')+' ?','chgrp musiversal /opt/musiversal',['chmod g=musiversal /opt/musiversal','groupadd /opt/musiversal','usermod -g musiversal /opt/musiversal']],
+ ['Pour <b>créer un fichier</b> dans un dossier, il faut sur ce dossier les droits :','w et x',['r seulement','x seulement','r et w']],
+ ['Sur un dossier, que permet le droit '+C('x')+' ?','y entrer (cd) et accéder aux fichiers',['exécuter tous les fichiers dedans','lister son contenu','le supprimer']],
+ ['Quelle commande change le propriétaire ET le groupe d\'un fichier ?','chown alice:dev fichier',['chmod alice:dev fichier','chgrp alice dev fichier','usermod alice fichier']],
+ ['Quels droits donner à '+C('/opt/musiversal')+' pour que les membres du groupe y déposent des fichiers, sans rien ouvrir aux autres en écriture ?','chmod 775 (rwxrwxr-x)',['chmod 777','chmod 755','chmod 700']],
+ ['Qui possède les fichiers extraits par '+C('tar x')+' ?','celui qui désarchive',['le créateur de l\'archive','root','le propriétaire du dossier']],
+];
+G('groups','c3','qcm',['groupes'],()=>{const [q,a,d]=pick(GRPQ);return mkQcm(q,a,d,'');});
+
+/* ===== c4 Méta-caractères ===== */
+const GLOBFILES=['tp1.txt','tp2.txt','tp10.txt','notes.md','a.c','main.c','b.c','rapport.pdf','Rapport.txt','data1.csv','data2.csv','image.png','script.sh','run.sh','README','x1','z.txt'];
+const GLOBPAT=['*.txt','?.c','tp?.txt','*[0-9]*','[a-m]*','*.??','[A-Z]*','*.sh','data?.csv','*1*','[rs]*','*.[ch]','???','tp*'];
+G('glob','c4','multi',['globbing'],()=>{
+  let files,pat,re,m;let guard=0;
+  do{files=sample(GLOBFILES,8).sort();pat=pick(GLOBPAT);re=globToRe(pat);m=files.filter(f=>re.test(f));guard++;}while((m.length===0||m.length===files.length)&&guard<50);
+  return Object.assign(mkMulti('Le dossier courant contient exactement :'+PRE(files.join('  '))+'Quels fichiers sont listés par '+C('ls '+pat)+' ? (coche tous les bons)',files,m,
+    C('*')+' = n\'importe quelle suite de caractères (même vide), '+C('?')+' = exactement un caractère, '+C('[...]')+' = un caractère parmi la liste. Le shell remplace le motif par la liste des noms qui correspondent avant de lancer la commande.'),{});});
+G('quotes','c4','out',['guillemets'],()=>{
+  const name=pick(['NOM','X','ville','groupe']),val=pick(['Lennon','42','Montpellier','musiversal']);
+  const t=rint(0,5);let cmd,out,x;
+  if(t===0){cmd='echo "Bonjour $'+name+'"';out='Bonjour '+val;x='Entre guillemets doubles, '+C('$')+' est interprété : la variable est remplacée.';}
+  else if(t===1){cmd="echo 'Bonjour $"+name+"'";out='Bonjour $'+name;x='Entre quotes simples, rien n\'est interprété : on voit le texte tel quel.';}
+  else if(t===2){cmd='echo "Prix : \\$'+name+'"';out='Prix : $'+name;x=C('\\')+' inhibe le méta-caractère qui suit : le '+C('$')+' devient un caractère normal.';}
+  else if(t===3){cmd='echo "${'+name+'}_bak"';out=val+'_bak';x='Les accolades délimitent le nom de la variable : '+C('${'+name+'}')+' puis le texte '+C('_bak')+'.';}
+  else if(t===4){cmd='echo "$'+name+'_bak"';out='';x='Le shell cherche une variable nommée '+C(name+'_bak')+', qui n\'existe pas : elle vaut une chaîne vide. Il fallait écrire '+C('${'+name+'}_bak')+'.';}
+  else{cmd='echo $'+name+'.txt';out=val+'.txt';x='Le point ne fait pas partie d\'un nom de variable, donc le shell s\'arrête à '+C('$'+name)+'.';}
+  return {q:'On a exécuté '+C(name+'='+val)+'. Qu\'affiche :'+PRE(cmd)+(out===''?'':'')+'<span class="hint">Si rien ne s\'affiche (ligne vide), écris « vide ».</span>',check:outCheck(out),answer:out===''?'(ligne vide)':out,expl:x};});
+G('escape','c4','cmd',['echappement'],()=>{
+  const f=pick(['Metallica Sonate 9.mp3','Mon Rapport final.pdf','John Lennon.tar','TP shell 2.txt']),c=pick(['ls','rm','cat']);
+  return {q:'Écris la commande qui fait '+C(c)+' sur le fichier nommé '+C(f)+' (il contient des espaces).',check:s=>sameWords(stripSudo(words(s)),[c,f]),answer:c+" '"+f+"'   (ou "+c+' '+f.replace(/ /g,'\\ ')+')',
+    expl:'Sans protection, l\'espace sépare les arguments : le shell verrait plusieurs fichiers. On protège avec des quotes '+C("'...'")+', des guillemets '+C('"..."')+' ou un '+C('\\')+' devant chaque espace.'};});
+G('chain','c4','out',['enchainement'],()=>{
+  const d=pick(['Projets','dossier_inexistant','tp1','photos']);const exists=Math.random()<0.5;
+  const op=pick([';','&&','||']);
+  const cmd='cd '+d+' '+op+' echo "suite"';
+  let shows;if(op===';')shows=true;else if(op==='&&')shows=exists;else shows=!exists;
+  const out=shows?'suite':'';
+  return {q:'Le dossier '+C(d)+' '+(exists?'<b>existe</b>':'<b>n\'existe pas</b>')+'. Qu\'affiche la commande suivante sur la sortie standard (on ignore le message d\'erreur éventuel) ?'+PRE(cmd)+'<span class="hint">Écris « vide » si rien ne s\'affiche.</span>',check:outCheck(out),answer:out||'(rien)',
+    expl:C(';')+' enchaîne toujours, '+C('&&')+' n\'exécute la suite que si la première commande réussit, '+C('||')+' seulement si elle échoue.'};});
+
+/* ===== c5 Redirections ===== */
+G('redir_write','c5','cmd',['redir-sortie','redir-ajout','redir-erreur','redir-entree','pipe'],()=>{
+  const F=pick(['liste.txt','contenu.txt','inventaire.txt']),D=pick(['/etc','~/Documents','..','/var/log']),L=pick(['notes.txt','rapport.txt','access.log']);
+  const T=[
+    {t:['redir-sortie'],q:'Écris (en écrasant) la liste des fichiers du répertoire courant dans '+C(F)+'.',a:['ls > '+F]},
+    {t:['redir-ajout'],q:'Ajoute <b>à la fin</b> de '+C(F)+' la liste du contenu de '+C(D)+'.',a:['ls '+D+' >> '+F]},
+    {t:['redir-erreur'],q:'Lance '+C("find / -name '*.conf'")+' en envoyant <b>uniquement les erreurs</b> dans '+C('erreurs.log')+'.',a:["find / -name '*.conf' 2> erreurs.log"]},
+    {t:['redir-erreur'],q:'Lance '+C("find / -name '*.conf'")+' en <b>jetant</b> les messages d\'erreur (fichier spécial '+C('/dev/null')+').',a:["find / -name '*.conf' 2> /dev/null"]},
+    {t:['redir-erreur','redir-sortie'],q:'Lance '+C('./build.sh')+' en envoyant la sortie standard <b>et</b> les erreurs dans '+C('build.log')+'.',a:['./build.sh &> build.log','./build.sh > build.log 2>&1']},
+    {t:['redir-entree'],q:'Compte les lignes de '+C(L)+' en le donnant à '+C('wc -l')+' <b>par l\'entrée standard</b>.',a:['wc -l < '+L]},
+    {t:['pipe'],q:'Affiche combien de fichiers et dossiers contient '+C(D)+' (une seule ligne, avec un pipe).',a:['ls '+D+' | wc -l']},
+    {t:['redir-erreur','redir-ajout'],q:'Lance '+C('bash deploy.sh')+' en <b>ajoutant</b> ses erreurs à la fin de '+C('/var/log/musiversal.log')+'.',a:['bash deploy.sh 2>> /var/log/musiversal.log']},
+    {t:['pipe'],q:'Affiche page par page la liste détaillée de '+C(D)+' (pipe vers '+C('less')+').',a:['ls -l '+D+' | less']},
+  ];
+  const k=pick(T);return {tags:k.t,q:k.q+' Écris la commande.',check:acceptWords(k.a),answer:k.a[0],expl:C('>')+' écrase, '+C('>>')+' ajoute, '+C('2>')+' redirige les erreurs, '+C('&>')+' redirige tout, '+C('<')+' alimente l\'entrée standard, '+C('|')+' branche la sortie d\'une commande sur l\'entrée de la suivante.'};});
+G('redir_seq','c5','out',['redir-sortie','redir-ajout'],()=>{
+  const f=pick(['f.txt','journal','out.txt']);const words_=sample(['alpha','bravo','charlie','delta','echo','fox'],4);
+  const n=rint(3,4);let content=[];const lines=[];
+  for(let i=0;i<n;i++){const op=i===0?'>':pick(['>','>>','>>']);const w=words_[i];lines.push('echo '+w+' '+op+' '+f);if(op==='>')content=[w];else content.push(w);}
+  const askCount=Math.random()<0.4;
+  return {q:'On exécute dans l\'ordre :'+PRE(lines.join('\n')+'\n'+(askCount?'wc -l < '+f:'cat '+f))+'Qu\'affiche la dernière commande ?'+(askCount?'':'<span class="hint">Une ligne par ligne affichée.</span>'),multiline:!askCount,
+    check:askCount?(s=>smart(s).trim().split(/\s+/)[0]===String(content.length)):outCheck(content.join('\n')),answer:askCount?String(content.length):content.join('\n'),
+    expl:'Chaque '+C('>')+' vide le fichier avant d\'écrire ; '+C('>>')+' ajoute à la fin. Contenu final : '+content.map(C).join(', ')+'.'};});
+G('redir_screen','c5','qcm',['redir-erreur','redir-sortie'],()=>{
+  const A=pick(['Documents','tp1','src']),B=pick(['inexistant','perdu','fantome']);
+  const R=pick([['',true,true],['> out.txt',false,true],['2> err.txt',true,false],['> out.txt 2> err.txt',false,false],['&> tout.log',false,false],['2> /dev/null',true,false],['| wc -l',false,true]]);
+  const [red,so,se]=R;
+  const opts=['Rien du tout','Seulement le contenu de '+A,'Seulement le message d\'erreur sur '+B,'Le contenu de '+A+' et le message d\'erreur'];
+  let ans;if(red==='| wc -l')ans='Un nombre (le résultat de wc) et le message d\'erreur';else ans=so&&se?opts[3]:so?opts[1]:se?opts[2]:opts[0];
+  const choices=red==='| wc -l'?shuffle([ans,opts[1],opts[2],'Seulement un nombre']):shuffle(opts);
+  return {type:'qcm',q:C(A)+' existe, '+C(B)+' n\'existe pas. Qu\'est-ce qui s\'affiche <b>à l\'écran</b> avec :'+PRE(('ls '+A+' '+B+' '+red).trim()),choices,correct:choices.indexOf(ans),answer:ans,
+    expl:'stdout (canal 1) et stderr (canal 2) sont deux flux séparés. Seul ce qui n\'est pas redirigé arrive à l\'écran. Le pipe '+C('|')+' ne transporte que stdout.'};});
+
+/* ===== c6 Archives ===== */
+G('tar_write','c6','cmd',['tar'],()=>{
+  const D=pick(['Musiversal','plage-j1','tp_shell','photos']);const A=pick(['sauvegarde','archive','rendu','exploitation']);
+  const T=[
+    {q:'Crée l\'archive (non compressée) '+C(A+'.tar')+' contenant le dossier '+C(D)+'.',e:{mode:'c',z:false,archive:A+'.tar',files:[D]},a:'tar cf '+A+'.tar '+D},
+    {q:'Crée l\'archive compressée avec gzip '+C(A+'.tar.gz')+' contenant le dossier '+C(D)+', en affichant les fichiers traités.',e:{mode:'c',z:true,archive:A+'.tar.gz',files:[D]},a:'tar czvf '+A+'.tar.gz '+D,v:true},
+    {q:'Affiche la liste du contenu de '+C(A+'.tar')+' sans l\'extraire.',e:{mode:'t',z:false,archive:A+'.tar',files:[]},a:'tar tf '+A+'.tar'},
+    {q:'Affiche la liste du contenu de l\'archive compressée '+C(A+'.tar.gz')+'.',e:{mode:'t',z:'opt',archive:A+'.tar.gz',files:[]},a:'tar tzf '+A+'.tar.gz'},
+    {q:'Extrais tout le contenu de '+C(A+'.tar')+' dans le répertoire courant.',e:{mode:'x',z:false,archive:A+'.tar',files:[]},a:'tar xf '+A+'.tar'},
+    {q:'Extrais l\'archive compressée '+C(A+'.tar.gz')+' dans le répertoire courant.',e:{mode:'x',z:'opt',archive:A+'.tar.gz',files:[]},a:'tar xzf '+A+'.tar.gz'},
+    {q:'Extrais '+C(A+'.tar')+' directement dans le dossier '+C('/opt/musiversal')+'.',e:{mode:'x',z:false,archive:A+'.tar',files:[],C:'/opt/musiversal'},a:'tar xf '+A+'.tar -C /opt/musiversal'},
+  ];
+  const k=pick(T);const base=tarCheck(k.e);
+  return {q:k.q+' Écris la commande '+C('tar')+'.',check:s=>{if(!base(s))return false;if(k.v){const r=parseTar(s);return r.flags.has('v');}return true;},answer:k.a,
+    expl:'Une seule action parmi '+C('c')+' (créer), '+C('t')+' (lister), '+C('x')+' (extraire) ; '+C('z')+' = gzip ; '+C('v')+' = bavard ; '+C('f')+' doit être suivi du nom de l\'archive. '+C('-C dossier')+' choisit où extraire.'};});
+G('gzip','c6','qcm',['gzip','tar'],()=>{
+  const n=pick(['uneArchive','plage-j1','backup','musique']);
+  const P=[
+    ['Après '+C('gzip '+n+'.tar')+', quels fichiers trouve-t-on ?','seulement '+n+'.tar.gz',[n+'.tar et '+n+'.tar.gz',n+'.gz',n+'.zip']],
+    ['Que produit '+C('gzip -d '+n+'.tar.gz')+' ?',n+'.tar (l\'archive, pas encore désassemblée)',['le dossier '+n+' extrait','une erreur, il faut tar','rien, -d affiche les détails']],
+    ['Quelle option de '+C('gzip')+' affiche la taille compressée et non compressée ?','-l',['-d','-r','-v -s']],
+    ['Que fait '+C('gzip -r docs')+' ?','compresse séparément chaque fichier de l\'arborescence docs',['crée docs.tar.gz','compresse le dossier en un seul fichier','supprime docs']],
+    ['Dans '+C('tar czf '+n+'.tar.gz dossier')+', que veut dire '+C('f')+' ?','l\'argument suivant est le nom de l\'archive',['forcer l\'écrasement','format gzip','fichiers cachés inclus']],
+    ['Quelle différence entre archiver et compresser ?','archiver regroupe plusieurs fichiers en un seul ; compresser réduit la taille',['c\'est la même chose','compresser regroupe, archiver réduit la taille','archiver chiffre les fichiers']],
+    ['Que fait '+C('tar cf - Musiversal')+' ?','écrit l\'archive sur la sortie standard',['crée une archive nommée -','supprime le dossier après archivage','lit l\'archive depuis le clavier']],
+    ['Que fait l\'option '+C('--strip-components=1')+' à l\'extraction ?','retire le premier dossier des chemins extraits',['extrait seulement le premier fichier','supprime l\'archive après','compresse niveau 1']],
+  ];
+  const [q,a,d]=pick(P);const r=mkQcm(q,a,d,'');r.tags=/tar /.test(q)||/strip/.test(q)?['tar']:['gzip'];return r;});
+
+/* ===== c7 Filtres ===== */
+function peopleFile(delim){const rows=sample(PEOPLE,rint(4,6));return {rows,text:rows.map(r=>r.join(delim)).join('\n')};}
+G('cut_out','c7','out',['cut'],()=>{
+  const d=pick([':',',',';']);const {rows,text}=peopleFile(d);const fsel=pick(['1','2','3','4','1,3','2,4','1-2']);
+  const idx=fsel.includes('-')?[0,1]:fsel.split(',').map(x=>+x-1);
+  const out=rows.map(r=>idx.map(i=>r[i]).join(d)).join('\n');
+  return {q:'Fichier '+C('equipe.txt')+' :'+PRE(text)+'Qu\'affiche '+C("cut -d'"+d+"' -f"+fsel+' equipe.txt')+' ?',multiline:true,check:outCheck(out),answer:out,
+    expl:C('-d')+' donne le séparateur, '+C('-f')+' les numéros de champs (à partir de 1). Plusieurs champs sont réaffichés avec le même séparateur.'};});
+G('cut_write','c7','cmd',['cut'],()=>{
+  const d=pick([':',',']);const {text}=peopleFile(d);const k=rint(1,4);const names=['le prénom','l\'âge','la ville','le métier'];
+  return {q:'Fichier '+C('equipe.txt')+' :'+PRE(text)+'Écris la commande qui affiche uniquement <b>'+names[k-1]+'</b> de chaque ligne.',
+    check:s=>{const w=stripSudo(words(s));if(!w||w[0]!=='cut')return false;let dd=null,ff=null,files=[];
+      for(let i=1;i<w.length;i++){const t=w[i];if(t==='-d'){dd=w[++i];}else if(t.startsWith('-d')){dd=t.slice(2);}else if(t==='-f'){ff=w[++i];}else if(t.startsWith('-f')){ff=t.slice(2);}else if(t==='<'){files.push(w[++i]);}else files.push(t);}
+      return dd===d&&ff===String(k)&&files.length===1&&files[0]==='equipe.txt';},
+    answer:"cut -d'"+d+"' -f"+k+' equipe.txt',expl:'Séparateur '+C(d)+', champ n°'+k+'.'};});
+function makeLog(){const n=rint(5,7);const L=[];for(let i=0;i<n;i++){L.push(pick(LOGW)+' '+String(rint(8,18)).padStart(2,'0')+':'+String(rint(0,59)).padStart(2,'0')+' '+pick(MSGS));}return L;}
+G('grep_out','c7','out',['grep'],()=>{
+  let L,w,opt,res,guard=0;
+  do{L=makeLog();w=pick(['ERROR','error','INFO','réseau','ok','WARN']);opt=pick(['-c','-vc','-ic','-c']);
+    const re=new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),opt.includes('i')?'i':'');
+    let m=L.filter(l=>re.test(l));if(opt.includes('v'))m=L.filter(l=>!re.test(l));res=m.length;guard++;}while(guard<20&&(res===0));
+  return {q:'Fichier '+C('app.log')+' :'+PRE(L.join('\n'))+'Qu\'affiche '+C('grep '+opt+' '+w+' app.log')+' ?',check:s=>smart(s).trim()===String(res),answer:String(res),
+    expl:C('-c')+' compte les lignes qui correspondent, '+C('-v')+' inverse la sélection, '+C('-i')+' ignore la casse (majuscules/minuscules).'};});
+G('grep_write','c7','cmd',['grep'],()=>{
+  const F=pick(['documentation.txt','app.log','HOWTO']);const w=pick(['options','error','root','musiversal']);
+  const T=[
+    {q:'Affiche les lignes de '+C(F)+' qui contiennent '+C(w)+'.',o:'',p:w},
+    {q:'Compte les lignes de '+C(F)+' qui contiennent '+C(w)+'.',o:'c',p:w},
+    {q:'Affiche les lignes de '+C(F)+' qui <b>ne</b> contiennent <b>pas</b> '+C(w)+'.',o:'v',p:w},
+    {q:'Affiche les lignes de '+C(F)+' contenant '+C(w)+' sans tenir compte des majuscules.',o:'i',p:w},
+    {q:'Affiche les lignes de '+C(F)+' contenant '+C(w)+', précédées de leur numéro de ligne.',o:'n',p:w},
+    {q:'Affiche les lignes de '+C(F)+' qui <b>commencent</b> par une lettre minuscule.',o:'',p:'^[a-z]'},
+  ];
+  const k=pick(T);const want=new Set(k.o.split('').filter(Boolean));
+  return {q:k.q+' Écris la commande.',check:s=>{const w2=stripSudo(words(s));if(!w2||!['grep','egrep'].includes(w2[0]))return false;const opts=new Set();const rest=[];
+      for(let i=1;i<w2.length;i++){const t=w2[i];if(/^-[a-zA-Z]+$/.test(t)){for(const c of t.slice(1))if(c!=='E')opts.add(c);}else if(t==='<')continue;else rest.push(t);}
+      if(rest.length!==2||rest[1]!==F)return false;if(opts.size!==want.size||[...want].some(x=>!opts.has(x)))return false;
+      if(k.p==='^[a-z]')return ['^[a-z]','^[[:lower:]]'].includes(rest[0]);return rest[0]===k.p;},
+    answer:'grep '+(k.o?'-'+k.o+' ':'')+(k.p.includes('^')?"'"+k.p+"'":k.p)+' '+F,expl:'Forme : '+C('grep [options] motif fichier')+'. '+C('-c')+' compte, '+C('-v')+' inverse, '+C('-i')+' ignore la casse, '+C('-n')+' numérote.'};});
+G('wc','c7','out',['wc'],()=>{
+  const L=sample(['le shell lit la commande','puis il l\'exécute','et affiche le résultat','tout est fichier','vive bash','pipe et filtre','grep cherche des motifs'],rint(3,5));
+  const m=pick(['-l','-w','-l']);const n=m==='-l'?L.length:L.join(' ').split(/\s+/).length;
+  return {q:'Fichier '+C('texte.txt')+' (chaque ligne se termine par un retour à la ligne) :'+PRE(L.join('\n'))+'Quel nombre affiche '+C('wc '+m+' < texte.txt')+' ?',check:s=>smart(s).trim().split(/\s+/)[0]===String(n),answer:String(n),
+    expl:C('wc -l')+' compte les lignes, '+C('wc -w')+' les mots, '+C('wc -c')+' les octets. Avec '+C('<')+', wc n\'affiche pas le nom du fichier.'};});
+G('headtail','c7','out',['head-tail','pipe'],()=>{
+  const items=sample(['banane','kiwi','abricot','mangue','cerise','datte','figue','poire'],rint(5,7));
+  const t=rint(0,3);let cmd,out;
+  if(t===0){const a=rint(2,items.length-1),b=rint(1,Math.min(2,a));cmd='head -n '+a+' fruits.txt | tail -n '+b;out=items.slice(0,a).slice(-b).join('\n');}
+  else if(t===1){cmd='sort fruits.txt | head -n 1';out=items.slice().sort()[0];}
+  else if(t===2){cmd='tail -n 2 fruits.txt';out=items.slice(-2).join('\n');}
+  else{cmd='sort -r fruits.txt | head -n 2';out=items.slice().sort().reverse().slice(0,2).join('\n');}
+  return {q:'Fichier '+C('fruits.txt')+' :'+PRE(items.join('\n'))+'Qu\'affiche '+C(cmd)+' ?',multiline:true,check:outCheck(out),answer:out,
+    expl:C('head -n N')+' garde les N premières lignes, '+C('tail -n N')+' les N dernières, '+C('sort')+' trie (ordre alphabétique), '+C('-r')+' inverse.'};});
+G('sortuniq','c7','out',['head-tail','pipe'],()=>{
+  const base=sample(['Lyon','Paris','Nantes','Lille','Montpellier'],3);const L=[];for(let i=0;i<rint(6,8);i++)L.push(pick(base));
+  const t=rint(0,1);let cmd,out;
+  if(t===0){cmd='sort villes.txt | uniq | wc -l';out=String(new Set(L).size);}else{cmd='grep -c '+base[0]+' villes.txt';out=String(L.filter(x=>x===base[0]).length);}
+  return {q:'Fichier '+C('villes.txt')+' :'+PRE(L.join('\n'))+'Qu\'affiche '+C(cmd)+' ?',check:s=>smart(s).trim()===out,answer:out,expl:C('uniq')+' supprime les doublons <b>consécutifs</b>, d\'où le '+C('sort')+' avant. '+C('grep -c')+' compte les lignes correspondantes.'};});
+
+/* ===== c8 Regex ===== */
+const REGEXSETS=[
+  {p:'^[a-z]',lines:['bonjour','Bonjour','123abc','ok tout va bien','Zut','alpha2']},
+  {p:'[0-9]{3}',lines:['code 12','code 123','A4567','x9y8z7','2026','rien']},
+  {p:'\\.sh$',lines:['deploy.sh','deploy.sh.bak','run.sh','script.csh','backup.SH','a.sh']},
+  {p:'^(chat|chien)',lines:['chat noir','le chat','chien fidèle','chiot','chats','Chat']},
+  {p:'o+k',lines:['ok','oook','k','book','Ok','okay']},
+  {p:'ab*c',lines:['ac','abc','abbbc','abd','a-c','xxabcxx']},
+  {p:'^.{4}$',lines:['bash','zsh','code','a b','12345','tree']},
+  {p:'[^0-9]$',lines:['tp1','tp1.txt','2026','v2.0','fin.','42']},
+  {p:'^[A-Z][a-z]+$',lines:['Alice','alice','ALICE','Bob','Zoé','Ab']},
+  {p:'(err|warn)',lines:['error 42','warning','information','WARN','erreur','ok']},
+];
+G('regex_match','c8','multi',['regex-ere'],()=>{
+  if(Math.random()<0.25){const day=rint(10,19);const L=[];const users=['vberry','mcvill','fiorio','pochard','cseguin'];
+    for(let i=0;i<6;i++){const d=pick([day,day,day+1,day-2]);const h=rint(7,13);L.push(pick(users)+'  pts/'+rint(0,3)+'  Sep '+d+' '+String(h).padStart(2,'0')+':'+String(rint(0,59)).padStart(2,'0'));}
+    const p='Sep '+day+' 0[0-9]:';const m=L.filter(l=>new RegExp(p).test(l));
+    return mkMulti('Extrait de '+C('last')+'. Quelles lignes sont affichées par '+C('egrep "'+p+'"')+' ?',L,m,'On cherche les connexions du '+day+' septembre entre 00h et 09h59 : '+C('0[0-9]')+' = un 0 suivi d\'un chiffre.');}
+  const s=pick(REGEXSETS);const m=s.lines.filter(l=>new RegExp(s.p).test(l));
+  return mkMulti('Quelles lignes sont affichées par '+C("grep -E '"+s.p+"'")+' ? (coche toutes les bonnes)',s.lines,m,
+    C('.')+' un caractère, '+C('*')+' 0 ou plus, '+C('+')+' 1 ou plus, '+C('[...]')+' un caractère de la liste, '+C('[^...]')+' tout sauf, '+C('{n}')+' n fois, '+C('^')+' début, '+C('$')+' fin, '+C('(a|b)')+' a ou b. Attention à la casse.');});
+const REWRITE=[
+  {d:'commencent par une lettre majuscule',pos:['Alice','Zoé est là','Bonjour'],neg:['alice','1Alice',' Bob'],a:'^[A-Z]'},
+  {d:'se terminent par '+C('.sh'),pos:['deploy.sh','a.sh','build.test.sh'],neg:['deploy.sh.bak','deploysh','x.csh'],a:'\\.sh$'},
+  {d:'sont exactement un code postal de 5 chiffres (rien d\'autre sur la ligne)',pos:['34000','75012','00001'],neg:['3400','340000','34 000','a34000'],a:'^[0-9]{5}$'},
+  {d:'contiennent '+C('chat')+' ou '+C('chien'),pos:['mon chat','chien','un chien et un chat'],neg:['chiot','cha t','Chat'],a:'(chat|chien)'},
+  {d:'sont vides',pos:[''],neg:[' ','a','.'],a:'^$'},
+  {d:'ne contiennent que des lettres minuscules (au moins une)',pos:['bash','abc','z'],neg:['Bash','ab1','a b',''],a:'^[a-z]+$'},
+  {d:'sont une heure au format HH:MM (ex. 09:30)',pos:['09:30','23:59','00:00'],neg:['9:30','12h30','123:45','12:3'],a:'^[0-9]{2}:[0-9]{2}$'},
+  {d:'contiennent au moins un chiffre',pos:['tp1','2026','v2.0'],neg:['tp','abc',''],a:'[0-9]'},
+  {d:'commencent par '+C('#')+' (lignes de commentaire)',pos:['# commentaire','#!/bin/bash','#'],neg:['echo # non',' # indenté','a#'],a:'^#'},
+];
+G('regex_write','c8','cmd',['regex-ecrire'],()=>{
+  const t=pick(REWRITE);
+  return {q:'Écris une expression régulière étendue (pour '+C('grep -E')+') qui sélectionne les lignes qui <b>'+t.d+'</b>.<br><span class="hint">Écris seulement le motif. Ex. qui doivent passer : '+t.pos.filter(Boolean).map(C).join(', ')+(t.pos.includes('')?' (ligne vide)':'')+' ; qui ne doivent pas : '+t.neg.filter(Boolean).map(C).join(', ')+'</span>',
+    check:s=>{const p=unquote(s);if(p==='')return false;return t.pos.every(l=>ereTest(p,l)===true)&&t.neg.every(l=>ereTest(p,l)===false);},answer:t.a,
+    expl:'Ton motif est testé sur les exemples positifs et négatifs. Une solution : '+C(t.a)+'.'};});
+const BREQ=[
+  {q:'Un fichier contient la ligne '+C('cseguin ... (3+10:28)')+'. Quelles commandes l\'affichent <b>sans erreur</b> ?',o:['grep "(3+"','egrep "(3+"','grep "\\(3+"','egrep "\\(3+"'],c:['grep "(3+"','egrep "\\(3+"'],x:'En regex basique (grep), '+C('( ) + ? { } |')+' sont des caractères normaux ; en étendue (egrep / grep -E) ils sont spéciaux et il faut un '+C('\\')+' pour les rendre littéraux. '+C('grep "\\(3+"')+' ouvre un groupe jamais fermé : erreur.'},
+  {q:'Avec '+C('grep')+' <b>sans -E</b>, quelles lignes sont sélectionnées par '+C("grep 'a+'")+' ?',o:['a+b','aaa','b+a','abc'],c:['a+b'],x:'En regex basique, '+C('+')+' est un caractère normal : on cherche littéralement « a+ ».'},
+  {q:'Quelles lignes sont sélectionnées par '+C("grep -E 'a+'")+' ?',o:['a+b','aaa','bbb','abc'],c:['a+b','aaa','abc'],x:'En regex étendue, '+C('a+')+' = au moins un a.'},
+  {q:'Quelles commandes cherchent les lignes contenant '+C('3.5')+' avec un vrai point (pas n\'importe quel caractère) ?',o:["grep '3\\.5'","grep '3.5'","grep -E '3\\.5'","grep '3[.]5'"],c:["grep '3\\.5'","grep -E '3\\.5'","grep '3[.]5'"],x:C('.')+' seul veut dire « un caractère quelconque ». On le dé-spécialise avec '+C('\\.')+' ou en le mettant entre crochets.'},
+];
+G('bre_ere','c8','multi',['regex-bre'],()=>{const t=pick(BREQ);return mkMulti(t.q,shuffle(t.o),t.c,t.x);});
+
+/* ===== c9 Processus ===== */
+const PROCQ=[
+  ['Quelle commande liste tes processus avec leur PID ?','ps ux',['ls -p','jobs -all','pid']],
+  ['Quelle combinaison <b>interrompt</b> (arrête) le programme au premier plan ?','Ctrl+C',['Ctrl+Z','Ctrl+D','Ctrl+X']],
+  ['Quelle combinaison <b>suspend</b> le programme au premier plan (il reste en mémoire) ?','Ctrl+Z',['Ctrl+C','Ctrl+S','Ctrl+D']],
+  ['Après un Ctrl+Z, quelle commande relance le programme <b>en arrière-plan</b> ?','bg',['fg','jobs','kill -CONT']],
+  ['Après un Ctrl+Z, quelle commande le ramène <b>au premier plan</b> ?','fg',['bg','ps','top']],
+  ['Comment lancer directement '+C('firefox')+' en arrière-plan pour garder la main sur le terminal ?','firefox &',['bg firefox','firefox --bg','& firefox']],
+  ['Quelle commande liste les tâches lancées depuis le terminal courant (suspendues ou en arrière-plan) ?','jobs',['ps -j','tasks','bg -l']],
+  ['Que fait '+C('kill -9 4242')+' ?','force l\'arrêt immédiat du processus 4242',['suspend le processus 4242','affiche les infos du 4242','tue les 9 premiers processus']],
+  ['Quelle commande affiche les processus sous forme d\'arbre (parents / enfants) ?','pstree',['ps tree','ls -R /proc','top -t']],
+  ['Pourquoi '+C('cd')+' dans un script lancé par '+C('./script.sh')+' ne change pas le dossier de ton terminal ?','le script tourne dans un shell fils, qui a son propre répertoire courant',['cd est interdit dans les scripts','il manque le shebang','il faut chmod +x']],
+  ['Que montre '+C('top')+' ?','les processus en temps réel, triés par usage CPU',['les fichiers les plus gros','les utilisateurs connectés','l\'historique des commandes']],
+];
+G('procqcm','c9','qcm',['processus'],()=>{const [q,a,d]=pick(PROCQ);return mkQcm(q,a,d,'');});
+G('kill','c9','cmd',['processus'],()=>{
+  const progs=shuffle(['firefox','python3 train.py','sleep 3000','bash ./backup.sh','nano notes.txt']).slice(0,4);
+  const pids=progs.map(()=>rint(1200,9800));const k=rint(0,3);const u=pick(USERS);
+  const tbl='USER   PID  %CPU %MEM COMMAND\n'+progs.map((p,i)=>(u.padEnd(6))+' '+String(pids[i]).padEnd(5)+' '+(Math.random()*20).toFixed(1).padStart(4)+' '+(Math.random()*5).toFixed(1).padStart(4)+' '+p).join('\n');
+  const pid=String(pids[k]);
+  return {q:'Sortie de '+C('ps ux')+' :'+PRE(tbl)+'Écris la commande qui termine le processus '+C(progs[k])+'.',check:acceptWords(['kill '+pid,'kill -9 '+pid,'kill -15 '+pid,'kill -TERM '+pid,'kill -KILL '+pid,'kill -SIGTERM '+pid,'kill -SIGKILL '+pid]),answer:'kill '+pid+'   (ou kill -9 '+pid+' pour forcer)',
+    expl:C('kill')+' prend un PID (2e colonne). Sans option il envoie SIGTERM (arrêt propre), '+C('-9')+' force.'};});
+
+/* ===== c10 Variables ===== */
+G('var_out','c10','out',['variables'],()=>{
+  const v1=pick(['5','rouge','lundi']),v2=pick(['7','bleu','mardi']);const t=rint(0,4);let code,out,x;
+  if(t===0){code='a='+v1+'\nb=$a\na='+v2+'\necho $b';out=v1;x=C('b=$a')+' copie la valeur au moment de l\'affectation. Changer '+C('a')+' ensuite ne change pas '+C('b')+'.';}
+  else if(t===1){const n=rint(2,9);code='x='+n+'\nx=$x+1\necho $x';out=n+'+1';x='Sans '+C('$(( ))')+', le shell fait de la concaténation de texte, pas de calcul.';}
+  else if(t===2){const n=rint(2,9);code='x='+n+'\nx=$((x+1))\necho $x';out=String(n+1);x=C('$(( ))')+' fait le calcul arithmétique.';}
+  else if(t===3){code='f=rapport\nmv $f.txt ${f}_'+v1+'.txt\necho ${f}_'+v1+'.txt';out='rapport_'+v1+'.txt';x='Les accolades délimitent le nom de variable.';}
+  else{code='rep=$HOME/projet\necho "$rep/tests"';const u=pick(USERS);code='# l\'utilisateur est '+u+'\n'+code;out='/home/'+u+'/projet/tests';x=C('$HOME')+' vaut le dossier personnel de l\'utilisateur.';}
+  return {q:'Qu\'affiche ce code ?'+PRE(code),check:outCheck(out),answer:out,expl:x};});
+const VARQ=[
+  ['Quelle affectation est correcte en bash ?','x=3',['x = 3','$x=3','x= 3']],
+  ['Que fait '+C('export WORK=$HOME/projet')+' ?','crée la variable et la transmet aux programmes lancés depuis ce shell',['enregistre la variable pour toujours','affiche la valeur de WORK','crée un dossier projet']],
+  ['On tape '+C('V=1')+' puis '+C("bash -c 'echo $V'")+'. Qu\'affiche le second shell ?','une ligne vide (V n\'est pas exportée)',['1','$V','une erreur']],
+  ['Quelle commande affiche toutes les variables d\'environnement ?','env',['echo $ENV','set -x','vars']],
+  ['Pourquoi écrire '+C('cd "${WORK}"')+' plutôt que '+C('cd $WORK')+' ?','pour que la commande marche même si le chemin contient des espaces',['c\'est plus rapide','pour exporter la variable','sinon cd ne lit pas les variables']],
+  ['Que contient '+C('$PATH')+' ?','la liste des dossiers où le shell cherche les commandes',['le chemin du dossier courant','le chemin du shell','le dossier personnel']],
+  ['Que contient '+C('$PWD')+' ?','le répertoire courant (il change à chaque cd)',['le mot de passe','le dossier personnel','le PID du shell']],
+];
+G('var_qcm','c10','qcm',['variables','export'],()=>{const [q,a,d]=pick(VARQ);const r=mkQcm(q,a,d,'');r.tags=/export|bash -c|env/.test(q)?['export']:['variables'];return r;});
+G('array','c10','out',['tableaux'],()=>{
+  const items=sample(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],rint(4,6));
+  const def='mois=('+items.map(x=>'"'+x+'"').join(' ')+')';const t=rint(0,3);let cmd,out;
+  if(t===0){const k=rint(0,items.length-1);cmd='echo ${mois['+k+']}';out=items[k];}
+  else if(t===1){cmd='echo ${#mois[@]}';out=String(items.length);}
+  else if(t===2){cmd='echo ${mois[@]}';out=items.join(' ');}
+  else{const k=rint(1,items.length-1);cmd='mois['+k+']="XXX"\necho ${mois['+k+']} ${mois[0]}';out='XXX '+items[0];}
+  return {q:'Qu\'affiche :'+PRE(def+'\n'+cmd),check:outCheck(out),answer:out,expl:'En bash, le premier élément est à l\'indice <b>0</b>. '+C('${#tab[@]}')+' donne le nombre d\'éléments, '+C('${tab[@]}')+' tous les éléments.'};});
+
+/* ===== c11 sed & substitutions ===== */
+const SEDLINES=['John Lennon.tar','Mon rapport final.pdf','le chat mange le chat','2026-12-02 examen bash','a b c d','tp1 tp2 tp3'];
+G('sed_out','c11','out',['sed'],()=>{
+  const T=[
+    ()=>{const l=pick(SEDLINES);const g=Math.random()<0.5;return {l,s:'s/ /_/'+(g?'g':'')};},
+    ()=>({l:'le chat mange le chat',s:pick(['s/chat/chien/','s/chat/chien/g','s/le/LE/g','s/^le/Le/'])}),
+    ()=>({l:'tp1 tp2 tp3',s:pick(['s/tp/TP/','s/tp/TP/g','s/[0-9]/#/g','s/[0-9]/#/'])}),
+    ()=>({l:'module1.sh',s:pick(['s#^#/opt/musiversal/bin/#','s/\\.sh$/.bak/','s/module/mod/'])}),
+    ()=>({l:'2026-12-02 examen bash',s:pick(['s/-/\\//g','s/-/\\//','s/bash/shell/','s/$/ !/'])}),
+  ];
+  const t=pick(T)();const sc=parseSedScript(t.s);const out=sedApply(t.l,sc,false);
+  return {q:'Qu\'affiche :'+PRE('echo "'+t.l+'" | sed \''+t.s+'\''),check:outCheck(out),answer:out,expl:'Sans '+C('g')+', sed ne remplace que la <b>première</b> occurrence de chaque ligne ; avec '+C('g')+', toutes. Le séparateur peut être '+C('/')+' ou un autre caractère comme '+C('#')+' (pratique pour les chemins). '+C('^')+' = début de ligne, '+C('$')+' = fin.'};});
+G('sed_write','c11','cmd',['sed'],()=>{
+  const T=[
+    ()=>{const a=pick(['chat','erreur','http']),b=pick(['chien','warning','https']);const L=['le '+a+' et le '+a,'pas de mot ici',a];return {q:'Affiche le contenu de '+C('texte.txt')+' en remplaçant <b>toutes</b> les occurrences de '+C(a)+' par '+C(b)+' (sans modifier le fichier).',o:{lines:L,expected:L.map(l=>l.split(a).join(b)),file:'texte.txt'},a:"sed 's/"+a+'/'+b+"/g' texte.txt"};},
+    ()=>{const a=pick(['localhost','8080','debug']),b=pick(['srv-prod','80','info']);const L=['host='+a,'# '+a+' '+a,'rien'];return {q:'Modifie <b>directement dans le fichier</b> '+C('app.cfg')+' : remplace toutes les occurrences de '+C(a)+' par '+C(b)+'.',o:{lines:L,expected:L.map(l=>l.split(a).join(b)),file:'app.cfg',inplace:true},a:"sed -i 's/"+a+'/'+b+"/g' app.cfg"};},
+    ()=>{const L=['John Lennon.tar','a b c','sans_espace'];return {q:'La variable '+C('f')+' contient un nom de fichier. Écris le pipeline qui affiche ce nom avec <b>tous</b> les espaces remplacés par des '+C('_')+'.',o:{lines:L,expected:L.map(l=>l.replace(/ /g,'_')),pipe:true},a:'echo "$f" | sed \'s/ /_/g\''};},
+    ()=>{const L=['module1.sh','module2.sh','player.sh'];return {q:'Dans '+C('modules.cfg')+' chaque ligne est un nom de module (ex. '+C('module1.sh')+'). Ajoute en place le préfixe '+C('/opt/musiversal/bin/')+' au début de chaque ligne.',o:{lines:L,expected:L.map(l=>'/opt/musiversal/bin/'+l),file:'modules.cfg',inplace:true},a:"sed -i 's#^#/opt/musiversal/bin/#' modules.cfg",tags:['sed','tp-deploiement']};},
+  ];
+  const t=pick(T)();return {tags:t.tags||['sed'],q:t.q+' Écris la commande.',check:sedCheck(t.o),answer:t.a,
+    expl:'Forme : '+C("sed 's/motif/remplacement/g' fichier")+'. '+C('-i')+' modifie le fichier en place. Ta commande est testée sur des lignes d\'exemple.'};});
+G('subst','c11','out',['substitution-commande'],()=>{
+  const t=rint(0,3);let code,out,x;
+  if(t===0){const files=sample(['a.txt','b.sh','c.md','d.csv','e.png','f.c','g.h'],rint(3,6));code='# ls affiche : '+files.join(' ')+'\necho "Il y a $(ls | wc -l) fichiers"';out='Il y a '+files.length+' fichiers';x=C('$(...)')+' exécute la commande dans un shell fils et la remplace par son résultat.';}
+  else if(t===1){const f=pick(['John Lennon.tar','Mon Rapport.pdf','TP shell 1.sh']);code='f="'+f+'"\nnouveau="$(echo "$f" | sed \'s/ /_/g\')"\necho "$nouveau"';out=f.replace(/ /g,'_');x='La substitution capture la sortie de '+C('sed')+' dans la variable.';}
+  else if(t===2){const n=rint(2,6),m=rint(2,6);code='a='+n+'\nb='+m+'\nres=$((a*b))\necho "res=$res"';out='res='+(n*m);x=C('$(( ))')+' calcule ; dans les doubles parenthèses le '+C('$')+' devant les variables est facultatif.';}
+  else{const L=rint(2,5);code='# app.log contient '+L+' lignes avec ERROR\nnb=$(grep -c ERROR app.log)\necho "$nb erreurs"';out=L+' erreurs';x='La sortie de '+C('grep -c')+' est stockée dans '+C('nb')+'.';}
+  return {q:'Qu\'affiche :'+PRE(code),check:outCheck(out),answer:out,expl:x};});
+G('arith','c11','out',['arithmetique'],()=>{
+  const a=rint(5,20),b=rint(2,6),c=rint(2,5);const T=[['a+b*c',a+b*c],['(a+b)*c',(a+b)*c],['a/b',Math.trunc(a/b)],['a%b',a%b],['a-b-c',a-b-c],['a*b/c',Math.trunc(a*b/c)]];const [e,v]=pick(T);
+  return {q:'Qu\'affiche :'+PRE('a='+a+'; b='+b+'; c='+c+'\necho $(('+e+'))'),check:s=>smart(s).trim()===String(v),answer:String(v),expl:'Calcul entier : '+C('/')+' est une division entière (on tronque), '+C('%')+' le reste. Priorités habituelles.'};});
+G('subst_qcm','c11','qcm',['substitution-commande','arithmetique'],()=>{const P=[
+  ['Que se passe-t-il si on tape seul sur une ligne : '+C('$((1+2))')+' ?','erreur « 3: command not found »',['affiche 3','ne fait rien','affiche 1+2']],
+  ['Que fait '+C('$(commande)')+' ?','lance la commande dans un shell fils et se remplace par sa sortie',['lance la commande en arrière-plan','crée une variable nommée commande','exécute commande en root']],
+  ['Quelle écriture range le nombre de fichiers du dossier courant dans '+C('n')+' ?','n=$(ls | wc -l)',['n=ls | wc -l','n=$((ls | wc -l))','$n=$(ls | wc -l)']],
+  ['Comment calculer '+C('x+1')+' et le ranger dans '+C('x')+' ?','x=$((x+1))',['x=$x+1','x=$(x+1)','$x=$x+1']],
+];const [q,a,d]=pick(P);const r=mkQcm(q,a,d,'');r.tags=/\(\(/.test(a+q)?['arithmetique']:['substitution-commande'];return r;});
+
+/* ===== c12 Scripts ===== */
+G('args','c12','out',['arguments'],()=>{
+  const pool=['photo','bash','Lyon','42','tp1','"mon fichier"','x'];const args=sample(pool,rint(2,4));
+  const real=args.map(a=>a.replace(/"/g,''));const t=rint(0,4);let line,out;
+  if(t===0){line='echo $#';out=String(real.length);}else if(t===1){line='echo $1';out=real[0];}
+  else if(t===2){line='echo "$2-$1"';out=real[1]+'-'+real[0];}else if(t===3){line='echo $0';out='./infos.sh';}
+  else{line='echo "$@"';out=real.join(' ');}
+  return {q:'Le script '+C('infos.sh')+' contient :'+PRE('#!/bin/bash\n'+line)+'On le lance avec '+C('./infos.sh '+args.join(' '))+'. Qu\'affiche-t-il ?',check:outCheck(out),answer:out,
+    expl:C('$1')+', '+C('$2')+'… = arguments, '+C('$#')+' = leur nombre, '+C('$@')+' = tous, '+C('$0')+' = le nom du script tel qu\'il a été lancé. Un argument entre guillemets compte pour un seul.'};});
+G('if_file','c12','out',['test'],()=>{
+  const objs={'Projets':'d','notes.txt':'f','fantome':'n'};const T=pick(Object.keys(objs));
+  const v=rint(0,2);let code,out;const k=objs[T];
+  if(v===0){code='if [ -f '+T+' ]; then\n  echo "fichier"\nelif [ -d '+T+' ]; then\n  echo "dossier"\nelse\n  echo "absent"\nfi';out=k==='f'?'fichier':k==='d'?'dossier':'absent';}
+  else if(v===1){code='if [ ! -e '+T+' ]; then\n  echo "à créer"\nelse\n  echo "existe déjà"\nfi';out=k==='n'?'à créer':'existe déjà';}
+  else{code='if [ -d '+T+' ] && [ -w '+T+' ]; then\n  echo "ok"\nelse\n  echo "non"\nfi';out=k==='d'?'ok':'non';}
+  return {q:'Dans le dossier courant : '+C('Projets')+' est un dossier (droits rwx pour toi), '+C('notes.txt')+' est un fichier, '+C('fantome')+' n\'existe pas. Qu\'affiche :'+PRE(code),check:outCheck(out),answer:out,
+    expl:C('-e')+' existe, '+C('-f')+' est un fichier ordinaire, '+C('-d')+' est un dossier, '+C('-w')+' est modifiable, '+C('!')+' inverse. Toujours des espaces autour des crochets.'};});
+G('if_num','c12','out',['test-operateurs'],()=>{
+  const n=rint(1,20),k=rint(5,15);const op=pick([['-gt',(a,b)=>a>b],['-lt',(a,b)=>a<b],['-eq',(a,b)=>a===b],['-ge',(a,b)=>a>=b],['-ne',(a,b)=>a!==b],['-le',(a,b)=>a<=b]]);
+  const ok=op[1](n,k);const code='n='+n+'\nif [ $n '+op[0]+' '+k+' ]; then\n  echo "A"\nelse\n  echo "B"\nfi';
+  return {q:'Qu\'affiche :'+PRE(code),check:outCheck(ok?'A':'B'),answer:ok?'A':'B',expl:C('-eq')+' =, '+C('-ne')+' ≠, '+C('-lt')+' <, '+C('-le')+' ≤, '+C('-gt')+' >, '+C('-ge')+' ≥ (comparaisons d\'entiers). '+C('=')+' compare des chaînes.'};});
+G('testop','c12','qcm',['test-operateurs'],()=>{const P=[
+  ['Quel test vérifie que '+C('$n')+' est strictement supérieur à 10 ?','[ $n -gt 10 ]',['[ $n > 10 ]','[$n -gt 10]','[ $n -ge 10 ]']],
+  ['Quel test vérifie que le script a reçu au moins un argument ?','[ $# -gt 0 ]',['[ $1 -gt 0 ]','[ $# = "" ]','[ $@ -eq 1 ]']],
+  ['Quel test vérifie que '+C('$1')+' est un dossier existant ?','[ -d "$1" ]',['[ -f "$1" ]','[ -e $1 -f ]','[ "$1" = dossier ]']],
+  ['Quel test vérifie que deux chaînes '+C('$a')+' et '+C('$b')+' sont égales ?','[ "$a" = "$b" ]',['[ $a -eq $b ]','[ "$a" == "$b" ] -s','[ $a=$b ]']],
+  ['Quel test vérifie que le fichier '+C('config.cfg')+' n\'existe pas ?','[ ! -e config.cfg ]',['[ -e ! config.cfg ]','[ -n config.cfg ]','! [ -d config.cfg ] -e']],
+  ['Pourquoi '+C('[$n -eq 0]')+' provoque une erreur ?','il manque les espaces autour des crochets',['-eq n\'existe pas','il faut des guillemets autour de 0','il faut écrire $(n)']],
+  ['Dans un test, que signifie '+C('-a')+' entre deux conditions ?','et',['ou','non','alors']],
+];const [q,a,d]=pick(P);return mkQcm(q,a,d,'');});
+G('for','c12','out',['for'],()=>{
+  const t=rint(0,2);let code,out;
+  if(t===0){const L=sample([1,2,3,4,5,6,7],rint(3,4)).sort((a,b)=>a-b);const k=rint(2,5);code='for i in '+L.join(' ')+'; do\n  echo $((i*'+k+'))\ndone';out=L.map(i=>i*k).join('\n');}
+  else if(t===1){const files=sample(['a.txt','b.txt','c.md','notes.txt','run.sh','z.txt'],5).sort();const m=files.filter(f=>/\.txt$/.test(f));code='# ls affiche : '+files.join(' ')+'\nn=0\nfor f in *.txt; do\n  n=$((n+1))\ndone\necho $n';out=String(m.length);}
+  else{const L=sample(['rouge','vert','bleu','noir'],3);code='for c in '+L.join(' ')+'\ndo\n  echo "couleur: $c"\ndone';out=L.map(c=>'couleur: '+c).join('\n');}
+  return {q:'Qu\'affiche :'+PRE(code),multiline:true,check:outCheck(out),answer:out,expl:'La variable de boucle prend successivement chaque valeur de la liste (ou chaque nom de fichier produit par le motif '+C('*.txt')+').'};});
+G('while','c12','out',['while'],()=>{
+  const a=rint(0,3),N=rint(8,20),s=rint(2,5);let i=a,c=0;while(i<N){i+=s;c++;}
+  const ask=rint(0,1);const code='i='+a+'\nc=0\nwhile [ $i -lt '+N+' ]; do\n  i=$((i+'+s+'))\n  c=$((c+1))\ndone\necho '+(ask?'$c':'$i');
+  const out=String(ask?c:i);
+  return {q:'Qu\'affiche :'+PRE(code),check:s2=>smart(s2).trim()===out,answer:out,expl:'On répète tant que la condition est vraie : i passe par '+(()=>{let j=a,arr=[a];while(j<N){j+=s;arr.push(j);}return arr.join(', ');})()+'.'};});
+G('func','c12','out',['fonctions'],()=>{
+  const t=rint(0,2);let code,out;
+  if(t===0){const a=pick(['Lennon','bash','Lyon']),b=pick(['John','zsh','Paris']);code='inverse() { echo "$2 $1"; }\ninverse '+a+' '+b;out=b+' '+a;}
+  else if(t===1){const n=rint(2,9);code='double() {\n  echo $(( $1 * 2 ))\n}\nr=$(double '+n+')\necho "r=$r"';out='r='+(n*2);}
+  else{code='salut() { echo "Salut $1, tu as $# arguments"; }\nsalut Adrien bash zsh';out='Salut Adrien, tu as 3 arguments';}
+  return {q:'Qu\'affiche :'+PRE(code),check:outCheck(out),answer:out,expl:'Dans une fonction, '+C('$1')+', '+C('$2')+', '+C('$#')+' désignent les arguments <b>de la fonction</b>. La fonction s\'exécute dans le shell courant (pas de shell fils).'};});
+G('status','c12','out',['statut-retour','enchainement'],()=>{
+  const t=rint(0,3);let code,out,x;
+  if(t===0){const a=rint(1,9),b=rint(1,9);code='[ '+a+' -gt '+b+' ]\necho $?';out=a>b?'0':'1';x=C('$?')+' vaut 0 si la dernière commande a réussi (condition vraie), autre chose sinon.';}
+  else if(t===1){const has=Math.random()<0.5;code='# app.log '+(has?'contient':'ne contient pas')+' le mot ERROR\ngrep -q ERROR app.log\necho $?';out=has?'0':'1';x='grep renvoie 0 s\'il trouve, 1 sinon. '+C('-q')+' = silencieux.';}
+  else if(t===2){const ok=Math.random()<0.5;code='# le dossier build '+(ok?'existe':'n\'existe pas')+'\ncd build && echo "entré" || echo "échec"';out=ok?'entré':'échec';x=C('&&')+' si succès, '+C('||')+' si échec.';}
+  else{code='true; echo $?\nfalse; echo $?';out='0\n1';x=C('true')+' réussit toujours (0), '+C('false')+' échoue toujours (1).';}
+  return {q:'Qu\'affiche (sur la sortie standard) :'+PRE(code),multiline:t===3,check:outCheck(out),answer:out,expl:x};});
+const SCRQ=[
+  ['À quoi sert la première ligne '+C('#!/usr/bin/env bash')+' ?','indiquer quel interpréteur doit exécuter le script',['c\'est un commentaire sans effet','déclarer les variables d\'environnement','rendre le script exécutable']],
+  [''+C('./sauve.sh')+' répond « Permission denied ». Que faire ?','chmod +x sauve.sh',['sudo ./sauve.sh','export sauve.sh','source +x sauve.sh']],
+  ['Pourquoi taper '+C('./sauve.sh')+' et pas juste '+C('sauve.sh')+' ?','le dossier courant n\'est pas dans $PATH',['sauve.sh est un mot réservé','le ./ rend le script exécutable','pour l\'exécuter en root']],
+  ['Quelle commande lit une ligne au clavier et la range dans '+C('nom')+' ?','read nom',['input nom','echo $nom','get nom']],
+  ['Comment le script peut-il signaler une erreur à l\'appelant ?','exit 1',['return -1','echo erreur','stop 1']],
+  ['Que fait '+C('source script.sh')+' (ou '+C('. script.sh')+') ?','exécute le script dans le shell courant',['rend le script exécutable','affiche le code source','exécute le script dans un shell fils']],
+  ['Quel caractère commence un commentaire dans un script ?','#',['//','--',';']],
+  ['Dans un script, que contient '+C('$?')+' juste après une commande ?','son code de retour (0 = succès)',['son PID','le nombre d\'arguments','sa sortie standard']],
+];
+G('scriptqcm','c12','qcm',['shebang-execution'],()=>{const [q,a,d]=pick(SCRQ);return mkQcm(q,a,d,'');});
+const FILLS=[
+  {code:'#!/bin/bash\nif [ ____ -eq 0 ]; then\n  echo "Usage : $0 dossier"\n  exit 1\nfi',a:['$#'],h:'le nombre d\'arguments',t:['arguments']},
+  {code:'#!/bin/bash\nif [ ! ____ "$1" ]; then\n  echo "Erreur : $1 n\'est pas un dossier"\n  exit 1\nfi\ndu -h "$1" | tail -1 | cut -f1',a:['-d'],h:'le test « est un dossier »',t:['test']},
+  {code:'#!/bin/bash\n# renomme tous les fichiers en remplaçant les espaces\nfor f in *; do\n  mv "$f" "$(echo "$f" | sed ____)"\ndone',a:["'s/ /_/g'",'"s/ /_/g"','s/ /_/g'],h:'le script sed',t:['sed','for']},
+  {code:'#!/bin/bash\ni=1\nwhile [ $i ____ 10 ]; do\n  echo $i\n  i=$((i+1))\ndone\n# affiche 1 à 10',a:['-le'],h:'l\'opérateur de comparaison',t:['while','test-operateurs']},
+  {code:'#!/bin/bash\necho -n "Nom du fichier : "\n____ fichier\ncat "$fichier"',a:['read'],h:'la commande qui lit au clavier',t:['shebang-execution']},
+  {code:'#!/bin/bash\nnb=____\necho "Il y a $nb fichiers .txt"',a:['$(ls *.txt | wc -l)','$(ls -1 *.txt | wc -l)','`ls *.txt | wc -l`'],h:'une substitution de commande qui compte',t:['substitution-commande']},
+  {code:'#!/bin/bash\nfor f in ____; do\n  cp "$f" ~/SVG/\ndone\n# copie tous les .sh du dossier courant',a:['*.sh'],h:'le motif',t:['for','globbing']},
+  {code:'#!/bin/bash\n# taille occupée par le dossier passé en argument\ndu -h ____ | tail -1 | cut -f1',a:['$1','"$1"'],h:'le premier argument',t:['arguments']},
+];
+G('fill','c12','cmd',['arguments','test','for','while'],()=>{const f=pick(FILLS);
+  return {tags:f.t,q:'Complète le trou '+C('____')+' ('+f.h+') :'+PRE(f.code),check:s=>{const x=smart(s).trim();return f.a.some(a=>a===x||sameWords(words(a),words(x)));},answer:f.a[0],expl:'Réponse attendue : '+C(f.a[0])+'.'};});
+
+/* ===== c13 Config shell ===== */
+const CFGQ=[
+  ['Comment créer l\'alias '+C('ll')+' pour '+C('ls -l')+' en bash ?',"alias ll='ls -l'",["alias ll = 'ls -l'","alias 'ls -l'=ll","export ll='ls -l'"]],
+  ['Que fait la commande '+C('alias')+' sans argument ?','liste les alias définis',['supprime tous les alias','crée un alias vide','affiche les variables']],
+  ['Après avoir modifié '+C('~/.bashrc')+', comment l\'appliquer au terminal ouvert ?','source ~/.bashrc',['chmod +x ~/.bashrc','export ~/.bashrc','./bashrc']],
+  ['Où mettre un '+C('export')+' ou un alias pour qu\'il existe dans chaque nouveau terminal ?','dans ~/.bashrc',['dans /tmp/bashrc','dans le dossier courant','nulle part, c\'est automatique']],
+  ['Comment ajouter '+C('~/scripts')+' au PATH sans perdre les dossiers existants ?','export PATH="$PATH:$HOME/scripts"',['export PATH="$HOME/scripts"','PATH = $PATH:~/scripts','export $PATH=$PATH:~/scripts']],
+  ['Dans '+C('PS1')+', que vaut '+C('\\W')+' ?','le nom du dossier courant seul',['le chemin complet du dossier courant','le nom d\'utilisateur','le nom de la machine']],
+  ['Dans '+C('PS1')+', que vaut '+C('\\u')+' ?','le nom de l\'utilisateur',['l\'heure','le nom de la machine','le dossier courant']],
+  ['Pourquoi utiliser un fichier de configuration (ex. '+C('~/.nanorc')+') plutôt qu\'une variable d\'environnement ?','pour ne pas polluer l\'environnement de tous les programmes',['c\'est plus rapide','les variables sont limitées à 10','nano ne lit pas les variables']],
+];
+G('cfgqcm','c13','qcm',['alias','bashrc'],()=>{const [q,a,d]=pick(CFGQ);const r=mkQcm(q,a,d,'');r.tags=/alias/.test(q)?['alias']:/PS1/.test(q)?['ps1']:['bashrc'];return r;});
+G('ps1','c13','out',['ps1'],()=>{
+  const u=pick(USERS),h=pick(['pc12','lame07','i17']),home='/home/'+u;const cwd=pick([home+'/Cours',home+'/Projets/web','/etc/systemd',home]);
+  const fmt=pick(['[\\u@\\h \\W]$ ','\\u:\\w> ','\\h \\W> ','[\\u] \\w $ ']);
+  const w=cwd.startsWith(home)?'~'+cwd.slice(home.length):cwd;const W=cwd===home?'~':cwd.split('/').pop();
+  const out=fmt.replace(/\\u/g,u).replace(/\\h/g,h).replace(/\\w/g,w).replace(/\\W/g,W);
+  return {q:'Utilisateur '+C(u)+' sur la machine '+C(h)+', dans '+C(cwd)+'. Avec '+C("PS1='"+fmt+"'")+', quel prompt s\'affiche ?',check:s=>smart(s).trim().replace(/\s+/g,' ')===out.trim(),answer:out.trim(),
+    expl:C('\\u')+' utilisateur, '+C('\\h')+' machine, '+C('\\w')+' chemin complet (avec ~ pour le dossier perso), '+C('\\W')+' dernier dossier seulement.'};});
+G('alias_write','c13','cmd',['alias','bashrc'],()=>{
+  const T=[
+    (()=>{const n=pick(['la','ll','lt']),c={la:'ls -a',ll:'ls -l',lt:'ls -lt'}[n];return {t:['alias'],q:'Crée l\'alias '+C(n)+' qui lance '+C(c)+'.',a:["alias "+n+"='"+c+"'"]};}),
+    (()=>({t:['path'],q:'Ajoute le dossier '+C('$HOME/scripts')+' à la fin du PATH (variable exportée).',a:['export PATH="$PATH:$HOME/scripts"','export PATH=$PATH:$HOME/scripts','export PATH="$PATH:~/scripts"','export PATH=$PATH:~/scripts','PATH="$PATH:$HOME/scripts"','PATH=$PATH:$HOME/scripts','export PATH="${PATH}:${HOME}/scripts"']})),
+    (()=>({t:['bashrc'],q:'Recharge ton fichier '+C('~/.bashrc')+' dans le terminal courant.',a:['source ~/.bashrc','. ~/.bashrc','source $HOME/.bashrc','. $HOME/.bashrc']})),
+    (()=>{const n=pick(['WORK','PROJET']);return {t:['export'],q:'Crée la variable d\'environnement '+C(n)+' qui vaut '+C('$HOME/project1/tests')+' et rends-la visible des programmes lancés.',a:['export '+n+'=$HOME/project1/tests','export '+n+'="$HOME/project1/tests"','export '+n+'=~/project1/tests']};}),
+  ];
+  const k=pick(T)();return {tags:k.t,q:k.q+' Écris la commande.',check:acceptWords(k.a),answer:k.a[0],expl:'Pas d\'espace autour du '+C('=')+' dans une affectation ou un alias.'};});
+
+/* ===== c14 Réseau & systemd ===== */
+const NETQ=[
+  ['Quelle commande ouvre une session sur la machine '+C('srv-prod')+' avec le compte '+C('ops')+' ?','ssh ops@srv-prod',['scp ops@srv-prod','ssh srv-prod@ops','curl ops@srv-prod']],
+  ['Quelle commande génère une paire de clés SSH ?','ssh-keygen -t ed25519',['ssh-copy -new','ssh --keygen','openssl ssh']],
+  ['Sur le serveur, dans quel fichier ajoute-t-on ta clé <b>publique</b> ?','~/.ssh/authorized_keys',['~/.ssh/id_ed25519','~/.ssh/config','/etc/passwd']],
+  ['Que permet le fichier '+C('~/.ssh/config')+' ?','définir des raccourcis (Host) avec machine, utilisateur et clé',['stocker les mots de passe','lister les machines du réseau','configurer le pare-feu']],
+  ['Quelle option de '+C('ssh')+' choisit une clé privée précise ?','-i',['-k','-p','-c']],
+  ['Quelle option de '+C('curl')+' enregistre la page dans un fichier choisi ?','-o fichier',['-s fichier','> -f fichier','-d fichier']],
+  ['Quelle option de '+C('curl')+' affiche seulement l\'en-tête HTTP ?','-I',['-H','-o','-L']],
+  ['À quoi sert '+C('ping srv-prod')+' ?','vérifier que la machine répond et mesurer le temps de réponse',['ouvrir une session','copier des fichiers','tester le DNS uniquement']],
+  ['Où mettre les fichiers '+C('.service')+' et '+C('.timer')+' d\'un utilisateur ?','~/.config/systemd/user/',['/etc/cron.d/','~/.bashrc','/var/log/systemd/']],
+  ['Après avoir créé ou modifié un fichier d\'unité, quelle commande faut-il lancer ?','systemctl --user daemon-reload',['systemctl --user restart','source ~/.config/systemd','systemctl reboot']],
+  ['Quelle commande active ET démarre tout de suite '+C('backup.timer')+' ?','systemctl --user enable --now backup.timer',['systemctl --user start backup.service','systemctl enable backup','systemctl --user run backup.timer']],
+  ['Que lance un timer systemd ?','le service du même nom, aux moments prévus',['un script à chaque connexion','tous les services de l\'utilisateur','une commande au démarrage seulement']],
+  ['À quoi sert le « linger » d\'un utilisateur systemd ?','laisser ses services tourner après sa déconnexion',['limiter le CPU','retarder le démarrage','journaliser les erreurs']],
+  ['Quelle commande calcule l\'empreinte MD5 d\'un fichier ?','md5sum fichier',['sha md5 fichier','hash -5 fichier','cksum -md5']],
+  ['Comment vérifier des fichiers à partir d\'une liste d\'empreintes '+C('archive.md5')+' ?','md5sum -c archive.md5',['md5sum archive.md5','md5sum --check-all','diff archive.md5']],
+  ['Que fait '+C('scp projet.tar igco19.isim.intra:.')+' ?','copie projet.tar dans ton dossier perso sur igco19, avec ton login actuel',['télécharge projet.tar depuis igco19','copie vers /','ouvre une session sur igco19']],
+];
+G('netqcm','c14','qcm',['ssh','scp','curl','systemd','md5'],()=>{const [q,a,d]=pick(NETQ);const r=mkQcm(q,a,d,'');
+  r.tags=/systemd|timer|linger|systemctl|unité/.test(q+a)?['systemd']:/md5/i.test(q+a)?['md5']:/curl|ping/.test(q)?['curl']:/scp/.test(q)?['scp']:['ssh'];return r;});
+G('scp_write','c14','cmd',['scp'],()=>{
+  const u=pick(USERS),h=pick(HOSTS);const f=pick(['projet.tar','rapport.pdf','deploy.sh']),d=pick(['site','photos','Musiversal']);
+  const T=[
+    {q:'Copie le fichier local '+C(f)+' dans ton dossier personnel sur '+C(h)+' (compte '+C(u)+').',a:['scp '+f+' '+u+'@'+h+':','scp '+f+' '+u+'@'+h+':.','scp '+f+' '+u+'@'+h+':~','scp '+f+' '+u+'@'+h+':~/','scp '+f+' '+u+'@'+h+':/home/'+u,'scp '+f+' '+u+'@'+h+':/home/'+u+'/']},
+    {q:'Copie le <b>dossier</b> local '+C(d)+' dans '+C('/var/www/')+' sur '+C(h)+' (compte '+C(u)+').',a:['scp -r '+d+' '+u+'@'+h+':/var/www/','scp -r '+d+' '+u+'@'+h+':/var/www','scp -r '+d+'/ '+u+'@'+h+':/var/www/']},
+    {q:'Récupère le fichier distant '+C('/tmp/'+f)+' de '+C(h)+' (compte '+C(u)+') dans le dossier courant local.',a:['scp '+u+'@'+h+':/tmp/'+f+' .','scp '+u+'@'+h+':/tmp/'+f+' ./','scp '+u+'@'+h+':/tmp/'+f+' ./'+f]},
+  ];
+  const k=pick(T);return {q:k.q+' Écris la commande.',check:acceptWords(k.a),answer:k.a[0],expl:'Forme : '+C('scp [-r] source destination')+', chaque côté distant s\'écrit '+C('login@machine:chemin')+'. '+C('-r')+' pour un dossier.'};});
+G('ssh_write','c14','cmd',['ssh','curl','systemd'],()=>{
+  const u=pick(['ops','root',...USERS.slice(0,3)]),h=pick(HOSTS);const t=pick(['backup','nettoyage','sync']);
+  const T=[
+    {t:['ssh'],q:'Depuis ton poste, exécute <b>uniquement</b> '+C('ls /opt')+' sur '+C(h)+' (compte '+C(u)+'), la main revenant tout de suite à ton shell local.',a:['ssh '+u+'@'+h+' ls /opt',"ssh "+u+"@"+h+" 'ls /opt'"]},
+    {t:['ssh'],q:'Connecte-toi à '+C(h)+' (compte '+C(u)+') avec la clé privée '+C('~/.ssh/id_pro')+'.',a:['ssh -i ~/.ssh/id_pro '+u+'@'+h,'ssh '+u+'@'+h+' -i ~/.ssh/id_pro']},
+    {t:['curl'],q:'Télécharge la page '+C('http://htmlbordel.fr/creer-une-page-html/')+' dans le fichier '+C('page.html')+'.',a:['curl -o page.html http://htmlbordel.fr/creer-une-page-html/','curl http://htmlbordel.fr/creer-une-page-html/ -o page.html','curl http://htmlbordel.fr/creer-une-page-html/ > page.html','curl --output page.html http://htmlbordel.fr/creer-une-page-html/','curl http://htmlbordel.fr/creer-une-page-html/ --output page.html']},
+    {t:['systemd'],q:'Active et démarre immédiatement le timer utilisateur '+C(t+'.timer')+'.',a:['systemctl --user enable --now '+t+'.timer','systemctl enable --user --now '+t+'.timer','systemctl --user --now enable '+t+'.timer']},
+    {t:['systemd'],q:'Arrête le timer utilisateur '+C(t+'.timer')+'.',a:['systemctl --user stop '+t+'.timer','systemctl stop --user '+t+'.timer']},
+    {t:['systemd'],q:'Fais relire à systemd tes fichiers d\'unités utilisateur après une modification.',a:['systemctl --user daemon-reload']},
+  ];
+  const k=pick(T);return {tags:k.t,q:k.q+' Écris la commande.',check:acceptWords(k.a),answer:k.a[0],expl:'Réponse type : '+C(k.a[0])+'.'};});
+
+/* ===== c15 TP MusiV ===== */
+const TPQ=[
+  ['Dans '+C('tar xf - -C /opt/musiversal')+', que signifie le '+C('-')+' après '+C('f')+' ?','l\'archive est lue sur l\'entrée standard',['extraire tous les fichiers','ne rien écraser','archive vide']],
+  ['Que fait '+C('ssh ops@srv bash < deploy.sh')+' ?','exécute sur le serveur le script local deploy.sh sans le copier',['copie deploy.sh sur le serveur','exécute deploy.sh en local puis se connecte','ouvre bash en local']],
+  ['À quoi sert '+C('exec 2>> /var/log/musiversal.log')+' en début de script ?','envoyer toutes les erreurs suivantes du script à la fin du log',['exécuter le fichier de log','effacer le log','afficher le log à l\'écran']],
+  ['Pourquoi lancer '+C('shellcheck *.sh')+' avant d\'exécuter les scripts livrés ?','détecter les erreurs et mauvaises pratiques dans les scripts',['les rendre exécutables','les compresser','vérifier qu\'ils n\'ont pas été corrompus en transit']],
+  ['Où placer la vérification MD5 dans le pipeline de déploiement ?','à l\'arrivée, avant l\'extraction et l\'exécution',['après le lancement de l\'app','avant de créer l\'archive en local seulement','jamais, ssh le fait déjà']],
+  ['Pour une petite archive, vaut-il mieux compresser avant de transférer ?','non : le coût CPU de compression/décompression dépasse le gain réseau',['oui, toujours','oui car ssh refuse les fichiers non compressés','non, tar ne sait pas compresser']],
+  ['Quelle option de tar évite de recréer le dossier racine '+C('Musiversal/')+' à l\'extraction ?','--strip-components=1',['-C Musiversal','--no-dir','-x1']],
+  ['Comment savoir si le lancement de l\'app a échoué dans le script ?','tester $? juste après (ou utiliser if commande; then …)',['lire $#','utiliser echo $!','regarder $PWD']],
+  ['Comment écrire la date de début dans le log ?','echo "Début : $(date)" >> /var/log/musiversal.log',['date > /var/log/musiversal.log','echo date >> log','log $(date)']],
+];
+G('tpqcm','c15','qcm',['tp-deploiement'],()=>{const [q,a,d]=pick(TPQ);return mkQcm(q,a,d,'Voir la fiche TP MusiV.');});
+G('tp_pipe','c15','cmd',['tp-deploiement','tar','ssh'],()=>{
+  const ip=pick(['192.168.1.42','10.0.3.15','172.16.0.8']);
+  return {q:'Depuis ton poste, en <b>une seule ligne</b> : extrais le contenu de l\'archive locale '+C('exploitation.tar')+' (qui contient un dossier '+C('Musiversal/')+') directement dans '+C('/opt/musiversal')+' sur le serveur '+C(ip)+' (compte '+C('ops')+'), sans stocker le .tar sur le serveur et sans recréer le dossier '+C('Musiversal')+'.',
+    check:s=>{const w=words(s);if(!w)return false;const j=w.join(' ');
+      return new RegExp('ssh ops@'+ip.replace(/\./g,'\\.')).test(j)&&/tar (-?x[vz]*f|-x -f|-xvf|-xf) - /.test(j+' ')&&/-C \/opt\/musiversal\/?( |$)/.test(j)&&/--strip-components[= ]1/.test(j)&&(/< exploitation\.tar/.test(j)||/cat exploitation\.tar \|/.test(j));},
+    answer:"ssh ops@"+ip+" 'tar xf - -C /opt/musiversal --strip-components=1' < exploitation.tar",
+    expl:'L\'archive locale est envoyée sur l\'entrée standard de ssh ('+C('<')+' ou '+C('cat … |')+'), le tar distant la lit avec '+C('f -')+', '+C('-C')+' choisit le dossier, '+C('--strip-components=1')+' enlève le dossier Musiversal.'};});
+G('tp_admin','c15','cmd',['groupes','tp-deploiement'],()=>{
+  const u=pick(USERS);const T=[
+    {q:'Crée le groupe Unix '+C('musiversal')+'.',a:['groupadd musiversal','addgroup musiversal']},
+    {q:'Ajoute l\'utilisateur '+C(u)+' au groupe '+C('musiversal')+' (sans le retirer de ses autres groupes).',a:['usermod -aG musiversal '+u,'usermod -a -G musiversal '+u,'gpasswd -a '+u+' musiversal','adduser '+u+' musiversal']},
+    {q:'Fais de '+C('musiversal')+' le groupe propriétaire du dossier '+C('/opt/musiversal')+'.',a:['chgrp musiversal /opt/musiversal','chown :musiversal /opt/musiversal','chown root:musiversal /opt/musiversal']},
+    {q:'Crée le dossier '+C('/opt/musiversal')+'.',a:['mkdir /opt/musiversal','mkdir -p /opt/musiversal']},
+    {q:'Permets aux membres du groupe propriétaire d\'ajouter des fichiers dans '+C('/opt/musiversal')+' (droits actuels '+C('rwxr-xr-x')+'), sans ouvrir l\'écriture aux autres.',a:['chmod g+w /opt/musiversal','chmod 775 /opt/musiversal','chmod 2775 /opt/musiversal','chmod g+rwx /opt/musiversal','chmod g=rwx /opt/musiversal','chmod g+ws /opt/musiversal','chmod g+sw /opt/musiversal']},
+    {q:'En début de '+C('deploy.sh')+', redirige toutes les erreurs du script à la <b>fin</b> de '+C('/var/log/musiversal.log')+'.',a:['exec 2>> /var/log/musiversal.log'],t:['redir-erreur','tp-deploiement']},
+    {q:'Vérifie avec shellcheck <b>tous</b> les scripts '+C('.sh')+' du dossier courant, sans boucle.',a:['shellcheck *.sh']},
+  ];
+  const k=pick(T);return {tags:k.t||['groupes','tp-deploiement'],q:k.q+' Écris la commande (sudo facultatif).',check:acceptWords(k.a),answer:k.a[0],expl:'Réponse type : '+C(k.a[0])+'.'};});
+
+/* ===== Cas pratiques pour l'examen (plusieurs trous) ===== */
+function caseBackup(){
+  const ext=pick(['txt','md','csv']),N=pick([5,7,10]),dest=pick(['SVG','sauvegardes','backup']),nom=pick(['mesNotices','mesNotes','export']);
+  const blanks=[
+    {h:'shebang avec env',a:['#!/usr/bin/env bash','#! /usr/bin/env bash'],t:['shebang-execution']},
+    {h:'test « n\'est pas un dossier »',a:['! -d'],t:['test']},
+    {h:'créer le dossier (et ses parents)',a:['mkdir -p'],t:['mkdir']},
+    {h:'substitution de commande pour la date',a:['$(date +%d-%m-%y.%Hh%M)'],t:['substitution-commande']},
+    {h:'options de tar : créer, gzip, fichier',a:['czf','-czf','cfz','zcf','-zcf','-cfz','czvf','-czvf'],t:['tar']},
+    {h:'compter les lignes',a:['wc -l'],t:['wc']},
+    {h:'opérateur « strictement supérieur »',a:['-gt'],t:['test-operateurs']},
+  ];
+  const lines=['__0__','# Sauvegarde des fichiers .'+ext+' de ~ dans ~/'+dest+' ; on garde les '+N+' dernières','DEST=~/'+dest,'if [ __1__ "$DEST" ]; then','  __2__ "$DEST"','fi','NOM="$DEST/'+nom+'-__3__.tar.gz"','tar __4__ "$NOM" $(find ~ -name "*.'+ext+'")','nb=$(ls "$DEST" | __5__)','if [ $nb __6__ '+N+' ]; then','  ls -t "$DEST" | tail -n +'+(N+1)+' | while read f; do rm "$DEST/$f"; done','fi'];
+  return {title:'Script de sauvegarde (inspiré du CM2)',intro:'Le script doit sauvegarder les fichiers .'+ext+' de ton arborescence dans une archive datée, par ex. '+C(nom+'-02-12-26.14h30.tar.gz')+', et ne garder que les '+N+' sauvegardes les plus récentes. Complète les 7 trous.',lines,blanks};
+}
+function caseDeploy(){
+  const ip=pick(['192.168.1.42','10.0.3.15']);const log='/var/log/musiversal.log';
+  const blanks=[
+    {h:'rediriger les erreurs du script en fin de log',a:['exec 2>>'],t:['redir-erreur','tp-deploiement']},
+    {h:'ajouter une ligne datée au log',a:['>>'],t:['redir-ajout']},
+    {h:'vérifier les empreintes MD5',a:['md5sum -c'],t:['md5']},
+    {h:'options de tar : extraire une archive non compressée',a:['xf','-xf','xvf','-xvf'],t:['tar']},
+    {h:'préfixer chaque ligne (sed, séparateur #)',a:["'s#^#/opt/musiversal/bin/#'",'"s#^#/opt/musiversal/bin/#"','s#^#/opt/musiversal/bin/#'],t:['sed']},
+    {h:'vérifier tous les scripts sans boucle',a:['shellcheck *.sh','shellcheck /opt/musiversal/bin/*.sh'],t:['tp-deploiement','globbing']},
+    {h:'tester le code de retour de la commande précédente',a:['$?'],t:['statut-retour']},
+  ];
+  const lines=['#!/bin/bash','# Lancé depuis le poste local par : ssh ops@'+ip+' bash < deploy.sh','# exploitation.tar et exploitation.md5 ont été copiés dans /tmp avec scp','__0__ '+log,'echo "Déploiement démarré le $(date)" __1__ '+log,'cd /tmp || exit 1','__2__ exploitation.md5 || { echo "Archive corrompue" >&2; exit 1; }','tar __3__ /tmp/exploitation.tar -C /opt/musiversal --strip-components=1','cd /opt/musiversal || exit 1','sed -i __4__ modules.cfg','cd bin && __5__','./start.sh','if [ __6__ -ne 0 ]; then','  echo "Échec du lancement le $(date)" >&2','fi'];
+  return {title:'Script de déploiement MusiV (inspiré du TP)',intro:'Le script prépare et lance l\'application sur le serveur, en journalisant dans '+C(log)+'. Complète les 7 trous.',lines,blanks};
+}
+const CASES=[caseBackup,caseDeploy];
+function checkBlank(b,s){const x=smart(s).trim().replace(/\s+/g,' ');return b.a.some(a=>a===x||sameWords(words(a),words(x)));}
+
+/* ================= Application ================= */
+const CH=[
+ {id:'c1',name:'Terminal, commandes et chemins',short:'Chemins',src:'CM1'},
+ {id:'c2',name:'Gérer fichiers et dossiers',short:'Fichiers',src:'CM1'},
+ {id:'c3',name:'Droits et groupes',short:'Droits',src:'CM1 + TP'},
+ {id:'c4',name:'Méta-caractères et guillemets',short:'Méta-car.',src:'CM1'},
+ {id:'c5',name:'Redirections et pipes',short:'Redirections',src:'CM1'},
+ {id:'c6',name:'Archives et compression',short:'tar / gzip',src:'CM1'},
+ {id:'c7',name:'Filtres : grep, cut, wc, head…',short:'Filtres',src:'CM1'},
+ {id:'c8',name:'Expressions régulières',short:'Regex',src:'CM1'},
+ {id:'c9',name:'Processus',short:'Processus',src:'CM1-CM2'},
+ {id:'c10',name:'Variables, environnement, tableaux',short:'Variables',src:'CM2'},
+ {id:'c11',name:'sed, $( ) et $(( ))',short:'sed / $( )',src:'CM2'},
+ {id:'c12',name:'Scripts : arguments, if, boucles, fonctions',short:'Scripts',src:'CM2'},
+ {id:'c13',name:'Configurer son shell : alias, .bashrc, PS1',short:'Config',src:'CM2'},
+ {id:'c14',name:'Réseau et planification : ssh, scp, curl, systemd',short:'Réseau',src:'CM2 annexes'},
+ {id:'c15',name:'TP MusiV : déploiement en production',short:'TP MusiV',src:'TP'},
+];
+const CHM=Object.fromEntries(CH.map(c=>[c.id,c]));
+const TAGS={
+ 'chemins':['Chemins absolus / relatifs, cd','c1'],'commandes-base':['Commandes de base (pwd, ls, man…)','c1'],
+ 'cp':['cp (et -r)','c2'],'mv':['mv : déplacer / renommer','c2'],'rm':['rm (et -r)','c2'],'mkdir':['mkdir (et -p)','c2'],
+ 'chmod-octal':['chmod octal (755…)','c3'],'chmod-symbolique':['chmod symbolique (u+x…)','c3'],'droits-lecture':['Lire les droits de ls -l','c3'],'groupes':['Groupes : groupadd, usermod, chgrp','c3'],
+ 'globbing':['Globbing * ? [ ]','c4'],'guillemets':['Quotes simples / doubles','c4'],'echappement':['Échapper les espaces','c4'],'enchainement':['; && ||','c4'],
+ 'redir-sortie':['> (écraser)','c5'],'redir-ajout':['>> (ajouter)','c5'],'redir-erreur':['2> 2>> &> /dev/null','c5'],'redir-entree':['< (entrée standard)','c5'],'pipe':['Pipes |','c5'],
+ 'tar':['tar c/t/x z v f, -C','c6'],'gzip':['gzip, -d, -l, -r','c6'],
+ 'grep':['grep et ses options','c7'],'cut':['cut -d -f','c7'],'wc':['wc -l -w','c7'],'head-tail':['head, tail, sort, uniq','c7'],
+ 'regex-ere':['Lire une regex étendue','c8'],'regex-ecrire':['Écrire une regex','c8'],'regex-bre':['Regex basique vs étendue','c8'],
+ 'processus':['ps, kill, jobs, bg/fg, Ctrl+Z','c9'],
+ 'variables':['Affectation et usage des variables','c10'],'export':['export, env, shell fils','c10'],'tableaux':['Tableaux bash','c10'],
+ 'sed':['sed s///g, -i','c11'],'substitution-commande':['$( ) substitution de commande','c11'],'arithmetique':['$(( )) arithmétique','c11'],
+ 'arguments':['$1 $# $@ $0','c12'],'test':['Tests de fichiers -e -f -d','c12'],'test-operateurs':['Opérateurs -eq -lt -gt =','c12'],'for':['Boucle for','c12'],'while':['Boucle while','c12'],'fonctions':['Fonctions','c12'],'statut-retour':['Code de retour $?','c12'],'shebang-execution':['Shebang, chmod +x, ./, read','c12'],
+ 'alias':['alias','c13'],'bashrc':['.bashrc, source','c13'],'path':['PATH','c13'],'ps1':['Prompt PS1','c13'],
+ 'ssh':['ssh, clés, config','c14'],'scp':['scp','c14'],'curl':['curl, ping','c14'],'systemd':['systemctl, timers','c14'],'md5':['md5sum','c14'],
+ 'tp-deploiement':['Étapes du déploiement MusiV','c15'],
+};
+const TAGS_BY_CH={};for(const [t,[,c]] of Object.entries(TAGS))(TAGS_BY_CH[c]=TAGS_BY_CH[c]||[]).push(t);
+const EXAM_DATE=new Date(2026,11,2,8,0,0);
+
+/* ---------- état et sauvegarde ---------- */
+const KEY='bash-revisions-v1';
+function blank(){return {v:1,updatedAt:0,tags:{},total:0,correct:0,fiches:{},plan:{},exams:[],errors:[],diag:null};}
+let S=blank();
+try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(blank(),JSON.parse(raw));}catch(e){}
+let DOC=null,writing=false,dirty=false,saveTimer=null,syncState='local';
+function save(){S.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}clearTimeout(saveTimer);saveTimer=setTimeout(pushRemote,1000);}
+async function pushRemote(){if(!DOC)return;if(writing){dirty=true;return;}writing=true;
+  try{await DOC.set(JSON.parse(JSON.stringify(S)));setSync('ok');}catch(e){setSync('err');}
+  writing=false;if(dirty){dirty=false;pushRemote();}}
+function setSync(s){syncState=s;const el=document.getElementById('sync');if(!el)return;
+  el.textContent=s==='ok'?'Progression enregistrée dans ton compte':s==='err'?'Enregistrement en ligne impossible, gardé dans ce navigateur':'Progression gardée dans ce navigateur';
+  el.dataset.s=s;}
+async function initStore(){
+  try{if(!window.claude||!window.claude.use)return;
+    const [user,db]=await Promise.all([window.claude.use('user'),window.claude.use('db')]);
+    if(!user||!db)return;const id=await user.id();if(!id)return;
+    DOC=db.doc('data/users/'+id+'/progress');
+    const snap=await DOC.get();
+    if(snap.exists){const r=snap.data();if((r.updatedAt||0)>(S.updatedAt||0)){S=Object.assign(blank(),JSON.parse(JSON.stringify(r)));try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}if(!/entrainement|examen/.test(location.hash))route();}
+      else if((S.updatedAt||0)>(r.updatedAt||0))pushRemote();}
+    else if(S.updatedAt)pushRemote();
+    setSync('ok');
+  }catch(e){setSync('err');}
+}
+
+/* ---------- statistiques ---------- */
+function tagStat(t){const a=S.tags[t]||[];if(!a.length)return {n:0,acc:null,st:'nv'};const r=a.slice(-6);const acc=r.reduce((x,y)=>x+y,0)/r.length;
+  return {n:a.length,acc,st:acc<0.6?'rev':(acc>=0.8&&a.length>=3?'ok':'enc')};}
+function tagScore(t){const s=tagStat(t);return s.n?s.acc*Math.min(s.n,3)/3:0;}
+function chProgress(c){const ts=TAGS_BY_CH[c];return ts.reduce((x,t)=>x+tagScore(t),0)/ts.length;}
+function globalProgress(){const ts=Object.keys(TAGS);return ts.reduce((x,t)=>x+tagScore(t),0)/ts.length;}
+function chCounts(c){const r={ok:0,enc:0,rev:0,nv:0};for(const t of TAGS_BY_CH[c])r[tagStat(t).st]++;return r;}
+function record(tags,ok,q){for(const t of tags){if(!TAGS[t])continue;S.tags[t]=(S.tags[t]||[]).concat(ok?1:0).slice(-10);}
+  S.total++;if(ok)S.correct++;
+  if(!ok&&q){S.errors.unshift({t:Date.now(),ch:q.ch,tags,txt:plain(q.q).slice(0,160),ans:String(q.answer).slice(0,160)});S.errors=S.errors.slice(0,25);}
+  save();}
+function unrecordLast(tags){for(const t of tags){const a=S.tags[t];if(a&&a.length)a[a.length-1]=1;}S.correct++;S.errors.shift();save();}
+function plain(h){const d=document.createElement('div');d.innerHTML=h.replace(/<pre/g,' « <pre').replace(/<\/pre>/g,'</pre> » ');return d.textContent.replace(/\s+/g,' ').trim();}
+function weakChapters(n){return CH.map(c=>({c,p:chProgress(c.id),r:chCounts(c.id)})).sort((a,b)=>(b.r.rev-a.r.rev)||(a.p-b.p)).slice(0,n);}
+const STL={ok:'Maîtrisé',enc:'En cours',rev:'À revoir',nv:'Pas vu'};
+
+/* ---------- utilitaires DOM ---------- */
+const $=s=>document.querySelector(s);
+const V=()=>document.getElementById('view');
+function pct(x){return Math.round(x*100)+' %';}
+function bar(x,cls){return '<span class="bar '+(cls||'')+'"><span style="width:'+Math.round(x*100)+'%"></span></span>';}
+function daysLeft(){const now=new Date();const a=new Date(now.getFullYear(),now.getMonth(),now.getDate());const b=new Date(2026,11,2);return Math.round((b-a)/864e5);}
+function setNav(r){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===r));}
+
+/* ---------- routeur ---------- */
+let P=null,EX=null,exTimer=null;
+function route(){
+  const h=(location.hash||'#accueil').slice(1);
+  if(EX&&EX.running&&h!=='examen'){/* examen en cours : on y revient */ if(location.hash!=='#examen'){history.replaceState(null,'','#examen');}return renderExam();}
+  if(h.startsWith('fiche-')){setNav('fiches');return renderFiche(h.slice(6));}
+  if(h==='fiches'){setNav('fiches');return renderFiches();}
+  if(h.startsWith('entrainement')){setNav('entrainement');const m=h.split('-')[1]||'tout';return startPractice(m);}
+  if(h==='examen'){setNav('examen');return renderExam();}
+  if(h==='plan'){setNav('plan');return renderPlan();}
+  setNav('accueil');renderHome();
+}
+window.addEventListener('hashchange',route);
+
+/* ---------- accueil ---------- */
+function renderHome(){
+  const g=globalProgress();const best=S.exams.length?Math.max(...S.exams.map(e=>e.score)):null;const d=daysLeft();
+  const weak=Object.keys(TAGS).map(t=>({t,s:tagStat(t)})).filter(x=>x.s.st==='rev').sort((a,b)=>a.s.acc-b.s.acc);
+  const unseen=Object.keys(TAGS).filter(t=>!tagStat(t).n).length;
+  const wc=weakChapters(3);
+  let next;
+  if(!S.diag)next='<p>Commence par le <b>diagnostic</b> : 15 questions, une par chapitre, environ 10 minutes. Le site saura ensuite où tu en es.</p><div class="row"><a class="btn pri" href="#entrainement-diag">Lancer le diagnostic</a><a class="btn" href="#plan">Voir le plan sur deux jours</a></div>';
+  else next='<p>Tes chapitres les plus fragiles en ce moment :</p><ul class="next">'+wc.map(x=>'<li><span><b>'+esc(x.c.name)+'</b><small>'+pct(x.p)+' · '+x.r.rev+' notion(s) à revoir, '+x.r.nv+' pas vue(s)</small></span><span class="row"><a class="btn sm" href="#fiche-'+x.c.id+'">Fiche</a><a class="btn sm pri" href="#entrainement-'+x.c.id+'">S\'entraîner</a></span></li>').join('')+'</ul><div class="row"><a class="btn pri" href="#entrainement-faibles">Session points faibles</a><a class="btn" href="#examen">Examen blanc 30 min</a></div>';
+  V().innerHTML=
+  '<section class="hero"><div><p class="eyebrow">'+(d>0?'J-'+d+' · examen le mercredi 2 décembre':d===0?'Jour J · examen aujourd\'hui':'Examen passé')+'</p><h1>Tout le cours Bash, jusqu\'à ce que ce soit automatique.</h1></div>'+
+  '<div class="stats"><div><b>'+pct(g)+'</b><span>maîtrise globale</span></div><div><b>'+S.total+'</b><span>réponses · '+(S.total?Math.round(100*S.correct/S.total):0)+' % justes</span></div><div><b>'+(best===null?'—':String(best).replace('.',',')+'/20')+'</b><span>meilleur examen blanc</span></div></div></section>'+
+  '<section class="card"><h2>Ta prochaine séance</h2>'+next+'</section>'+
+  '<section><div class="sh"><h2>Avancée par chapitre</h2><span class="legend"><i class="dot ok"></i>maîtrisé <i class="dot enc"></i>en cours <i class="dot rev"></i>à revoir <i class="dot nv"></i>pas vu</span></div><div class="chlist">'+
+   CH.map(c=>{const p=chProgress(c.id);const r=chCounts(c.id);return '<a class="chrow" href="#fiche-'+c.id+'"><span class="chn"><small>'+c.id.slice(1).padStart(2,'0')+' · '+c.src+(S.fiches[c.id]?' · fiche lue':'')+'</small>'+esc(c.name)+'</span><span class="dots">'+TAGS_BY_CH[c.id].map(t=>'<i class="dot '+tagStat(t).st+'" title="'+esc(TAGS[t][0])+' : '+STL[tagStat(t).st]+'"></i>').join('')+'</span>'+bar(p)+'<span class="pc">'+pct(p)+'</span></a>';}).join('')+'</div></section>'+
+  '<section class="two"><div class="card"><h2>Notions à retravailler</h2>'+(weak.length?'<ul class="tags">'+weak.slice(0,10).map(x=>'<li><span>'+esc(TAGS[x.t][0])+'<small>'+esc(CHM[TAGS[x.t][1]].short)+' · '+Math.round(x.s.acc*100)+' % sur les dernières</small></span><a class="btn sm" href="#entrainement-'+TAGS[x.t][1]+'">Travailler</a></li>').join('')+'</ul>':'<p class="muted">Rien à signaler pour l\'instant'+(S.total?'.':' : réponds à quelques exercices.')+'</p>')+(unseen?'<p class="muted">'+unseen+' notions sur '+Object.keys(TAGS).length+' pas encore testées.</p>':'')+'</div>'+
+  '<div class="card"><h2>Dernières erreurs</h2>'+(S.errors.length?'<ul class="errs">'+S.errors.slice(0,6).map(e=>'<li><small>'+esc(CHM[e.ch]?CHM[e.ch].short:'')+' · '+new Date(e.t).toLocaleDateString('fr-FR',{weekday:'short',hour:'2-digit',minute:'2-digit'})+'</small>'+esc(e.txt)+'<span class="ans">Réponse : <code>'+esc(e.ans)+'</code></span></li>').join('')+'</ul>':'<p class="muted">Aucune erreur enregistrée.</p>')+'</div></section>'+
+  (S.exams.length?'<section class="card"><h2>Examens blancs</h2><ul class="exams">'+S.exams.slice().reverse().map(e=>'<li><b>'+String(e.score).replace('.',',')+'/20</b><span>'+new Date(e.t).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</span></li>').join('')+'</ul></section>':'')+
+  '<section class="foot"><span id="sync" data-s="'+syncState+'"></span><span id="resetzone"><button class="link" id="reset">Réinitialiser ma progression</button></span></section>';
+  setSync(syncState);
+  $('#reset').onclick=()=>{$('#resetzone').innerHTML='Tout effacer ? <button class="btn sm bad" id="rsy">Oui, effacer</button> <button class="btn sm" id="rsn">Annuler</button>';
+    $('#rsy').onclick=()=>{S=blank();save();renderHome();};$('#rsn').onclick=renderHome;};
+}
+
+/* ---------- fiches ---------- */
+function renderFiches(){
+  V().innerHTML='<section><p class="eyebrow">Fiches de cours</p><h1>15 fiches, dans l\'ordre du cours</h1><p class="lead">Chaque fiche reprend l\'essentiel des diapos, les syntaxes à connaître par cœur et les pièges classiques. Marque-la comme lue quand tu l\'as travaillée.</p></section><div class="fgrid">'+
+  CH.map(c=>'<a class="fcard" href="#fiche-'+c.id+'"><small>'+c.id.slice(1).padStart(2,'0')+' · '+c.src+'</small><b>'+esc(c.name)+'</b><span class="fmeta">'+(S.fiches[c.id]?'<i class="dot ok"></i>lue':'<i class="dot nv"></i>à lire')+' · '+pct(chProgress(c.id))+'</span></a>').join('')+'</div>';
+}
+function renderFiche(id){
+  const c=CHM[id];const t=document.getElementById('f-'+id);if(!c||!t){location.hash='#fiches';return;}
+  const i=CH.indexOf(c);const prev=CH[i-1],next=CH[i+1];
+  V().innerHTML='<article class="fiche"><a class="back" href="#fiches">← Toutes les fiches</a><p class="eyebrow">Fiche '+(i+1)+' / 15 · '+c.src+'</p><h1>'+esc(c.name)+'</h1><div class="fbody"></div>'+
+  '<div class="fnot"><h3>Ta maîtrise sur ce chapitre</h3><ul class="tags">'+TAGS_BY_CH[id].map(t=>{const s=tagStat(t);return '<li><span><i class="dot '+s.st+'"></i>'+esc(TAGS[t][0])+'</span><small>'+STL[s.st]+(s.n?' · '+Math.round(s.acc*100)+' %':'')+'</small></li>';}).join('')+'</ul></div>'+
+  '<div class="row factions"><button class="btn" id="lu">'+(S.fiches[id]?'Fiche lue ✓ (annuler)':'Marquer comme lue')+'</button><a class="btn pri" href="#entrainement-'+id+'">S\'entraîner sur ce chapitre</a></div>'+
+  '<nav class="pn">'+(prev?'<a href="#fiche-'+prev.id+'">← '+esc(prev.short)+'</a>':'<span></span>')+(next?'<a href="#fiche-'+next.id+'">'+esc(next.short)+' →</a>':'')+'</nav></article>';
+  V().querySelector('.fbody').appendChild(t.content.cloneNode(true));
+  $('#lu').onclick=()=>{S.fiches[id]=!S.fiches[id];save();renderFiche(id);};
+  window.scrollTo(0,0);
+}
+
+/* ---------- entraînement ---------- */
+function chooseGen(mode){
+  if(mode==='tout')return pick(GENS);
+  if(CHM[mode])return pick(GENS.filter(g=>g.ch===mode));
+  // points faibles : pondération par besoin
+  const last=P&&P.q?P.q.gen:null;
+  const w=GENS.map(g=>{if(g.id===last)return 0;const need=g.tags.map(t=>{const s=tagStat(t);return s.st==='rev'?1.6:s.st==='nv'?1:s.st==='enc'?0.7:0.12;});return Math.max(...need);});
+  const tot=w.reduce((a,b)=>a+b,0);let r=Math.random()*tot;for(let i=0;i<GENS.length;i++){r-=w[i];if(r<=0)return GENS[i];}return GENS[0];
+}
+function makeQ(g){const q=g.make();q.gen=g.id;q.ch=g.ch;q.tags=q.tags||g.tags.slice(0,1);if(!q.type)q.type='text';return q;}
+function startPractice(mode){
+  if(mode==='diag'){const queue=shuffle(CH.map(c=>c.id)).map(c=>pick(GENS.filter(g=>g.ch===c)));P={mode,queue,i:0,ok:0,n:0,results:[]};P.q=makeQ(P.queue[0]);}
+  else{if(!P||P.mode!==mode)P={mode,ok:0,n:0};P.q=makeQ(chooseGen(mode));}
+  P.done=false;renderPractice();
+}
+function answerUI(q,prefix){
+  prefix=prefix||'';
+  if(q.type==='qcm')return '<div class="opts">'+q.choices.map((c,i)=>'<label class="opt"><input type="radio" name="'+prefix+'r" id="'+prefix+'o'+i+'" value="'+i+'"><span>'+c+'</span></label>').join('')+'</div>';
+  if(q.type==='multi')return '<div class="opts multi">'+q.choices.map((c,i)=>'<label class="opt"><input type="checkbox" id="'+prefix+'o'+i+'" value="'+i+'"><span class="mono">'+esc(c)+'</span></label>').join('')+'</div>';
+  if(q.multiline)return '<textarea id="'+prefix+'ans" class="mono" rows="4" spellcheck="false" autocomplete="off" placeholder="Une ligne par ligne de sortie"></textarea>';
+  return '<div class="prompt"><span>$</span><input id="'+prefix+'ans" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Ta réponse"></div>';
+}
+function readAnswer(q,prefix,root){
+  prefix=prefix||'';root=root||document;
+  if(q.type==='qcm'){const el=root.querySelector('input[name="'+prefix+'r"]:checked');return el?+el.value:null;}
+  if(q.type==='multi'){return [...root.querySelectorAll('[id^="'+prefix+'o"]')].filter(e=>e.checked).map(e=>+e.value);}
+  const el=root.querySelector('#'+prefix+'ans');return el?el.value:'';
+}
+function grade(q,a){
+  if(q.type==='qcm')return a===q.correct;
+  if(q.type==='multi')return a.length===q.correct.length&&a.every(x=>q.correct.includes(x));
+  try{return !!q.check(a);}catch(e){return false;}
+}
+function showAnswer(q){
+  if(q.type==='qcm')return '<p>Bonne réponse : <b>'+q.choices[q.correct]+'</b></p>';
+  if(q.type==='multi')return '<p>Il fallait cocher : '+(q.correct.length?q.correct.map(i=>'<code>'+esc(q.choices[i])+'</code>').join(' '):'aucune ligne')+'</p>';
+  return '<p>Réponse attendue :</p><pre class="term">'+esc(q.answer)+'</pre>';
+}
+function renderPractice(){
+  const q=P.q;const mode=P.mode;
+  const chips='<div class="chips"><a class="chip'+(mode==='faibles'?' on':'')+'" href="#entrainement-faibles">Points faibles</a><a class="chip'+(mode==='tout'?' on':'')+'" href="#entrainement-tout">Tout mélanger</a>'+CH.map(c=>'<a class="chip'+(mode===c.id?' on':'')+'" href="#entrainement-'+c.id+'">'+esc(c.short)+'</a>').join('')+'</div>';
+  const head=mode==='diag'?'<p class="eyebrow">Diagnostic · question '+(P.i+1)+' / '+P.queue.length+'</p>':'<p class="eyebrow">Entraînement · '+(mode==='faibles'?'points faibles':mode==='tout'?'tous chapitres':esc(CHM[mode].name))+(P.n?' · session : '+P.ok+'/'+P.n:'')+'</p>';
+  V().innerHTML=(mode==='diag'?'':chips)+head+
+   '<section class="qcard"><div class="qmeta"><a href="#fiche-'+q.ch+'">'+esc(CHM[q.ch].short)+'</a>'+q.tags.map(t=>'<span>'+esc(TAGS[t]?TAGS[t][0]:t)+'</span>').join('')+'</div><div class="qtext">'+q.q+'</div>'+
+   '<form id="qf">'+answerUI(q)+'<div class="row"><button class="btn pri" type="submit">Valider</button><button class="btn" type="button" id="skip">'+(mode==='diag'?'Je ne sais pas':'Passer')+'</button><span class="kbd muted">Entrée pour valider</span></div></form><div id="fb"></div></section>'+
+   (mode==='diag'?'':'<p class="muted small">Chaque question est tirée au hasard : valeurs, fichiers et cas changent à chaque fois. Les réponses en ligne de commande acceptent les écritures équivalentes (guillemets, ordre des options courantes).</p>');
+  const f=$('#qf');const inp=$('#ans');if(inp)inp.focus();
+  if(inp&&inp.tagName==='TEXTAREA')inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();f.requestSubmit();}});
+  f.onsubmit=e=>{e.preventDefault();if(P.done)return nextQ();const a=readAnswer(q);if(q.type==='qcm'&&a===null)return;submitP(grade(q,a));};
+  $('#skip').onclick=()=>{if(P.done)return;submitP(false,true);};
+}
+function submitP(ok,skipped){
+  const q=P.q;P.done=true;P.n++;if(ok)P.ok++;record(q.tags,ok,q);
+  if(P.mode==='diag')P.results.push({ch:q.ch,ok});
+  document.querySelectorAll('#qf input,#qf textarea').forEach(e=>e.disabled=true);
+  const fb=$('#fb');
+  fb.innerHTML='<div class="fb '+(ok?'good':'bad')+'"><b>'+(ok?'Juste.':skipped?'Passée.':'Pas tout à fait.')+'</b>'+showAnswer(q)+'<p class="expl">'+(q.expl||'')+'</p><div class="row">'+
+   '<button class="btn pri" id="nx">'+(P.mode==='diag'&&P.i+1>=P.queue.length?'Voir le bilan':'Question suivante')+'</button>'+
+   (!ok&&!skipped&&q.type==='text'?'<button class="btn" id="ov">Ma réponse était juste, la compter</button>':'')+
+   '<a class="btn" href="#fiche-'+q.ch+'">Revoir la fiche</a></div></div>';
+  $('#nx').onclick=nextQ;$('#nx').focus();
+  const ov=$('#ov');if(ov)ov.onclick=()=>{unrecordLast(q.tags);P.ok++;if(P.mode==='diag')P.results[P.results.length-1].ok=true;ov.remove();fb.querySelector('.fb').className='fb good';fb.querySelector('b').textContent='Comptée juste.';};
+  const sub=document.querySelector('#qf button[type=submit]');sub.textContent='Suivante';
+}
+function nextQ(){
+  if(P.mode==='diag'){P.i++;if(P.i>=P.queue.length)return diagDone();P.q=makeQ(P.queue[P.i]);P.done=false;return renderPractice();}
+  P.q=makeQ(chooseGen(P.mode));P.done=false;renderPractice();
+}
+function diagDone(){
+  S.diag={t:Date.now(),ok:P.ok,n:P.queue.length};save();
+  const miss=P.results.filter(r=>!r.ok).map(r=>CHM[r.ch]);
+  V().innerHTML='<section class="card"><p class="eyebrow">Diagnostic terminé</p><h1>'+P.ok+' / '+P.queue.length+'</h1>'+
+   (miss.length?'<p>Chapitres à travailler en priorité :</p><ul class="next">'+miss.map(c=>'<li><span><b>'+esc(c.name)+'</b></span><span class="row"><a class="btn sm" href="#fiche-'+c.id+'">Fiche</a><a class="btn sm pri" href="#entrainement-'+c.id+'">S\'entraîner</a></span></li>').join('')+'</ul>':'<p>Aucune erreur, bravo. Passe à l\'examen blanc.</p>')+
+   '<div class="row"><a class="btn pri" href="#plan">Suivre le plan</a><a class="btn" href="#accueil">Tableau de bord</a></div></section>';
+  P=null;
+}
+
+/* ---------- examen blanc ---------- */
+function pickFor(form,count,used){
+  const pool=GENS.filter(g=>(form==='qcm'?(g.form==='qcm'||g.form==='multi'):g.form===form)&&!used.has(g.id));
+  const by={};pool.forEach(g=>(by[g.ch]=by[g.ch]||[]).push(g));
+  const chs=shuffle(Object.keys(by));const out=[];let k=0;
+  while(out.length<count&&k<200){const c=chs[k%chs.length];const cand=by[c].filter(g=>!used.has(g.id));if(cand.length){const g=pick(cand);used.add(g.id);out.push(g);}k++;}
+  return out;
+}
+function buildExam(){
+  const used=new Set();
+  const parts=[
+    {name:'Partie A · Questions de cours',desc:'6 questions, 0,5 point chacune. QCM à une réponse ou à cases multiples (toutes les bonnes cases pour avoir le point).',pts:0.5,qs:pickFor('qcm',6,used).map(makeQ)},
+    {name:'Partie B · Écrire la commande',desc:'6 questions, 1 point chacune. Une seule ligne de commande.',pts:1,qs:pickFor('cmd',6,used).map(makeQ)},
+    {name:'Partie C · Que va afficher le shell ?',desc:'5 questions, 1 point chacune.',pts:1,qs:pickFor('out',5,used).map(makeQ)},
+  ];
+  const cs=pick(CASES)();
+  return {parts,cs,deadline:Date.now()+30*60*1000,running:true,answers:null,result:null};
+}
+function renderExam(){
+  if(EX&&EX.running)return renderExamRunning();
+  if(EX&&EX.result)return renderExamResult();
+  const past=S.exams.slice().reverse();
+  V().innerHTML='<section class="card"><p class="eyebrow">Examen blanc · 30 minutes · sur 20</p><h1>Un sujet complet, différent à chaque fois</h1>'+
+  '<div class="exparts"><div><b>A</b><span>6 questions de cours</span><small>3 pts</small></div><div><b>B</b><span>6 commandes à écrire</span><small>6 pts</small></div><div><b>C</b><span>5 sorties à prédire</span><small>5 pts</small></div><div><b>D</b><span>1 script à trous (sauvegarde ou déploiement MusiV)</span><small>6 pts</small></div></div>'+
+  '<p>Le sujet couvre au moins 12 chapitres sur 15. Pas de correction avant la fin : tu rends ta copie quand tu veux, ou automatiquement à 0:00. Ensuite tu as la correction détaillée et ta note par chapitre ; tes erreurs alimentent tes points faibles.</p>'+
+  '<p class="muted">Conditions conseillées : sans les fiches, sans terminal, comme le jour J.</p><div class="row"><button class="btn pri" id="go">Commencer l\'examen</button></div></section>'+
+  (past.length?'<section class="card"><h2>Tes examens précédents</h2><ul class="exams">'+past.map(e=>'<li><b>'+String(e.score).replace('.',',')+'/20</b><span>'+new Date(e.t).toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</span><span class="muted">'+Math.round(e.dur/60)+' min</span></li>').join('')+'</ul></section>':'');
+  $('#go').onclick=()=>{EX=buildExam();EX.start=Date.now();renderExam();window.scrollTo(0,0);};
+}
+function renderExamRunning(){
+  let n=0;
+  const html='<div class="exbar"><span id="clock" class="mono">30:00</span><span class="muted" id="answered"></span><button class="btn pri" id="hand">Rendre ma copie</button></div>'+
+  EX.parts.map((p,pi)=>'<section class="expart"><h2>'+p.name+'</h2><p class="muted">'+p.desc+'</p>'+p.qs.map((q,qi)=>{n++;return '<div class="qcard ex" data-p="'+pi+'" data-q="'+qi+'"><div class="qmeta"><span class="num">Q'+n+'</span><span>'+String(p.pts).replace('.',',')+' pt</span></div><div class="qtext">'+q.q+'</div>'+answerUI(q,'e'+pi+'_'+qi+'_')+'</div>';}).join('')+'</section>').join('')+
+  '<section class="expart"><h2>Partie D · Étude de cas : '+esc(EX.cs.title)+'</h2><p class="muted">7 trous, 6 points (chaque trou vaut 6/7 de point).</p><p>'+EX.cs.intro+'</p><pre class="term case">'+EX.cs.lines.map(l=>esc(l).replace(/__(\d)__/g,(m,k)=>'<span class="hole">('+(+k+1)+')</span>')).join('\n')+'</pre>'+
+  '<div class="blanks">'+EX.cs.blanks.map((b,i)=>'<label class="blank"><span>('+(i+1)+') '+esc(b.h)+'</span><input id="bk'+i+'" class="mono" spellcheck="false" autocomplete="off" autocapitalize="off"></label>').join('')+'</div></section>'+
+  '<div class="row center"><button class="btn pri big" id="hand2">Rendre ma copie</button></div>';
+  V().innerHTML=html;
+  $('#hand').onclick=$('#hand2').onclick=()=>{const b=$('#hand2');if(b.dataset.c){finishExam();return;}b.dataset.c='1';b.textContent='Confirmer : rendre la copie';$('#hand').textContent='Confirmer';};
+  V().addEventListener('input',countAnswered);V().addEventListener('change',countAnswered);
+  tick();clearInterval(exTimer);exTimer=setInterval(tick,1000);countAnswered();
+}
+function countAnswered(){const el=$('#answered');if(!el||!EX||!EX.running)return;let a=0,t=0;
+  EX.parts.forEach((p,pi)=>p.qs.forEach((q,qi)=>{t++;const v=readAnswer(q,'e'+pi+'_'+qi+'_');if(v!==null&&v!==''&&!(Array.isArray(v)&&!v.length))a++;}));
+  EX.cs.blanks.forEach((b,i)=>{t++;const e=$('#bk'+i);if(e&&e.value.trim())a++;});el.textContent=a+'/'+t+' répondues';}
+function tick(){if(!EX||!EX.running){clearInterval(exTimer);return;}const ms=EX.deadline-Date.now();const el=$('#clock');
+  if(ms<=0){finishExam();return;}const m=Math.floor(ms/60000),s=Math.floor(ms%60000/1000);if(el){el.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');el.classList.toggle('late',ms<5*60000);}}
+function finishExam(){
+  clearInterval(exTimer);if(!EX||!EX.running)return;
+  const res={parts:[],byCh:{},score:0};
+  EX.parts.forEach((p,pi)=>{const pr={name:p.name,got:0,max:p.qs.length*p.pts,items:[]};p.qs.forEach((q,qi)=>{const a=readAnswer(q,'e'+pi+'_'+qi+'_');const ok=(a===null||a==='')?false:grade(q,a);
+      pr.items.push({q,a,ok});if(ok)pr.got+=p.pts;const b=res.byCh[q.ch]=res.byCh[q.ch]||[0,0];b[1]+=p.pts;if(ok)b[0]+=p.pts;
+      for(const t of q.tags){if(TAGS[t])S.tags[t]=(S.tags[t]||[]).concat(ok?1:0).slice(-10);}S.total++;if(ok)S.correct++;
+      if(!ok)S.errors.unshift({t:Date.now(),ch:q.ch,tags:q.tags,txt:plain(q.q).slice(0,160),ans:String(q.answer).slice(0,160)});});res.parts.push(pr);});
+  const per=6/EX.cs.blanks.length;const cpr={name:'Partie D · '+EX.cs.title,got:0,max:6,blanks:[]};
+  EX.cs.blanks.forEach((b,i)=>{const v=($('#bk'+i)||{}).value||'';const ok=v.trim()!==''&&checkBlank(b,v);cpr.blanks.push({b,v,ok});if(ok)cpr.got+=per;
+    for(const t of b.t){if(TAGS[t]){S.tags[t]=(S.tags[t]||[]).concat(ok?1:0).slice(-10);const ch=TAGS[t][1];const x=res.byCh[ch]=res.byCh[ch]||[0,0];x[1]+=per/b.t.length;if(ok)x[0]+=per/b.t.length;}}});
+  res.parts.push(cpr);
+  res.score=Math.round(2*res.parts.reduce((x,p)=>x+p.got,0))/2;
+  S.errors=S.errors.slice(0,25);
+  S.exams.push({t:Date.now(),score:res.score,dur:Math.round((Date.now()-EX.start)/1000),byCh:Object.fromEntries(Object.entries(res.byCh).map(([k,v])=>[k,[Math.round(v[0]*10)/10,Math.round(v[1]*10)/10]]))});
+  S.exams=S.exams.slice(-20);save();
+  EX.running=false;EX.result=res;EX.cases=EX.cs;renderExamResult();window.scrollTo(0,0);
+}
+function fmtA(q,a){if(q.type==='qcm')return a===null?'(sans réponse)':q.choices[a];if(q.type==='multi')return a.length?a.map(i=>q.choices[i]).join(', '):'(aucune case)';return a===''?'(sans réponse)':a;}
+function renderExamResult(){
+  const r=EX.result;let n=0;
+  const chRows=Object.entries(r.byCh).sort((a,b)=>(a[1][0]/a[1][1])-(b[1][0]/b[1][1])).map(([c,[g,m]])=>'<li><span>'+esc(CHM[c].name)+'</span>'+bar(g/m,g/m<0.5?'low':'')+'<small>'+String(Math.round(g*10)/10).replace('.',',')+' / '+String(Math.round(m*10)/10).replace('.',',')+'</small></li>').join('');
+  V().innerHTML='<section class="card result"><p class="eyebrow">Examen blanc corrigé</p><h1>'+String(r.score).replace('.',',')+' <small>/ 20</small></h1><div class="exparts">'+r.parts.map(p=>'<div><b>'+String(Math.round(p.got*10)/10).replace('.',',')+'</b><span>'+esc(p.name.split(' · ')[0])+'</span><small>sur '+p.max+'</small></div>').join('')+'</div>'+
+  '<h2>Par chapitre (du plus faible au plus solide)</h2><ul class="chres">'+chRows+'</ul><div class="row"><a class="btn pri" href="#entrainement-faibles">Travailler mes points faibles</a><button class="btn" id="again">Nouvel examen</button></div></section>'+
+  r.parts.slice(0,3).map(p=>'<section class="expart"><h2>'+esc(p.name)+'</h2>'+p.items.map(it=>{n++;return '<div class="qcard ex '+(it.ok?'good':'bad')+'"><div class="qmeta"><span class="num">Q'+n+'</span><span class="'+(it.ok?'okt':'kot')+'">'+(it.ok?'juste':'faux')+'</span><a href="#fiche-'+it.q.ch+'">'+esc(CHM[it.q.ch].short)+'</a></div><div class="qtext">'+it.q.q+'</div><p class="mine">Ta réponse : <code>'+esc(fmtA(it.q,it.a))+'</code></p>'+(it.ok?'':showAnswer(it.q))+'<p class="expl">'+(it.q.expl||'')+'</p></div>';}).join('')+'</section>').join('')+
+  '<section class="expart"><h2>'+esc(r.parts[3].name)+'</h2><pre class="term case">'+EX.cases.lines.map(l=>esc(l).replace(/__(\d)__/g,(m,k)=>{const b=r.parts[3].blanks[+k];return '<span class="hole '+(b.ok?'okh':'koh')+'">'+esc(b.b.a[0])+'</span>';})).join('\n')+'</pre><ul class="blres">'+r.parts[3].blanks.map((b,i)=>'<li class="'+(b.ok?'okt':'kot')+'">('+(i+1)+') '+esc(b.b.h)+' : ta réponse <code>'+esc(b.v||'—')+'</code>'+(b.ok?'':' · attendu <code>'+esc(b.b.a[0])+'</code>')+'</li>').join('')+'</ul></section>';
+  $('#again').onclick=()=>{EX=null;renderExam();};
+}
+
+/* ---------- plan sur deux jours ---------- */
+const PLAN=[
+ {day:'Lundi 30 novembre',when:'après-midi et soirée, environ 4 h',items:[
+   {id:'l1',t:'Diagnostic : 15 questions, une par chapitre',d:'10 min. Il remplit ton tableau de bord et oriente la suite.',a:[['Lancer','#entrainement-diag']]},
+   {id:'l2',t:'Chemins, fichiers, droits (fiches 1 à 3)',d:'45 min. Lis chaque fiche puis enchaîne 8 à 10 exercices par chapitre. chmod octal et symbolique tombent presque toujours.',a:[['Fiche 1','#fiche-c1'],['Fiche 3','#fiche-c3'],['Exos droits','#entrainement-c3']]},
+   {id:'l3',t:'Méta-caractères, guillemets, redirections (fiches 4 et 5)',d:'45 min. Insiste sur > / >> / 2> / &> et sur quotes simples contre doubles.',a:[['Fiche 4','#fiche-c4'],['Fiche 5','#fiche-c5'],['Exos','#entrainement-c5']]},
+   {id:'l4',t:'tar, filtres, regex (fiches 6 à 8)',d:'1 h 15. Les options de tar et la différence grep / grep -E sont des classiques d\'examen.',a:[['Fiche 6','#fiche-c6'],['Fiche 8','#fiche-c8'],['Exos regex','#entrainement-c8']]},
+   {id:'l5',t:'Processus (fiche 9)',d:'20 min. ps, kill, Ctrl+Z, bg / fg, et pourquoi cd dans un script ne marche pas.',a:[['Fiche 9','#fiche-c9'],['Exos','#entrainement-c9']]},
+   {id:'l6',t:'Session points faibles',d:'20 min pour finir la journée sur ce que tu as raté.',a:[['Lancer','#entrainement-faibles']]},
+ ]},
+ {day:'Mardi 1er décembre',when:'journée, environ 6 h',items:[
+   {id:'m1',t:'Variables, export, tableaux (fiche 10)',d:'40 min. Pas d\'espace autour de =, indices à partir de 0.',a:[['Fiche 10','#fiche-c10'],['Exos','#entrainement-c10']]},
+   {id:'m2',t:'sed, $( ) et $(( )) (fiche 11)',d:'45 min. Écris des sed jusqu\'à ce que s/…/…/g et -i soient automatiques.',a:[['Fiche 11','#fiche-c11'],['Exos','#entrainement-c11']]},
+   {id:'m3',t:'Scripts : arguments, if, for, while, fonctions (fiche 12)',d:'1 h 30. Le plus gros chapitre : vise 20 exercices et refais les scripts à trous.',a:[['Fiche 12','#fiche-c12'],['Exos','#entrainement-c12']]},
+   {id:'m4',t:'Config shell, réseau, systemd (fiches 13 et 14)',d:'1 h. alias, source, PATH, PS1 ; ssh, scp, curl, systemctl --user.',a:[['Fiche 13','#fiche-c13'],['Fiche 14','#fiche-c14'],['Exos réseau','#entrainement-c14']]},
+   {id:'m5',t:'Refaire le TP MusiV de tête (fiche 15)',d:'45 min. Écris toi-même la ligne ssh + tar et le deploy.sh, puis compare.',a:[['Fiche 15','#fiche-c15'],['Exos','#entrainement-c15']]},
+   {id:'m6',t:'Examen blanc n°1, puis revue de chaque erreur',d:'30 min d\'examen + 20 min de correction avec les fiches.',a:[['Examen','#examen']]},
+   {id:'m7',t:'Session points faibles ciblée',d:'30 min, jusqu\'à ce que les notions « à revoir » passent en « en cours ».',a:[['Lancer','#entrainement-faibles']]},
+ ]},
+ {day:'Mercredi 2 décembre',when:'matin, avant l\'épreuve',items:[
+   {id:'w1',t:'Relire les encadrés « Pièges » des 15 fiches',d:'20 min, lecture rapide.',a:[['Fiches','#fiches']]},
+   {id:'w2',t:'Examen blanc n°2',d:'30 min. Compare avec le n°1 sur le tableau de bord.',a:[['Examen','#examen']]},
+   {id:'w3',t:'15 min de points faibles, puis on s\'arrête',d:'Pas de nouveau contenu le matin même.',a:[['Lancer','#entrainement-faibles']]},
+ ]},
+];
+function renderPlan(){
+  const all=PLAN.flatMap(d=>d.items);const done=all.filter(i=>S.plan[i.id]).length;const wc=weakChapters(3);
+  V().innerHTML='<section><p class="eyebrow">Plan de révision · '+done+' / '+all.length+' étapes faites</p><h1>Deux jours, dans cet ordre</h1><p class="lead">L\'ordre suit le cours, du CM1 au TP. Coche chaque étape quand elle est faite. Si une étape te prend moins de temps, passe tout de suite à tes priorités ci-dessous.</p>'+bar(done/all.length)+'</section>'+
+  '<section class="card prio"><h2>Tes priorités en ce moment</h2>'+(S.total?'<ul class="next">'+wc.map(x=>'<li><span><b>'+esc(x.c.name)+'</b><small>'+pct(x.p)+' · '+x.r.rev+' à revoir, '+x.r.nv+' pas vue(s)</small></span><span class="row"><a class="btn sm" href="#fiche-'+x.c.id+'">Fiche</a><a class="btn sm pri" href="#entrainement-'+x.c.id+'">S\'entraîner</a></span></li>').join('')+'</ul>':'<p class="muted">Elles apparaîtront après le diagnostic.</p>')+'</section>'+
+  PLAN.map(d=>'<section class="day"><h2>'+d.day+' <small>'+d.when+'</small></h2><ul class="steps2">'+d.items.map(i=>'<li class="'+(S.plan[i.id]?'done':'')+'"><input type="checkbox" id="pl_'+i.id+'" '+(S.plan[i.id]?'checked':'')+'><label for="pl_'+i.id+'"><b>'+esc(i.t)+'</b><span>'+esc(i.d)+'</span></label><span class="row">'+i.a.map(a=>'<a class="btn sm" href="'+a[1]+'">'+esc(a[0])+'</a>').join('')+'</span></li>').join('')+'</ul></section>').join('');
+  document.querySelectorAll('.steps2 input').forEach(el=>el.onchange=()=>{S.plan[el.id.slice(3)]=el.checked;save();el.closest('li').classList.toggle('done',el.checked);
+    const all2=PLAN.flatMap(d=>d.items);const dn=all2.filter(i=>S.plan[i.id]).length;document.querySelector('.eyebrow').textContent='Plan de révision · '+dn+' / '+all2.length+' étapes faites';document.querySelector('section .bar span').style.width=Math.round(100*dn/all2.length)+'%';});
+}
+
+/* ---------- démarrage ---------- */
+route();
+initStore();
+</script>
+
+</body></html>
