@@ -13,11 +13,14 @@ class Workspace {
   constructor(opts) {
     this.o = opts || {};
     this.file = this.o.file || 'main.c';
+    this.main = this.file;            // fichier principal (celui qui est sauvegardé et compilé par « Exécuter »)
     this.fs = this.o.fs || new Map();
-    if (this.o.extraFiles) for (const [n, t] of Object.entries(this.o.extraFiles)) this.fs.set(n, { text: t });
-    this.ed = new UI.Editor({ value: this.o.code || '', paper: this.o.paper, minLines: 8, onChange: (v) => { this.fs.set(this.file, { text: v }); if (this.o.onChange) this.o.onChange(v); }, onRun: () => this.run() });
-    this.fs.set(this.file, { text: this.ed.value });
-    this.shell = new UI.Shell({ fs: this.fs, trace: true, onEvent: (ev) => this.onShell(ev) });
+    if (this.o.extraFiles) for (const [n, t] of Object.entries(this.o.extraFiles)) this.fs.set(n, { text: t, mtime: UI.tick() });
+    this.ed = new UI.Editor({ value: this.o.code || '', paper: this.o.paper, minLines: 8, onChange: (v) => { this.saveFile(this.file, v); if (this.file === this.main && this.o.onChange) this.o.onChange(v); }, onRun: () => this.run() });
+    this.ed.realTab = /akefile$/.test(this.file);
+    if (!/\.[ch]$/.test(this.file)) { this.ed.plain = true; this.ed.render(); }
+    this.saveFile(this.file, this.ed.value);
+    this.shell = new UI.Shell({ fs: this.fs, trace: true, onEvent: (ev) => this.onShell(ev), onFsChange: () => this.renderFiles() });
     this.mem = new UI.MemView();
     this.tabs = {};
     const tabBar = h('div.ws-tabs');
@@ -34,7 +37,9 @@ class Workspace {
     if (this.o.tests) { this.testsEl = h('div.ws-tests', h('p.mv-empty', 'Clique sur « Vérifier » pour lancer les tests.')); mk('tests', 'Tests', 'check', this.testsEl); }
     this.runBtn = h('button.btn.btn-primary', { onclick: () => this.run(), title: 'Compiler puis exécuter (Ctrl+Entrée)' }, UI.icon('play'), 'Exécuter');
     this.actions = h('div.ws-actions', this.runBtn);
-    this.edHead = h('div.ws-edhead', h('span.ws-file', this.file), this.actions);
+    this.fileBar = h('div.ws-files');
+    this.edHead = h('div.ws-edhead', this.fileBar, this.actions);
+    this.renderFiles();
     this.el = h('div.workspace', h('div.ws-editor', this.edHead, this.ed.el), h('div.ws-bottom', tabBar, panes));
     this.tab('term');
     this.mem.render();
@@ -44,14 +49,37 @@ class Workspace {
     this.cur = id;
     for (const [k, t] of Object.entries(this.tabs)) { t.b.classList.toggle('on', k === id); t.p.style.display = k === id ? '' : 'none'; }
   }
-  get code() { return this.ed.value; }
-  set code(v) { this.ed.value = v; this.fs.set(this.file, { text: v }); }
+  // enregistre un fichier texte (la date de modification ne change que si le contenu change : utile pour make)
+  saveFile(name, text) {
+    const old = this.fs.get(name);
+    if (!old || old.text !== text) this.fs.set(name, { text, mtime: UI.tick() });
+  }
+  // onglets des fichiers modifiables (seulement s'il y en a plusieurs : .c, .h, Makefile, fichiers texte)
+  renderFiles() {
+    if (!this.fileBar) return;
+    UI.clear(this.fileBar);
+    const names = this.o.multi ? [...this.fs.keys()].filter((n) => { const x = this.fs.get(n); return x && !x.exe && !x.obj && /(\.(c|h|txt|in)|^[Mm]akefile)$/.test(n); }).sort((a, b) => (a === this.main ? -1 : b === this.main ? 1 : a.localeCompare(b))) : [this.file];
+    if (!names.includes(this.file)) names.unshift(this.file);
+    for (const n of names) this.fileBar.appendChild(h('button.ws-file' + (n === this.file ? '.on' : ''), { onclick: () => this.switchTo(n), title: names.length > 1 ? 'Modifier ' + n : null }, n));
+  }
+  switchTo(name) {
+    if (name === this.file || !this.fs.has(name)) return;
+    this.saveFile(this.file, this.ed.value);
+    this.file = name;
+    this.ed.realTab = /akefile$/.test(name);
+    this.ed.plain = !/\.[ch]$/.test(name);
+    this.ed.value = this.fs.get(name).text || '';
+    this.ed.mark([]);
+    this.renderFiles();
+  }
+  get code() { return this.file === this.main ? this.ed.value : (this.fs.get(this.main) || { text: '' }).text; }
+  set code(v) { if (this.file !== this.main) this.switchTo(this.main); this.ed.value = v; this.saveFile(this.main, v); }
   run() {
     if (this.shell.prog) this.shell.interrupt();
-    this.fs.set(this.file, { text: this.ed.value });
-    const out = this.file.replace(/\.c$/, '');
+    this.saveFile(this.file, this.ed.value);
+    const out = this.main.replace(/\.c$/, '');
     this.tab('term');
-    this.shell.exec(this.o.runCmd || `gcc -Wall -Wextra ${this.file} -o ${out} -lm && ./${out}`);
+    this.shell.exec(this.o.runCmd || `gcc -Wall -Wextra ${this.main} -o ${out} -lm && ./${out}`);
   }
   onShell(ev) {
     if (ev.type === 'gcc') {
@@ -465,7 +493,7 @@ R.shell = function (ex, done) {
   for (const [n, t] of Object.entries(ex.files || {})) fs.set(n, { text: t });
   const file = ex.edit || Object.keys(ex.files || { 'main.c': '' })[0];
   const ctx = { history: [] };
-  const ws = new Workspace({ file, fs, code: st && st.code != null ? st.code : (fs.get(file) || { text: '' }).text, showMemory: false, onChange: (v) => Store().saveCode(ex.id, v), onEvent: (ev) => {
+  const ws = new Workspace({ file, fs, multi: !!ex.multi, code: st && st.code != null ? st.code : (fs.get(file) || { text: '' }).text, showMemory: false, onChange: (v) => Store().saveCode(ex.id, v), onEvent: (ev) => {
     ctx.history.push(ev);
     let changed = false;
     for (const x of goals) {

@@ -36,8 +36,10 @@ class Editor {
         ta.value = v.slice(0, ls) + nb + v.slice(en);
         ta.selectionStart = ls; ta.selectionEnd = ls + nb.length;
       } else if (!e.shiftKey) {
-        ta.value = v.slice(0, s) + '    ' + v.slice(en);
-        ta.selectionStart = ta.selectionEnd = s + 4;
+        // dans un Makefile, une recette commence par une vraie tabulation
+        const ins = this.realTab ? '\t' : '    ';
+        ta.value = v.slice(0, s) + ins + v.slice(en);
+        ta.selectionStart = ta.selectionEnd = s + ins.length;
       }
       this.render();
       if (this.o.onChange) this.o.onChange(ta.value);
@@ -47,7 +49,7 @@ class Editor {
   }
   render() {
     const v = this.ta.value;
-    this.pre.innerHTML = (this.o.paper ? UI.esc(v) : UI.highlightC(v)) + '\n';
+    this.pre.innerHTML = (this.o.paper || this.plain ? UI.esc(v) : UI.highlightC(v)) + '\n';
     const n = Math.max(v.split('\n').length, this.o.minLines || 1);
     let g = '';
     for (let i = 1; i <= n; i++) {

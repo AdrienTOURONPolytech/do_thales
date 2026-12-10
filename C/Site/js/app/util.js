@@ -30,6 +30,9 @@ UI.h = function (sel, attrs, ...kids) {
   return el;
 };
 UI.esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* horloge des fichiers simulés (dates de modification pour make) */
+UI._clock = 0;
+UI.tick = () => ++UI._clock;
 UI.clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
 
 /* ---------- coloration syntaxique du C ---------- */

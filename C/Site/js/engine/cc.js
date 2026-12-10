@@ -272,6 +272,8 @@ CC.build = function (files, opts) {
   }
   const errs = diags.filter((d) => d.sev === 'error');
   if (errs.length) return { ok: false, stage: 'compile', diags, sources, text: CC.formatDiags(diags, sources) };
+  // gcc -c : compilation seule, sans édition de liens
+  if (opts.compileOnly) return { ok: true, stage: 'compile', diags, sources, text: CC.formatDiags(diags, sources) };
   const link = linkProgram(tus, o, T);
   if (link.errors.length) {
     const lines = [];

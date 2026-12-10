@@ -194,7 +194,10 @@ li.goal.ok > span:nth-child(2) { color: var(--fg2); }
 .workspace { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ws-editor { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--bg); }
 .ws-edhead { display: flex; align-items: center; justify-content: space-between; background: var(--bg2); border-bottom: 1px solid var(--line); padding: 4px 6px 4px 12px; gap: 8px; flex-wrap: wrap; }
-.ws-file { font-family: var(--mono); font-size: 13px; color: var(--fg); border-top: 1px solid var(--accent); padding: 4px 8px; background: var(--bg); }
+.ws-files { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+.ws-file { font-family: var(--mono); font-size: 13px; color: var(--fg2); border: 0; border-top: 1px solid transparent; padding: 4px 8px; background: transparent; cursor: pointer; }
+.ws-file.on { color: var(--fg); border-top-color: var(--accent); background: var(--bg); cursor: default; }
+.ws-file:not(.on):hover { color: var(--fg); background: var(--bg3); }
 .ws-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .ws-noeditor .ws-editor { display: none; }
 .ws-bottom { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--bg2); }
@@ -235,6 +238,7 @@ details.test.ok .test-dot { background: var(--ok); }
 .term-input::placeholder { color: #6b6b6b; }
 .term-err { color: #f48771; }
 .term-dim { color: #9a9a9a; }
+.term-make { color: var(--fg); }
 .term-plain { color: #cccccc; }
 .term-echo { color: #9cdcfe; }
 .term-stderr { color: #f48771; }
