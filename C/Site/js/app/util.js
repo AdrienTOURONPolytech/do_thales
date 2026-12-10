@@ -95,11 +95,16 @@ UI.highlightC = function (src) {
 UI.md = function (text) {
   const lines = String(text).replace(/\r/g, '').split('\n');
   let html = '', i = 0;
-  const inline = (s) => UI.esc(s)
-    .replace(/`([^`]+)`/g, (m, c) => `<code>${c}</code>`)
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
-    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<a href="#$2">$1</a>');
+  // le code inline est mis de côté pendant le reste de la mise en forme (ses * ne sont pas de l'emphase)
+  const inline = (s) => {
+    const codes = [];
+    return UI.esc(s)
+      .replace(/`([^`]+)`/g, (m, c) => `\u0000${codes.push(`<code>${c}</code>`) - 1}\u0000`)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<a href="#$2">$1</a>')
+      .replace(/\u0000(\d+)\u0000/g, (m, k) => codes[k]);
+  };
   while (i < lines.length) {
     const l = lines[i];
     if (/^```/.test(l)) {
