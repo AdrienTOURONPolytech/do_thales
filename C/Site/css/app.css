@@ -1,5 +1,6 @@
 /* Révisions C : thème sombre façon éditeur de code */
 :root {
+  color-scheme: dark;
   --bg: #1e1e1e; --bg2: #252526; --bg3: #2d2d30; --bg4: #37373d; --act: #333333; --line: #3c3c3c;
   --fg: #d4d4d4; --fg2: #a0a0a0; --fg3: #7a7a7a; --white: #f0f0f0;
   --accent: #3794ff; --accent2: #0e639c; --status: #007acc;

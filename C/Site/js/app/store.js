@@ -30,6 +30,8 @@ const Store = UI.Store = {
   },
   /* ---------- base de données de l'artifact (si le site tourne dans Claude) ---------- */
   async connect() {
+    // dans Claude, « window.claude » peut apparaître un peu après le chargement : on l'attend quelques secondes
+    for (let k = 0; k < 25 && !(G.claude && typeof G.claude.use === 'function'); k++) await new Promise((r) => setTimeout(r, 200));
     if (!G.claude || typeof G.claude.use !== 'function') return;
     try {
       const db = await G.claude.use('db');

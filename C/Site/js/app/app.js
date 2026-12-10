@@ -42,9 +42,9 @@ let els = {};
 
 function layout() {
   const act = h('nav.activity', { 'aria-label': 'Sections' });
-  for (const [id, label, icon] of VIEWS) act.appendChild(h('a.act', { href: '#/' + id, title: label, 'data-view': id }, UI.icon(icon), h('span.act-l', label)));
+  for (const [id, label, icon] of VIEWS) act.appendChild(h('a.act', { href: '#' + id, title: label, 'data-view': id }, UI.icon(icon), h('span.act-l', label)));
   act.appendChild(h('div.act-sp'));
-  act.appendChild(h('a.act', { href: '#/reglages', title: 'Réglages', 'data-view': 'reglages' }, UI.icon('gear'), h('span.act-l', 'Réglages')));
+  act.appendChild(h('a.act', { href: '#reglages', title: 'Réglages', 'data-view': 'reglages' }, UI.icon('gear'), h('span.act-l', 'Réglages')));
   const side = h('aside.side');
   const main = h('main.main', { tabindex: '-1' });
   const status = h('footer.status');
@@ -59,14 +59,14 @@ function renderStatus() {
   const st = els.status;
   UI.clear(st);
   const bar = h('div.st-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100).toFixed(1) + '%' } }));
-  st.appendChild(h('a.st-item.st-mastery', { href: '#/progression', title: 'Ta maîtrise du C, sur tout le programme de l\'examen' }, h('span', 'Maîtrise du C'), bar, h('strong', UI.pct(g))));
+  st.appendChild(h('a.st-item.st-mastery', { href: '#progression', title: 'Ta maîtrise du C, sur tout le programme de l\'examen' }, h('span', 'Maîtrise du C'), bar, h('strong', UI.pct(g))));
   const due = Content.skills.filter((s) => S.skill(s.id).due).length;
-  if (due) st.appendChild(h('a.st-item', { href: '#/revisions' }, UI.icon('review'), `${due} notion${due > 1 ? 's' : ''} à réviser`));
+  if (due) st.appendChild(h('a.st-item', { href: '#revisions' }, UI.icon('review'), `${due} notion${due > 1 ? 's' : ''} à réviser`));
   st.appendChild(h('div.st-sp'));
   if (S.state.examDate) {
     const d = Math.ceil((new Date(S.state.examDate + 'T08:00:00') - Date.now()) / 86400000);
-    if (d >= 0) st.appendChild(h('a.st-item', { href: '#/reglages' }, UI.icon('exam'), d === 0 ? 'Examen aujourd\'hui' : `Examen dans ${d} jour${d > 1 ? 's' : ''}`));
-  } else st.appendChild(h('a.st-item.st-dim', { href: '#/reglages' }, UI.icon('exam'), 'Date d\'examen ?'));
+    if (d >= 0) st.appendChild(h('a.st-item', { href: '#reglages' }, UI.icon('exam'), d === 0 ? 'Examen aujourd\'hui' : `Examen dans ${d} jour${d > 1 ? 's' : ''}`));
+  } else st.appendChild(h('a.st-item.st-dim', { href: '#reglages' }, UI.icon('exam'), 'Date d\'examen ?'));
   const sync = { local: 'Sauvegardé dans ce navigateur', sync: 'Synchronisation…', ok: 'Sauvegardé en ligne', err: 'Échec de la sauvegarde en ligne' }[S.syncStatus] || '';
   st.appendChild(h('span.st-item.st-dim', sync));
 }
@@ -87,14 +87,14 @@ function renderSideInner(cur) {
     const open = unlocked(ch);
     const p = S.chapterProgress(ch);
     const active = cur && cur.ch === ch.id;
-    const head = h('a.side-ch' + (active ? '.on' : '') + (open ? '' : '.locked'), { href: '#/c/' + ch.id },
+    const head = h('a.side-ch' + (active ? '.on' : '') + (open ? '' : '.locked'), { href: '#c-' + ch.id },
       h('span.side-num', String(ch.num)), h('span.side-name', ch.title), open ? h('span.side-p', ch.items.length ? Math.round(p * 100) + '%' : '') : UI.icon('lock'));
     side.appendChild(head);
     if (active && ch.items.length) {
       const list = h('div.side-items');
       for (const x of ch.items) {
         const s = S.exStatus(x.id);
-        list.appendChild(h('a.side-it' + (cur.ex === x.id ? '.on' : ''), { href: `#/c/${ch.id}/${x.id}` },
+        list.appendChild(h('a.side-it' + (cur.ex === x.id ? '.on' : ''), { href: '#e-' + x.id },
           h('span.side-st.st-' + (s || 'none')), h('span', x.title), h('span.side-type', TYPE_LABEL[x.type] || '')));
       }
       side.appendChild(list);
@@ -144,7 +144,7 @@ function homePage() {
       h('div.card.card-main',
         h('div.card-t', started ? 'Reprendre' : 'Commencer'),
         nx ? h('p', `Chapitre ${nx.ch.num} — ${nx.ch.title}`, h('br'), h('strong', nx.x.title)) : h('p', 'Tout le contenu disponible est terminé. Les révisions t\'attendent !'),
-        nx ? h('a.btn.btn-primary', { href: `#/c/${nx.ch.id}/${nx.x.id}` }, UI.icon('play'), started ? 'Continuer' : 'C\'est parti') : h('a.btn.btn-primary', { href: '#/revisions' }, 'Réviser')),
+        nx ? h('a.btn.btn-primary', { href: '#e-' + nx.x.id }, UI.icon('play'), started ? 'Continuer' : 'C\'est parti') : h('a.btn.btn-primary', { href: '#revisions' }, 'Réviser')),
       h('div.card',
         h('div.card-t', 'Maîtrise du C'),
         h('div.big', UI.pct(g)),
@@ -165,7 +165,7 @@ function chapterPage(chId) {
   const main = els.main;
   if (!ch) { main.appendChild(h('div.page', h('h1', 'Chapitre introuvable'))); return; }
   const page = h('div.page');
-  page.appendChild(h('div.crumb', h('a', { href: '#/parcours' }, 'Parcours'), ' / ', `Chapitre ${ch.num}`));
+  page.appendChild(h('div.crumb', h('a', { href: '#parcours' }, 'Parcours'), ' / ', `Chapitre ${ch.num}`));
   page.appendChild(h('h1', ch.title));
   if (ch.intro) page.appendChild(h('div.md', { html: UI.md(ch.intro) }));
   if (!unlocked(ch)) {
@@ -175,11 +175,11 @@ function chapterPage(chId) {
   const list = h('div.ch-list');
   ch.items.forEach((x, i) => {
     const s = S.exStatus(x.id);
-    list.appendChild(h('a.ch-item' + (unlocked(ch) ? '' : '.locked'), { href: unlocked(ch) ? `#/c/${ch.id}/${x.id}` : null },
+    list.appendChild(h('a.ch-item' + (unlocked(ch) ? '' : '.locked'), { href: unlocked(ch) ? '#e-' + x.id : null },
       h('span.ch-n', String(i + 1)), h('span.side-st.st-' + (s || 'none')), h('span.ch-title', x.title), h('span.side-type', TYPE_LABEL[x.type] || '')));
   });
   page.appendChild(list);
-  if (Content.fiches[ch.id]) page.appendChild(h('p', h('a.btn', { href: '#/fiches/' + ch.id }, UI.icon('book'), 'Fiche de révision du chapitre')));
+  if (Content.fiches[ch.id]) page.appendChild(h('p', h('a.btn', { href: '#fiche-' + ch.id }, UI.icon('book'), 'Fiche de révision du chapitre')));
   main.appendChild(page);
 }
 
@@ -188,18 +188,18 @@ function exercisePage(chId, exId) {
   const ex = Content.item(chId, exId);
   const main = els.main;
   if (!ch || !ex) { main.appendChild(h('div.page', h('h1', 'Exercice introuvable'))); return; }
-  if (!unlocked(ch)) { location.hash = '#/c/' + chId; return; }
+  if (!unlocked(ch)) { location.hash = '#c-' + chId; return; }
   const idx = ch.items.indexOf(ex);
   const prev = ch.items[idx - 1], next = ch.items[idx + 1];
   const nextCh = Content.chapters[Content.chapters.indexOf(ch) + 1];
   const goNext = () => {
-    if (next) location.hash = `#/c/${ch.id}/${next.id}`;
-    else if (nextCh && unlocked(nextCh) && nextCh.items.length) location.hash = `#/c/${nextCh.id}`;
-    else location.hash = '#/c/' + ch.id;
+    if (next) location.hash = '#e-' + next.id;
+    else if (nextCh && unlocked(nextCh) && nextCh.items.length) location.hash = '#c-' + nextCh.id;
+    else location.hash = '#c-' + ch.id;
   };
   const wide = ['code', 'bug', 'shell'].includes(ex.type);
   const page = h('div.page' + (wide ? '.page-wide' : ''));
-  page.appendChild(h('div.crumb', h('a', { href: '#/c/' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), ` / ${idx + 1} sur ${ch.items.length}`));
+  page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), ` / ${idx + 1} sur ${ch.items.length}`));
   page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type)));
   const holder = h('div');
   const render = () => {
@@ -211,8 +211,8 @@ function exercisePage(chId, exId) {
   render();
   page.appendChild(holder);
   page.appendChild(h('div.ex-nav',
-    prev ? h('a.btn', { href: `#/c/${ch.id}/${prev.id}` }, UI.icon('prev'), 'Précédent') : h('span'),
-    next ? h('a.btn', { href: `#/c/${ch.id}/${next.id}` }, 'Passer', UI.icon('next')) : h('span')));
+    prev ? h('a.btn', { href: '#e-' + prev.id }, UI.icon('prev'), 'Précédent') : h('span'),
+    next ? h('a.btn', { href: '#e-' + next.id }, 'Passer', UI.icon('next')) : h('span')));
   main.appendChild(page);
 }
 
@@ -225,12 +225,12 @@ function fichesPage(chId) {
     const list = h('div.ch-list');
     for (const ch of Content.chapters) {
       const f = Content.fiches[ch.id];
-      list.appendChild(h('a.ch-item' + (f ? '' : '.locked'), { href: f ? '#/fiches/' + ch.id : null }, h('span.ch-n', String(ch.num)), h('span.ch-title', ch.title), h('span.side-type', f ? '' : 'bientôt')));
+      list.appendChild(h('a.ch-item' + (f ? '' : '.locked'), { href: f ? '#fiche-' + ch.id : null }, h('span.ch-n', String(ch.num)), h('span.ch-title', ch.title), h('span.side-type', f ? '' : 'bientôt')));
     }
     page.appendChild(list);
   } else {
     const ch = Content.ch(chId);
-    page.appendChild(h('div.crumb', h('a', { href: '#/fiches' }, 'Fiches'), ' / ', `Chapitre ${ch ? ch.num : ''}`));
+    page.appendChild(h('div.crumb', h('a', { href: '#fiches' }, 'Fiches'), ' / ', `Chapitre ${ch ? ch.num : ''}`));
     page.appendChild(h('h1', ch ? ch.title : ''));
     page.appendChild(h('div.md.fiche', { html: UI.md(Content.fiches[chId] || 'Fiche à venir.') }));
   }
@@ -249,7 +249,7 @@ function revisionsPage() {
     const exs = Content.exercisesForSkill(sk.id).filter((x) => x.type !== 'lesson');
     const pick = exs.slice().sort((a, b) => ((S.state.ex[a.id] || {}).t || 0) - ((S.state.ex[b.id] || {}).t || 0))[0];
     page.appendChild(h('div.rev-item', h('div', h('strong', sk.name), h('div.muted', `retenu à ${UI.pct(m.retention)} — maîtrise ${UI.pct(m.mastery)}`)),
-      pick ? h('a.btn.btn-primary', { href: `#/c/${pick.ch.id}/${pick.id}` }, 'Réviser') : ''));
+      pick ? h('a.btn.btn-primary', { href: '#e-' + pick.id }, 'Réviser') : ''));
   }
   main.appendChild(page);
 }
@@ -322,9 +322,21 @@ function settingsPage() {
 
 /* ---------- navigation par #ancre ---------- */
 function route() {
-  const parts = (location.hash || '#/').replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  const v = parts[0] || 'accueil';
-  const r = { view: v === 'parcours' ? 'accueil' : v, a: parts[1], b: parts[2] };
+  // ancres simples (#parcours, #c-env, #e-env-intro, #fiche-env…) : seules celles-ci passent dans l'adresse
+  let hsh = decodeURIComponent((location.hash || '').replace(/^#/, ''));
+  if (hsh.startsWith('/')) {
+    // ancien format « #/c/env/env-intro »
+    const p = hsh.slice(1).split('/');
+    hsh = p[0] === 'c' ? (p[2] ? 'e-' + p[2] : 'c-' + p[1]) : p[0] === 'fiches' && p[1] ? 'fiche-' + p[1] : p[0];
+  }
+  let r;
+  if (hsh.startsWith('e-')) {
+    const id = hsh.slice(2);
+    const ch = Content.chapters.find((c) => c.items.some((x) => x.id === id));
+    r = { view: 'c', a: ch ? ch.id : '?', b: id };
+  } else if (hsh.startsWith('c-')) r = { view: 'c', a: hsh.slice(2) };
+  else if (hsh.startsWith('fiche-')) r = { view: 'fiches', a: hsh.slice(6) };
+  else r = { view: !hsh || hsh === 'parcours' ? 'accueil' : hsh };
   try { view(r); } catch (e) {
     console.error(e);
     UI.clear(els.main);
