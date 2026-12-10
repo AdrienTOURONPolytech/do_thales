@@ -115,7 +115,7 @@ function view(route) {
     case 'fiches': fichesPage(route.a); break;
     case 'revisions': revisionsPage(); break;
     case 'bac-a-sable': sandboxPage(); break;
-    case 'examens': examsPage(); break;
+    case 'examens': examsPage(route.a); break;
     case 'progression': progressPage(); break;
     case 'reglages': settingsPage(); break;
     default: homePage();
@@ -274,11 +274,8 @@ function sandboxPage() {
   main.appendChild(page);
 }
 
-function examsPage() {
-  const main = els.main;
-  main.appendChild(h('div.page', h('h1', 'Examens blancs'),
-    h('p.lead', 'Des sujets dans les conditions de l\'examen : chronométrés, sur « papier » (pas de compilation pendant l\'épreuve), corrigés ensuite par le simulateur et les tests.'),
-    h('p.muted', 'Arrive dans la version complète : les annales du dépôt (exam_C_1 et exam_C_2) seront reprises ici, avec chronomètre et correction détaillée.')));
+function examsPage(id) {
+  UI.examsPage(els.main, id);
 }
 
 function progressPage() {
@@ -343,6 +340,7 @@ function route() {
     r = { view: 'c', a: ch ? ch.id : '?', b: id };
   } else if (hsh.startsWith('c-')) r = { view: 'c', a: hsh.slice(2) };
   else if (hsh.startsWith('fiche-')) r = { view: 'fiches', a: hsh.slice(6) };
+  else if (hsh.startsWith('examen-')) r = { view: 'examens', a: hsh.slice(7) };
   else r = { view: !hsh || hsh === 'parcours' ? 'accueil' : hsh };
   try { view(r); } catch (e) {
     console.error(e);
