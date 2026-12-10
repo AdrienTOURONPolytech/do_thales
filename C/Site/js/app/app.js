@@ -255,6 +255,13 @@ function revisionsPage() {
 }
 
 let sandboxWs = null;
+/* ouvre un code (d'une leçon, d'un exercice « prédire ») dans le bac à sable */
+UI.openSandbox = function (code) {
+  S.state.sandbox = code;
+  S.changed();
+  if (sandboxWs) sandboxWs.code = code;
+  location.hash = '#bac-a-sable';
+};
 function sandboxPage() {
   const main = els.main;
   const page = h('div.page.page-wide');

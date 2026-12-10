@@ -128,7 +128,9 @@ R.lesson = function (ex, done) {
   el.appendChild(h('div.md', { html: UI.md(ex.body || '') }));
   if (ex.annot) el.appendChild(annotated(ex.annot));
   if (ex.after) el.appendChild(h('div.md', { html: UI.md(ex.after) }));
-  el.appendChild(h('div.ex-foot', h('button.btn.btn-primary', { onclick: () => { Store().record(ex.id, 1, ex.skills || [], { kind: 'lesson' }); done(true); } }, UI.icon('check'), 'J\'ai compris, on continue')));
+  el.appendChild(h('div.ex-foot',
+    ex.tryCode && UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.tryCode) }, UI.icon('code'), 'Essayer ce code dans le bac à sable') : '',
+    h('button.btn.btn-primary', { onclick: () => { Store().record(ex.id, 1, ex.skills || [], { kind: 'lesson' }); done(true); } }, UI.icon('check'), 'J\'ai compris, on continue')));
   return el;
 };
 
@@ -239,7 +241,9 @@ R.predict = function (ex, done) {
     fb.appendChild(h('details.mem-details', h('summary', 'Voir l\'exécution instruction par instruction (mémoire)'), mem.el));
     mem.show(r.run, ex.code);
     Store().record(ex.id, score, ex.skills || [], { kind: 'predict' });
-    fb.appendChild(h('div.ex-foot', h('button.btn', { onclick: () => done(false, true) }, UI.icon('reset'), 'Recommencer'), h('button.btn.btn-primary', { onclick: () => done(ok) }, 'Continuer', UI.icon('next'))));
+    fb.appendChild(h('div.ex-foot', h('button.btn', { onclick: () => done(false, true) }, UI.icon('reset'), 'Recommencer'),
+      UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.code) }, UI.icon('code'), 'Modifier ce code') : '',
+      h('button.btn.btn-primary', { onclick: () => done(ok) }, 'Continuer', UI.icon('next'))));
   };
   el.appendChild(h('div.ex-foot', h('button.btn.btn-primary', { onclick: check }, 'Vérifier ma réponse')));
   el.appendChild(fb);

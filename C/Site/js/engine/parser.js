@@ -1065,6 +1065,7 @@ class Parser {
           this.expect('(', 'Après « if », la condition s\'écrit entre parenthèses : if (condition).');
           const c = this.condition(this.fullExpr(), 'if');
           this.expect(')');
+          this.fn.cond++;
           const then = this.body('if', t);
           let els = null;
           if (this.is('else')) {
@@ -1072,6 +1073,7 @@ class Parser {
             els = this.body('else', et);
             this.checkIndent(et, els, 'else');
           } else this.checkIndent(t, then, 'if');
+          this.fn.cond--;
           return { op: 'if', c, then, els, loc, line };
         }
         case 'else':
@@ -1080,23 +1082,33 @@ class Parser {
         case 'while': {
           this.next();
           this.expect('(', 'Après « while », la condition s\'écrit entre parenthèses.');
+          const lp = this.loopEnter();
+          this.fn.header = lp;
           const c = this.condition(this.fullExpr(), 'while');
+          this.fn.header = null;
           this.expect(')');
           this.fn.loops++;
+          this.fn.cond++;
           const body = this.body('while', t);
+          this.fn.cond--;
           this.fn.loops--;
+          this.loopLeave();
           this.checkIndent(t, body, 'while');
           return { op: 'while', c, body, loc, line };
         }
         case 'do': {
           this.next();
           this.fn.loops++;
+          const lp = this.loopEnter();
+          this.fn.header = lp;
           const body = this.stmt();
+          this.fn.header = null;
           this.fn.loops--;
           if (!this.is('while')) this.err(L(this.tok), 'Une boucle « do { … } » doit se terminer par « while (condition); ».', `expected 'while' ${tokDescGcc(this.tok)}`);
           this.next();
           this.expect('(');
           const c = this.condition(this.fullExpr(), 'while');
+          this.loopLeave();
           this.expect(')');
           this.expect(';', 'Après « do { … } while (condition) » il faut un « ; ».');
           return { op: 'do', c, body, loc, line };
@@ -1119,7 +1131,11 @@ class Parser {
             }
           }
           let c = null, step = null;
+          const lp = this.loopEnter();
+          this.fn.header = lp;
           if (!this.is(';')) c = this.condition(this.fullExpr(), 'for');
+          this.fn.header = null;
+          this.fn.cond++;
           if (!this.is(';')) {
             if (this.is(')')) this.err(L(this.tok), 'Dans « for (…) » il faut deux points-virgules : for (init; condition; incrément).', `expected ';' before ')' token`);
             if (this.is(',')) this.err(L(this.tok), 'Dans « for (…) », les trois parties sont séparées par des points-virgules « ; », pas des virgules.', `expected ';' before ',' token`);
@@ -1134,6 +1150,8 @@ class Parser {
           }
           const body = this.body('for', t);
           this.fn.loops--;
+          this.fn.cond--;
+          this.loopLeave();
           const sc = this.popScope();
           this.checkIndent(t, body, 'for');
           return { op: 'for', init, c, step, body, loc, line, scope: sc };
@@ -1147,7 +1165,9 @@ class Parser {
           this.expect(')');
           const sw = { op: 'switch', e, cases: [], dflt: null, loc, line };
           this.fn.switches.push(sw);
+          this.fn.cond++;
           const body = this.stmt();
+          this.fn.cond--;
           this.fn.switches.pop();
           sw.body = body;
           return sw;
@@ -1204,6 +1224,7 @@ class Parser {
               this.warn(loc, 'return-type', `La fonction « ${fn.name} » doit renvoyer une valeur (${CC.typeStr(fn.ret)}) : écris « return valeur; ».`, "'return' with no value, in function returning non-void");
               this.note(fn.tok, 'Déclarée ici.', 'declared here');
             }
+            fn.early = true;
             return { op: 'return', e: null, loc, line };
           }
           let e = this.fullExpr();
@@ -1213,15 +1234,18 @@ class Parser {
               this.note(fn.tok, 'Déclarée ici.', 'declared here');
             }
             this.expect(';');
+            fn.early = true;
             return { op: 'return', e: this.rval(e), discard: true, loc, line };
           }
           this.checkReturnLocal(e);
           e = this.convAssign(fn.ret, e, { kind: 'return', loc: e.loc });
           this.expect(';');
+          fn.early = true;
           return { op: 'return', e, loc, line };
         }
         case 'goto': {
           this.next();
+          this.fn.early = true;
           const nt = this.next();
           if (!this.isIdent(nt)) this.err(L(nt), 'Après « goto » il faut un nom d\'étiquette.', `expected identifier ${tokDescGcc(nt)}`);
           this.expect(';');
@@ -1264,6 +1288,9 @@ class Parser {
     }
     return this.stmt();
   }
+  // boucles en cours (pour savoir quelles affectations peuvent revenir par le « tour suivant »)
+  loopEnter() { const lp = { id: ++this.fn.loopN }; this.fn.loopStack.push(lp); return lp; }
+  loopLeave() { this.fn.loopStack.pop(); }
   body(kind, kwTok) {
     if (this.is(';') && (kind === 'if' || kind === 'else')) {
       const t = this.tok;
@@ -1315,7 +1342,7 @@ class Parser {
   funcDef(attr, d) {
     const sym = this.declareFunc(d, attr, true);
     const ft = d.type;
-    const fn = { name: d.name, sym, tok: d.tok, line: d.tok.line, ret: ft.ret, locals: [], params: [], statics: [], labels: new Map(), gotos: [], loops: 0, switches: [], hasVLA: false };
+    const fn = { name: d.name, sym, tok: d.tok, line: d.tok.line, ret: ft.ret, locals: [], params: [], statics: [], labels: new Map(), gotos: [], loops: 0, switches: [], hasVLA: false, cond: 0, early: false, loopStack: [], loopN: 0, header: null };
     this.fn = fn;
     this.pushScope();
     if (ft.paramScopeTags) for (const [k, v] of ft.paramScopeTags) this.scope.tags.set(k, v);
@@ -1363,14 +1390,23 @@ class Parser {
         else this.warn(s.declLoc || s.tok, 'unused-parameter', `Le paramètre « ${s.name} » n'est jamais utilisé dans la fonction.`, `unused parameter '${s.name}'`);
       }
     }
-    // variables utilisées sans jamais recevoir de valeur
+    // variables lues sans avoir reçu de valeur (règles de gcc -O0 : aucune affectation ne peut atteindre la lecture)
     for (const s of fn.locals) {
-      let fu = s.uses && s.uses.find((u) => typeof u === 'object');
-      if (s.rmwFirst && !s.hasInit && !s.addrTaken && isScalar(s.type)) fu = s.rmwFirst;
-      if (((s.refs > 0 && !s.set) || s.rmwFirst) && !s.hasInit && !s.addrTaken && isScalar(s.type) && fu) {
-        this.warn(fu.fullLoc || fu.stmtLoc || fu.loc, 'uninitialized', `La variable « ${s.name} » est utilisée sans avoir reçu de valeur : son contenu est indéterminé (ce qui traînait en mémoire).`, `'${s.name}' is used uninitialized`);
-        this.note(s.tok, 'Déclarée ici, sans valeur initiale.', `'${s.name}' was declared here`);
+      if (s.hasInit || s.addrTaken || !isScalar(s.type) || !s.uses) continue;
+      const defs = s.defs || [];
+      let hit = null, maybe = false;
+      for (const u of s.uses) {
+        if (typeof u !== 'object' || u.seq == null) continue;
+        const before = defs.some((d) => d.seq < u.seq);
+        const inLoop = defs.some((d) => d.seq > u.seq && u.loops && u.loops.some((id) => d.loops && d.loops.includes(id)));
+        if (!before && !inLoop) { hit = u; maybe = !u.always; break; }
+        // en-tête de boucle : la valeur vient de l'entrée (indéterminée) au premier tour
+        if (!before && u.header && u.always) { hit = u; maybe = false; break; }
       }
+      if (!hit) continue;
+      if (maybe) this.warn(hit.scLoc || hit.fullLoc || hit.stmtLoc || hit.loc, 'maybe-uninitialized', `La variable « ${s.name} » peut être lue sans avoir reçu de valeur (dans certains cas, aucune affectation n'a eu lieu avant) : son contenu serait alors indéterminé.`, `'${s.name}' may be used uninitialized`);
+      else this.warn(hit.fullLoc || hit.stmtLoc || hit.loc, 'uninitialized', `La variable « ${s.name} » est utilisée sans avoir reçu de valeur : son contenu est indéterminé (ce qui traînait en mémoire).`, `'${s.name}' is used uninitialized`);
+      this.note(s.tok, 'Déclarée ici, sans valeur initiale.', `'${s.name}' was declared here`);
     }
   }
   alwaysReturns(s) {

@@ -143,24 +143,51 @@ P.assign = function () {
   }
   return l;
 };
+P.markSet = function (sym, keep) {
+  if (!keep) sym.set = true;
+  const seq = this.useSeq = (this.useSeq || 0) + 1;
+  if (sym.setSeq == null) sym.setSeq = seq;
+  (sym.defs || (sym.defs = [])).push({ seq, loops: this.fn && this.fn.loopStack ? this.fn.loopStack.map((l) => l.id) : [] });
+};
+/* lectures dans une partie évaluée sous condition (droite de && / ||, branches de ?:) : gcc y situe
+   l'avertissement « may be used uninitialized » sur l'opérateur */
+P.scPush = function () { (this.scStack || (this.scStack = [])).push([]); };
+P.scPop = function (loc) {
+  const arr = this.scStack.pop();
+  for (const u of arr) if (!u.scLoc && loc) u.scLoc = loc;
+  const par = this.scStack[this.scStack.length - 1];
+  if (par) par.push(...arr);
+};
+const spanLoc = (tok, st0, end) => { const loc = Object.assign({}, L(tok)); if (st0.line === tok.line && end.line === tok.line && st0.file === tok.file) { loc.rcol = st0.col; loc.ecol = end.ecol; } return loc; };
 P.condExpr = function () {
+  const st0 = this.tok;
   const c = this.binary(1);
   if (!this.is('?')) return c;
   const q = this.next();
+  const fnc = this.fn;
+  if (fnc) fnc.cond = (fnc.cond || 0) + 1;
+  this.scPush();
   const a = this.is(':') ? c : this.expr();
   if (!this.is(':')) this.err(L(this.tok), `L'opérateur ternaire s'écrit « condition ? valeur_si_vrai : valeur_si_faux » : il manque le « : ».`, `expected ':' ${CC.tokDescGcc(this.tok)}`);
-  this.next();
+  const colon = this.next();
   const b = this.condExpr();
+  if (fnc) fnc.cond--;
+  this.scPop(this.inCallArgs ? null : spanLoc(colon, st0, this.prev));
   return this.mkCond(c, a, b, q);
 };
 P.binary = function (minPrec) {
+  const st0 = this.tok;
   let l = this.cast();
   for (;;) {
     const t = this.tok;
     const pr = t.k === 'p' ? BINPREC[t.s] : undefined;
     if (!pr || pr < minPrec) return l;
     this.next();
+    // la partie droite de && et || n'est pas toujours évaluée (pour les avertissements « non initialisé »)
+    const sc = (t.s === '&&' || t.s === '||') && this.fn;
+    if (sc) { this.fn.cond = (this.fn.cond || 0) + 1; this.scPush(); }
     const r = this.binary(pr + 1);
+    if (sc) { this.fn.cond--; this.scPop(spanLoc(t, st0, this.prev)); }
     l = this.mkBinary(t.s, l, r, t);
   }
 };
@@ -403,7 +430,14 @@ P.primary = function () {
     const sym = ent.sym;
     const node = { op: 'var', type: sym.type, sym, loc: L(t) };
     sym.refs++;
-    if (sym.kind === 'local' || sym.kind === 'param') { (sym.uses || (sym.uses = [])).push(node); node.stmtLoc = this.stmtLoc; if (this.curUses) this.curUses.push(node); }
+    if (sym.kind === 'local' || sym.kind === 'param') {
+      (sym.uses || (sym.uses = [])).push(node); node.stmtLoc = this.stmtLoc; if (this.curUses) this.curUses.push(node);
+      // ordre d'apparition, et « toujours exécutée » (ni dans un if, une boucle, après un return possible…)
+      node.seq = this.useSeq = (this.useSeq || 0) + 1;
+      node.always = !!this.fn && !this.fn.cond && !this.fn.early;
+      if (this.scStack && this.scStack.length) this.scStack[this.scStack.length - 1].push(node);
+      if (this.fn && this.fn.loopStack) { node.loops = this.fn.loopStack.map((l) => l.id); if (this.fn.header) node.header = this.fn.header.id; }
+    }
     return node;
   }
   if (t.k === 'eof') this.err(L(t), 'Le fichier se termine au milieu d\'une expression.', 'expected expression at end of input');
@@ -502,7 +536,7 @@ P.mkAddr = function (e, t) {
   return { op: 'addr', type: this.T.ptr(e.type), e, loc: L(t) };
 };
 P.markAddr = function (e) {
-  if (e.op === 'var') { e.sym.addrTaken = true; e.sym.set = true; }
+  if (e.op === 'var') { e.sym.addrTaken = true; this.markSet(e.sym); }
   else if (e.op === 'member' && !e.arrow) this.markAddr(e.e);
   else if (e.op === 'deref' && e.e.op === 'decay') this.markAddr(e.e.e);
   else if (e.op === 'deref' && e.idx && e.idx.base.op === 'decay') this.markAddr(e.idx.base.e);
@@ -597,9 +631,9 @@ P.unUse = function (e) {
 };
 P.mkAssign = function (l, r, t) {
   this.checkModifiable(l, t, 'assignment');
-  if (l.op === 'var') { this.unUse(l); l.sym.set = true; }
-  if (l.op === 'member' && !l.arrow) { let b = l.e; while (b.op === 'member' && !b.arrow) b = b.e; if (b.op === 'var') { this.unUse(b); b.sym.set = true; } }
-  if (l.op === 'deref' && l.idx && l.idx.base.op === 'decay' && l.idx.base.e.op === 'var') { const s = l.idx.base.e.sym; this.unUse(l.idx.base.e); s.set = true; }
+  if (l.op === 'var') { this.unUse(l); this.markSet(l.sym); }
+  if (l.op === 'member' && !l.arrow) { let b = l.e; while (b.op === 'member' && !b.arrow) b = b.e; if (b.op === 'var') { this.unUse(b); this.markSet(b.sym); } }
+  if (l.op === 'deref' && l.idx && l.idx.base.op === 'decay' && l.idx.base.e.op === 'var') { const s = l.idx.base.e.sym; this.unUse(l.idx.base.e); this.markSet(s); }
   const lt = CC.unqual(l.type);
   const rv = this.convAssign(lt, r, { kind: 'assign', loc: L(t) });
   return { op: 'assign', type: lt, l, r: rv, loc: L(t) };
@@ -607,7 +641,7 @@ P.mkAssign = function (l, r, t) {
 P.mkOpAssign = function (op, l, r, t) {
   this.checkModifiable(l, t, 'assignment');
   if (l.op === 'var' && !l.sym.set && !l.sym.hasInit && !l.sym.rmwFirst) l.sym.rmwFirst = l;
-  if (l.op === 'var') l.sym.set = true;
+  if (l.op === 'var') this.markSet(l.sym);
   const rv = this.needValue(this.rval(r));
   const lt = CC.unqual(l.type);
   if (isPtr(lt) && (op === '+' || op === '-')) {
@@ -630,6 +664,7 @@ P.mkIncDec = function (e, delta, pre, t) {
   if (isPtr(e.type) && isAgg(e.type.to) && !e.type.to.complete) this.err(L(t), `${ts(e.type.to)} n'est pas défini.`, `invalid use of undefined type '${CC.gccType(e.type.to)}'`);
   // « b++ » sur une variable jamais initialisée : lecture d'une valeur indéterminée
   if (e.op === 'var' && !e.sym.set && !e.sym.hasInit && !e.sym.rmwFirst) e.sym.rmwFirst = e;
+  if (e.op === 'var') this.markSet(e.sym, true);
   return { op: 'incdec', type: CC.unqual(e.type), e, delta, pre, loc: L(t) };
 };
 P.mkCast = function (ty, e, lp) {
@@ -921,7 +956,9 @@ P.mkCall = function (fnExpr, lp) {
   }
   const name = fnExpr.op === 'var' ? fnExpr.sym.name : (fnExpr.op === 'deref' && fnExpr.e.op === 'var' ? fnExpr.e.sym.name : null);
   const fsym = fnExpr.op === 'var' && fnExpr.sym.kind === 'func' ? fnExpr.sym : null;
+  if (this.fn && (name === 'exit' || name === 'abort' || name === '_Exit' || name === '_exit')) this.fn.early = true;
   const raw = [], spans = [];
+  this.inCallArgs = (this.inCallArgs || 0) + 1;
   if (!this.is(')')) {
     for (;;) {
       const st = this.tok;
@@ -936,6 +973,7 @@ P.mkCall = function (fnExpr, lp) {
       break;
     }
   }
+  this.inCallArgs--;
   const rp = this.next();
   const np = ft.params.length;
   if (ft.proto) {
@@ -1000,7 +1038,7 @@ P.exprStmtCheck = function (e, inFor) {
     if (top.op === 'incdec' || top.op === 'opassign') {
       const v = top.op === 'incdec' ? top.e : top.l;
       // gcc 13 compte « i++ » / « i += 2 » comme une lecture : pas de « set but not used »
-      if (v.op === 'var') v.sym.set = true;
+      if (v.op === 'var') this.markSet(v.sym);
     } else if (top.op === 'comma') {
       this.exprStmtCheck(top.r, inFor);
     } else if (!this.hasSideEffect(top)) {

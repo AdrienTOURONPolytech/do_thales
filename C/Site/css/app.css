@@ -97,6 +97,11 @@ ul.plain li { margin: 4px 0; color: var(--fg2); }
 .md ul, .md ol { padding-left: 22px; }
 .md li { margin: 4px 0; }
 .md strong { color: var(--white); }
+.md-table { overflow-x: auto; margin: 10px 0 14px; }
+.md-table table { border-collapse: collapse; font-size: 14px; }
+.md-table th, .md-table td { border: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; }
+.md-table th { background: var(--bg3); color: var(--white); font-weight: 600; }
+.md-table tr:nth-child(even) td { background: #212123; }
 pre.code { background: #1a1a1a; border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; overflow-x: auto; line-height: 1.5; margin: 10px 0 14px; white-space: pre; }
 pre.code.plain { color: var(--fg); }
 pre.code.term { background: #0c0c0c; color: #cccccc; }

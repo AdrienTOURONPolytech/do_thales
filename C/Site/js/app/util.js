@@ -121,6 +121,13 @@ UI.md = function (text) {
       html += `<div class="callout callout-${kind}"><div class="callout-t">${label}</div>${UI.md(buf.join('\n'))}</div>`;
       continue;
     }
+    if (/^\s*\|/.test(l)) {
+      const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++].trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|')));
+      const body = rows.filter((r, k) => !(k === 1 && r.every((c) => /^:?-+:?$/.test(c))));
+      html += '<div class="md-table"><table>' + body.map((r, k) => '<tr>' + r.map((c) => (k === 0 && rows.length > 1 && /^:?-+/.test((rows[1] || [])[0] || '') ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`)).join('') + '</tr>').join('') + '</table></div>';
+      continue;
+    }
     if (/^#{2,4}\s/.test(l)) { const lv = /^(#+)/.exec(l)[1].length; html += `<h${lv + 1}>${inline(l.replace(/^#+\s/, ''))}</h${lv + 1}>`; i++; continue; }
     if (/^\s*[-•]\s/.test(l)) {
       html += '<ul>';

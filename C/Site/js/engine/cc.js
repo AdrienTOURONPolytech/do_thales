@@ -599,7 +599,27 @@ function setupArgs(rt, args) {
   rt.argvObjs = objs;
   rt.sp = top - 0x10 - 0x80; // __libc_start_main et ses amis utilisent un peu de pile
   rt.sp = Math.floor(rt.sp / 16) * 16;
+  junkStack(rt, rt.sp - 0x1800, rt.sp);
   return P(top, arr);
+}
+
+/* La pile sous main a déjà servi (chargeur dynamique, initialisation de la libc) : elle contient des
+   « déchets », surtout des morceaux d'adresses et des zéros. Une variable locale non initialisée en hérite,
+   comme avec le vrai gcc (les octets restent marqués « non initialisés » pour les avertissements). */
+function junkStack(rt, from, to) {
+  const seg = rt.stack, ps = rt.ps, r = rt.rng;
+  if (from < seg.base) from = seg.base;
+  for (let a = from; a + ps <= to; a += ps) {
+    const x = r();
+    let lo = 0, hi = 0;
+    if (x < 0.42) continue;
+    if (x < 0.72) { const v = rt.libBase + Math.floor(r() * 0x7f00); lo = v % 4294967296; hi = Math.floor(v / 4294967296); }
+    else if (x < 0.86) { const v = rt.stackTop - 0x200 - Math.floor(r() * 0x4000) * 8; lo = v % 4294967296; hi = Math.floor(v / 4294967296); }
+    else if (x < 0.95) lo = Math.floor(r() * 4096);
+    else lo = Math.floor(r() * 4294967296);
+    if (ps === 8) { seg.dv.setUint32(a - seg.base, lo >>> 0, true); seg.dv.setUint32(a - seg.base + 4, hi >>> 0, true); }
+    else seg.dv.setUint32(a - seg.base, lo >>> 0, true);
+  }
 }
 
 /* ---------- messages de fin ---------- */
