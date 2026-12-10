@@ -326,6 +326,22 @@ R.lines = function (ex, done) {
   return el;
 };
 
+/* erreurs mémoire d'une exécution, au format d'un rapport valgrind simplifié :
+   accès invalides (hors bloc, après free, valeur non initialisée) et blocs du tas jamais libérés */
+UI.memProblems = function (r) {
+  const out = [];
+  const what = { uninit: 'valeur non initialisée utilisée', oob: 'accès en dehors d\'un bloc', uaf: 'accès à un bloc déjà libéré (free)', wild: 'accès à une adresse invalide', scope: 'accès à une variable qui n\'existe plus', dangling: 'accès à une variable qui n\'existe plus' };
+  for (const e of (r.events || []).filter((x) => x.kind !== 'ub').slice(0, 6)) {
+    const line = e.site && e.site.loc ? e.site.loc.line : '?';
+    out.push(`ligne ${line} : Invalid ${e.kind === 'uninit' ? 'use' : e.write ? 'write' : 'read'}${e.size ? ' of size ' + e.size : ''} — ${what[e.kind] || e.kind}`);
+  }
+  for (const b of ((r.leaks && r.leaks.blocks) || []).filter((x) => !x.lib).slice(0, 6)) {
+    const line = b.allocSite && b.allocSite.loc ? b.allocSite.loc.line : '?';
+    out.push(`fuite : ${b.size} octets alloués par ${b.how || 'malloc'} (ligne ${line}) jamais libérés (free)`);
+  }
+  return out;
+};
+
 /* programme complet (ou chasse au bug) vérifié par des tests */
 R.code = function (ex, done, ctx) {
   const st = Store().state.ex[ex.id];
@@ -385,8 +401,11 @@ R.code = function (ex, done, ctx) {
       else ok = true;
       if (t.code !== undefined && r.exitCode !== t.code) ok = false;
       if (r.signal || r.timeout) ok = false;
+      // ex.memcheck : comme valgrind, aucun accès invalide ni fuite mémoire n'est toléré
+      const mem = ex.memcheck ? UI.memProblems(r) : [];
+      if (mem.length) ok = false;
       if (ok) pass++;
-      res.push({ t, r, ok, got });
+      res.push({ t, r, ok, got, mem });
     }
     // exigences sur le code (ex. utiliser une fonction)
     const reqFails = [];
@@ -404,9 +423,10 @@ R.code = function (ex, done, ctx) {
       if (x.t.args && x.t.args.length) row.appendChild(h('div.test-l', 'Arguments : ', h('code', x.t.args.join(' '))));
       row.appendChild(h('div.test-cols', h('div', h('div.test-l', 'Sortie obtenue'), h('pre.code.plain', (x.got || '') + (x.r.shell ? '\n' + x.r.shell : '') + (x.r.timeout ? '\n[arrêté : trop long, boucle infinie ?]' : ''))),
         x.t.out !== undefined ? h('div', h('div.test-l', 'Sortie attendue'), h('pre.code.plain', x.t.out)) : ''));
+      if (x.mem && x.mem.length) row.appendChild(h('div.test-mem', h('div.test-l', 'Problèmes mémoire (comme valgrind ./programme) :'), h('pre.code.plain', x.mem.join('\n'))));
       ws.testsEl.appendChild(row);
     });
-    lastFeedback = (b.text || '') + '\n' + res.map((x, i) => `Test ${i + 1} ${x.ok ? 'OK' : 'ÉCHEC'} — entrée ${JSON.stringify(x.t.stdin || '')} — obtenu ${JSON.stringify(x.got)}${x.t.out !== undefined ? ' — attendu ' + JSON.stringify(x.t.out) : ''}`).join('\n') + (reqFails.length ? '\n' + reqFails.join('\n') : '');
+    lastFeedback = (b.text || '') + '\n' + res.map((x, i) => `Test ${i + 1} ${x.ok ? 'OK' : 'ÉCHEC'} — entrée ${JSON.stringify(x.t.stdin || '')} — obtenu ${JSON.stringify(x.got)}${x.t.out !== undefined ? ' — attendu ' + JSON.stringify(x.t.out) : ''}${x.mem && x.mem.length ? ' — mémoire : ' + x.mem.join(' ; ') : ''}`).join('\n') + (reqFails.length ? '\n' + reqFails.join('\n') : '');
     Store().record(ex.id, allOk ? score : Math.min(score, 0.7), ex.skills || [], { kind: 'code', code: ws.code, hints: shown });
     if (allOk) {
       const foot = h('div.ex-foot', h('button.btn.btn-primary', { onclick: () => done(true) }, 'Exercice suivant', UI.icon('next')));
