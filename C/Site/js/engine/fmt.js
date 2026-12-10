@@ -49,11 +49,14 @@ function parseFormat(bytes, kind) {
       if (bytes[i] === 93) i++;
       while (i < n && bytes[i] !== 93) i++;
       const body = bytes.slice(setStart + (neg ? 1 : 0), i);
+      d.setText = bytesStr(bytes.slice(setStart, i));
       i++;
       d.set = { neg, chars: expandSet(body) };
     }
     d.end = i;
     d.text = bytesStr(bytes.slice(start, i));
+    // nom de la directive tel que gcc l'écrit dans ses messages : % + modificateur de longueur + conversion
+    d.gname = ('%' + d.len + d.conv + (d.conv === '[' ? d.setText : '')).replace(/\n/g, '\n   ');
     out.push({ dir: d });
   }
   flushLit();
@@ -78,7 +81,7 @@ const SCANF_FNS = { scanf: 0, fscanf: 1, sscanf: 1 };
 // type attendu (description gcc + prédicat) pour une directive printf
 function printfExpect(d, T, M) {
   const c = d.conv, len = d.len;
-  const intName = { '': 'int', hh: 'int', h: 'int', l: 'long int', ll: 'long long int', z: 'size_t', j: 'intmax_t', t: 'ptrdiff_t', L: 'long long int' };
+  const intName = { '': 'int', hh: 'int', h: 'int', l: 'long int', ll: 'long long int', z: 'signed size_t', j: 'intmax_t', t: 'ptrdiff_t', L: 'long long int' };
   const uintName = { '': 'unsigned int', hh: 'unsigned int', h: 'unsigned int', l: 'long unsigned int', ll: 'long long unsigned int', z: 'size_t', j: 'uintmax_t', t: 'ptrdiff_t', L: 'long long unsigned int' };
   const sizeOf = { '': 4, hh: 4, h: 4, l: M.long, ll: 8, z: M.ptr, j: 8, t: M.ptr, L: 8 };
   switch (c) {
@@ -91,7 +94,11 @@ function printfExpect(d, T, M) {
       return { name: len === 'L' ? 'long double' : 'double', test: (t) => isFlt(t) && (len === 'L' ? t.name === 'long double' : t.name !== 'long double'), kind: 'float' };
     case 's': return { name: len === 'l' ? 'wchar_t *' : 'char *', test: (t) => isPtr(t) && (len === 'l' ? isInt(t.to) && t.to.size === 4 : (t.to.isChar && !t.to.isBool)), kind: 'ptr' };
     case 'p': return { name: 'void *', test: (t) => isPtr(t), kind: 'ptr' };
-    case 'n': return { name: 'int *', test: (t) => isPtr(t) && isInt(t.to) && t.to.size === 4, kind: 'ptr' };
+    case 'n': {
+      const nn = { '': 'int', hh: 'signed char', h: 'short int', l: 'long int', ll: 'long long int', z: 'signed size_t', j: 'intmax_t', t: 'ptrdiff_t', L: 'long long int' }[len];
+      const nz = { '': 4, hh: 1, h: 2, l: M.long, ll: 8, z: M.ptr, j: 8, t: M.ptr, L: 8 }[len];
+      return { name: nn + ' *', test: (t) => isPtr(t) && isInt(t.to) && t.to.size === nz, kind: 'ptr' };
+    }
   }
   return null;
 }
@@ -115,10 +122,16 @@ function scanfExpect(d, T, M) {
   return null;
 }
 function frType(name) { return name; }
+// sous l'avertissement, gcc nomme le type réel derrière les typedef standard
+function lblName(name) {
+  return name.replace(/^(signed size_t|intmax_t|ptrdiff_t)\b/, 'long int').replace(/^(size_t|uintmax_t)\b/, 'long unsigned int');
+}
 
 /* correction proposée par gcc 13 (« %ld », « %s »…) : d'abord la même conversion avec une autre
    longueur, sinon la première conversion du tableau de gcc qui accepte le type de l'argument */
 const LENS = ['', 'hh', 'h', 'l', 'll', 'L', 'z', 't', 'j'];
+// options permises par conversion (w = largeur, p = précision), d'après gcc
+const PF_FLAGS = { d: "-wp0 +'", i: "-wp0 +'", o: '-wp0#', u: "-wp0'", x: '-wp0#', X: '-wp0#', f: "-wp0 +#'", F: "-wp0 +#'", e: '-wp0 +#', E: '-wp0 +#', g: "-wp0 +#'", G: "-wp0 +#'", a: '-wp0 +#', A: '-wp0 +#', c: '-w', s: '-wp', p: '-w', n: '' };
 const PF_GROUPS = ['di', 'oxX', 'u', 'fgeE', 'aA', 'F', 'c', 's', 'p', 'n'];
 const SF_GROUPS = ['di', 'oxX', 'u', 'efgEaAFG', 'c', 's', '[', 'p', 'n'];
 function suggestDirective(d, at, kind, T, M) {
@@ -184,8 +197,10 @@ CC.checkCall = function (P, node) {
     const argRange = (k) => { const sp = spans[k]; return sp && sp.line === fmtLoc.line && sp.eline === sp.line ? { file: sp.file, line: sp.line, col: sp.col, ecol: sp.ecol } : null; };
     for (const d of dirs) {
       const cm = lit.cmap;
+      // gcc place le caret sur la lettre de conversion (pour %[...], sur le dernier caractère avant « ] »)
+      const ce = d.conv === '[' && d.end - 2 > d.start ? d.end - 2 : d.end - 1;
       const dloc = cm && d.end - 1 < cm.length
-        ? { file: fmtLoc.file, line: fmtLoc.line, col: cm[d.end - 1], ecol: cm[d.end - 1] + 1, rcol: cm[d.start] }
+        ? { file: fmtLoc.file, line: fmtLoc.line, col: cm[ce], ecol: ce === d.end - 1 ? cm[ce] + 1 : cm[d.end - 1], rcol: cm[d.start] }
         : { file: fmtLoc.file, line: fmtLoc.line, col: fmtLoc.col + 1 + d.start, ecol: fmtLoc.col + 1 + d.end };
       if (d.trailing) { P.warn(dloc, 'format=', 'Un « % » seul à la fin du format : pour afficher le caractère %, écris « %% ».', "spurious trailing '%' in format"); continue; }
       const ex = kind === 'printf' ? printfExpect(d, T, M) : scanfExpect(d, T, M);
@@ -194,6 +209,20 @@ CC.checkCall = function (P, node) {
         continue;
       }
       if (kind === 'printf') {
+        // options incompatibles avec la conversion (« # » avec %d, « 0 » avec %s, précision avec %c…)
+        const okFlags = PF_FLAGS[d.conv] || '';
+        const cloc = { file: dloc.file, line: dloc.line, col: dloc.col, ecol: dloc.col + 1 };
+        const used = [];
+        for (const f of d.flags) {
+          if (f === '\'' || used.includes(f)) continue;
+          if (!okFlags.includes(f)) P.warn(cloc, 'format=', `L'option « ${f} » n'a pas de sens avec %${d.conv} : elle est ignorée.`, `'${f}' flag used with '%${d.len}${d.conv}' gnu_printf format`);
+          else used.push(f);
+        }
+        if (d.width != null && !okFlags.includes('w')) P.warn(cloc, 'format=', `Une largeur n'a pas de sens avec %${d.conv}.`, `field width used with '%${d.len}${d.conv}' gnu_printf format`);
+        if (d.prec != null && !okFlags.includes('p')) P.warn(cloc, 'format=', `Une précision (le « .${d.prec} ») n'a pas de sens avec %${d.conv} : elle est ignorée.`, `precision used with '%${d.len}${d.conv}' gnu_printf format`);
+        const sloc = lit.tokLoc || fmtLoc;
+        if (used.includes(' ') && used.includes('+')) P.warn(sloc, 'format=', 'Les options « espace » et « + » ensemble : l\'espace est ignoré.', "' ' flag ignored with '+' flag in gnu_printf format");
+        if (used.includes('0') && used.includes('-')) P.warn(sloc, 'format=', 'Les options « 0 » et « - » ensemble : le 0 est ignoré (on ne peut pas compléter avec des zéros à droite).', "'0' flag ignored with '-' flag in gnu_printf format");
         for (const star of ['width', 'prec']) if (d[star] === '*') {
           const a = args[ai];
           if (!a) { P.warn(dloc, 'format=', `Le « * » du format attend un argument int (la ${star === 'width' ? 'largeur' : 'précision'}) qui manque.`, `field ${star === 'width' ? 'width' : 'precision'} specifier '*' expects a matching 'int' argument`); }
@@ -204,8 +233,8 @@ CC.checkCall = function (P, node) {
       if (d.suppress) continue;
       const a = args[ai];
       if (!a) {
-        P.warn(dloc, 'format=', `Le format contient « ${d.text} » mais il n'y a pas d'argument correspondant : ${kind === 'printf' ? 'printf affichera une valeur au hasard' : 'scanf écrira à une adresse au hasard'} !`, `format '${d.text}' expects a matching '${ex.name}' argument`,
-          { labels: [{ line: dloc.line, col: dloc.col, text: ex.name }] });
+        P.warn(dloc, 'format=', `Le format contient « ${d.text} » mais il n'y a pas d'argument correspondant : ${kind === 'printf' ? 'printf affichera une valeur au hasard' : 'scanf écrira à une adresse au hasard'} !`, `format '${d.gname}' expects a matching '${ex.name}' argument`,
+          { labels: [{ line: dloc.line, col: dloc.col, text: lblName(ex.name) }] });
         ai++;
         continue;
       }
@@ -228,10 +257,10 @@ CC.checkCall = function (P, node) {
           else if (d.conv === 'c' && isInt(at.to) && !at.to.isChar) fr += ' %c écrit UN octet : la variable doit être un char.';
         }
         const ar = argRange(ai);
-        const labels = [{ line: dloc.line, col: dloc.col, text: ex.name }];
+        const labels = [{ line: dloc.line, col: dloc.col, text: lblName(ex.name) }];
         if (ar) labels.push({ line: ar.line, col: ar.col, text: noQuotes(CC.gt(at)) });
         const sug = suggestDirective(d, at, kind, T, M);
-        P.warn(dloc, 'format=', fr, `format '${d.text}' expects argument of type '${ex.name}', but argument ${ai + 1} has type ${CC.gt(at)}`,
+        P.warn(dloc, 'format=', fr, `format '${d.gname}' expects argument of type '${ex.name}', but argument ${ai + 1} has type ${CC.gt(at)}`,
           Object.assign({ fmtLoc: dloc, argLoc: a.loc, labels, ranges: ar ? [ar] : [] }, sug ? { fixit: sug, fixcol: dloc.rcol || dloc.col } : {}));
       }
       ai++;

@@ -267,9 +267,14 @@ details.test.ok .test-dot { background: var(--ok); }
 .mv-name { color: var(--tk-id); }
 .mv-tag { font-size: 10px; color: var(--fg3); margin-left: 4px; }
 .mv-type { color: var(--tk-type); font-size: 11.5px; }
-.mv-val { color: var(--white); word-break: break-all; }
+.mv-val { color: var(--white); overflow-wrap: anywhere; }
+.mv-note { display: block; font-size: 11px; color: var(--fg3); }
+.mv-note.mv-bad { color: var(--warn); }
 .mv-uninit .mv-val { color: var(--warn); }
 .mv-addr { color: var(--fg3); font-size: 11px; }
+.mv-field { border-top: 1px dotted #2a2a2a; }
+.mv-field .mv-name { color: var(--tk-prop, var(--tk-id)); }
+.mv-group > .mv-var:first-child .mv-val { font-size: 11.5px; }
 .mv-freed { opacity: 0.5; border-style: dashed; }
 .mv-bytes { display: flex; flex-wrap: wrap; gap: 3px; padding: 6px 8px; }
 .mv-cell { background: var(--bg3); padding: 1px 6px; border-radius: 3px; }

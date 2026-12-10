@@ -360,6 +360,7 @@ P.strLit = function () {
   while (this.tok.k === 'str') { const t = this.next(); last = t; n++; for (const b of t.bytes) bytes.push(b); text += (text ? ' ' : '') + t.s; }
   bytes.push(0);
   const node = this.mkStr(bytes, L(first), text);
+  node.tokLoc = L(first);
   node.loc = Object.assign({}, node.loc, { ecol: last.line === first.line ? last.ecol : first.ecol });
   // colonne de chaque octet dans le source (pour situer « %d » comme gcc)
   if (n === 1) { const m = strColMap(first); if (m.length === bytes.length) node.cmap = m; }

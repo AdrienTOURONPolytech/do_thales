@@ -24,19 +24,38 @@ function walkType(t, cb) {
     if (ty.k === 'array') { if (ty.vla && ty.vla.e) walkExpr(ty.vla.e, cb); ty = ty.of; } else if (ty.k === 'ptr') ty = ty.to; else break;
   }
 }
-function walkStmt(s, cb) {
+function walkStmt(s, cb, we) {
   if (!s) return;
+  const W = we || walkExpr;
   switch (s.op) {
-    case 'block': for (const it of s.items) walkStmt(it, cb); return;
-    case 'decl': if (s.init) for (const it of s.init) if (it.expr) walkExpr(it.expr, cb); if (s.sym && s.sym.type.vm) walkType(s.sym.type, cb); return;
-    case 'expr': walkExpr(s.e, cb); return;
-    case 'if': walkExpr(s.c, cb); walkStmt(s.then, cb); walkStmt(s.els, cb); return;
-    case 'while': case 'do': walkExpr(s.c, cb); walkStmt(s.body, cb); return;
-    case 'for': walkStmt(s.init, cb); walkExpr(s.c, cb); walkExpr(s.step, cb); walkStmt(s.body, cb); return;
-    case 'switch': walkExpr(s.e, cb); walkStmt(s.body, cb); return;
-    case 'case': case 'default': case 'label': walkStmt(s.body, cb); return;
-    case 'return': walkExpr(s.e, cb); return;
+    case 'block': for (const it of s.items) walkStmt(it, cb, we); return;
+    case 'decl': if (s.init) for (const it of s.init) if (it.expr) W(it.expr, cb); if (s.sym && s.sym.type.vm) walkType(s.sym.type, cb); return;
+    case 'expr': W(s.e, cb); return;
+    case 'if': W(s.c, cb); walkStmt(s.then, cb, we); walkStmt(s.els, cb, we); return;
+    // avec we (ordre du code machine de gcc -O0), la condition d'une boucle est placée après le corps
+    case 'while': if (we) { walkStmt(s.body, cb, we); W(s.c, cb); } else { W(s.c, cb); walkStmt(s.body, cb, we); } return;
+    case 'do': if (we) { walkStmt(s.body, cb, we); W(s.c, cb); } else { W(s.c, cb); walkStmt(s.body, cb, we); } return;
+    case 'for': walkStmt(s.init, cb, we); if (we) { walkStmt(s.body, cb, we); W(s.step, cb); W(s.c, cb); } else { W(s.c, cb); W(s.step, cb); walkStmt(s.body, cb, we); } return;
+    case 'switch': W(s.e, cb); walkStmt(s.body, cb, we); return;
+    case 'case': case 'default': case 'label': walkStmt(s.body, cb, we); return;
+    case 'return': W(s.e, cb); return;
   }
+}
+// parcours dans l'ordre du code machine produit par gcc -O0 : les arguments d'un appel
+// sont calculés de droite à gauche, puis vient l'appel lui-même
+function walkExprCode(e, cb) {
+  if (!e || typeof e !== 'object') return;
+  if (e.op === 'call') {
+    if (e.args) for (let i = e.args.length - 1; i >= 0; i--) walkExprCode(e.args[i], cb);
+    if (e.fn && e.fn.op === 'addr' && e.fn.e && e.fn.e.op === 'var') { cb(e); return; }
+    walkExprCode(e.fn, cb);
+    cb(e);
+    return;
+  }
+  cb(e);
+  for (const k of EKEYS) if (e[k] && typeof e[k] === 'object' && e[k].op) walkExprCode(e[k], cb);
+  if (e.op === 'cmplit' && e.init) for (const it of e.init) if (it.expr) walkExprCode(it.expr, cb);
+  if (e.op === 'vlasize' && e.t) walkType(e.t, cb);
 }
 CC.walkExpr = walkExpr; CC.walkStmt = walkStmt;
 
@@ -352,7 +371,7 @@ function linkProgram(tus, o, T) {
     }
   }
   // références : fonctions et variables utilisées
-  const undefinedSeen = new Set();
+  const undefRefs = [];
   const usedLib = new Map();
   for (const tu of tus) {
     const resolveSym = (s, where, loc, viaCall, args) => {
@@ -363,32 +382,20 @@ function linkProgram(tus, o, T) {
         if (impl && (s.lib || s.implicit || !s.declaredByUser || true)) {
           // -lm : fonctions mathématiques (gcc calcule lui-même les appels à arguments constants)
           if (!o.lm && CC.NEEDS_LM.has(s.name) && !(viaCall && args && args.every((a) => evalStatic(a, { tu: tu.file, ps, parser: tu.parser }) !== null))) {
-            const key = 'lm:' + s.name;
-            if (!undefinedSeen.has(key)) {
-              undefinedSeen.add(key);
-              errors.push({ kind: 'undefined', name: s.name, lm: true, fn: where, loc, lines: [`/usr/bin/ld: /tmp/${tmpName(tu.file)}.o: in function \`${where}':`, `${tu.file}:(.text+0x${(0x20 + (loc ? loc.line : 0) * 9).toString(16)}): undefined reference to \`${s.name}'`] });
-            }
+            undefRefs.push({ name: s.name, lm: true, fn: where, loc, file: tu.file });
           }
           usedLib.set(s.name, impl);
           s.libImpl = impl;
           return;
         }
-        const key = 'u:' + s.name + '@' + where;
-        if (!undefinedSeen.has(key)) {
-          undefinedSeen.add(key);
-          errors.push({ kind: 'undefined', name: s.name, fn: where, loc, lines: [`/usr/bin/ld: /tmp/${tmpName(tu.file)}.o: in function \`${where}':`, `${tu.file}:(.text+0x${(0x20 + (loc ? loc.line : 0) * 9).toString(16)}): undefined reference to \`${s.name}'`] });
-        }
+        undefRefs.push({ name: s.name, fn: where, loc, file: tu.file });
         return;
       }
       if (s.kind === 'global') {
         if (s.ent) return;
         if (s.lib) return; // stdin, stdout, stderr
         if (gVars.has(s.name)) { s.ent = gVars.get(s.name); return; }
-        const key = 'v:' + s.name + '@' + where;
-        if (!undefinedSeen.has(key)) {
-          undefinedSeen.add(key);
-          errors.push({ kind: 'undefined', name: s.name, fn: where, loc, lines: [`/usr/bin/ld: /tmp/${tmpName(tu.file)}.o: in function \`${where}':`, `${tu.file}:(.text+0x${(0x20 + (loc ? loc.line : 0) * 9).toString(16)}): undefined reference to \`${s.name}'`] });
-        }
+        undefRefs.push({ name: s.name, fn: where, loc, file: tu.file });
       }
     };
     for (const f of tu.funcs) {
@@ -397,7 +404,7 @@ function linkProgram(tus, o, T) {
           resolveSym(e.fn.e.sym, f.name, e.loc, true, e.args);
           e.fn.e._called = true;
         } else if (e.op === 'var' && !e._called) resolveSym(e.sym, f.name, e.loc, false);
-      });
+      }, walkExprCode);
     }
     for (const s of tu.globals) {
       if (!s.init) continue;
@@ -405,6 +412,27 @@ function linkProgram(tus, o, T) {
         const t = it.cval.target;
         if (t.kind === 'var' || t.kind === 'func') resolveSym(t.sym, s.name, s.tok, false);
       }
+    }
+  }
+  // références indéfinies, présentées comme ld : un en-tête « in function » quand la fonction change,
+  // et au plus 5 références de suite au même symbole (puis « more undefined references … follow »)
+  {
+    let lastKey = null, errName = null, errCount = 0, off = 0x9;
+    for (const r of undefRefs) {
+      if (r.name === errName) errCount++; else { errCount = 0; errName = r.name; }
+      const tmp = `/tmp/${tmpName(r.file)}.o`;
+      const at = `${r.file}:(.text+0x${off.toString(16)})`;
+      off += 5;
+      const lines = [];
+      if (errCount < 5) {
+        const key = r.file + '\n' + r.fn;
+        if (key !== lastKey) { lines.push(`/usr/bin/ld: ${tmp}: in function \`${r.fn}':`, `${at}: undefined reference to \`${r.name}'`); lastKey = key; }
+        else lines.push(`/usr/bin/ld: ${at}: undefined reference to \`${r.name}'`);
+      } else if (errCount === 5) {
+        lines.push(`/usr/bin/ld: ${tmp}:${at}: more undefined references to \`${r.name}' follow`);
+        lastKey = null;
+      }
+      errors.push({ kind: 'undefined', name: r.name, lm: !!r.lm, fn: r.fn, loc: r.loc, lines });
     }
   }
   // main

@@ -161,22 +161,28 @@ class MemView {
     if (t.k === 'array') {
       const n = t.n || 0;
       if (t.of.isChar) {
-        // chaîne : on montre les caractères
-        let s = '', ok = true;
-        for (let i = 0; i < n && i < 64; i++) {
-          if (!o.init[off + i]) { s += '?'; ok = false; continue; }
+        // chaîne : les caractères jusqu'au premier '\0' ; une note (après \u0001) dit où il est
+        let s = '', end = -1, i = 0, uninit = 0;
+        for (; i < n && i < 64; i++) {
+          if (!o.init[off + i]) {
+            let j = i; while (j < n && !o.init[off + j]) j++;
+            if (j - i > 3 || j >= n) { uninit = j - i; i = j - 1; if (j >= n) break; s += '?…'; continue; }
+            s += '?'; continue;
+          }
           const c = o.bytes[off + i];
-          if (c === 0) { s += '\\0'; continue; }
-          s += c >= 32 && c < 127 ? String.fromCharCode(c) : '·';
+          if (c === 0) { end = i; break; }
+          s += c === 10 ? '\\n' : c === 9 ? '\\t' : c >= 32 && c < 127 ? String.fromCharCode(c) : '·';
         }
-        return (ok ? '' : '') + `"${s}"`;
+        if (end >= 0) return `"${s}"\u0001'\\0' en case ${end} sur ${n}`;
+        if (i >= 64 && n > 64) return `"${s}…"`;
+        return `"${s}"\u0001` + (uninit ? `puis ${uninit} case${uninit > 1 ? 's' : ''} non initialisée${uninit > 1 ? 's' : ''} : ` : '') + `pas de '\\0' !`;
       }
       const parts = [];
-      for (let i = 0; i < Math.min(n, 16); i++) parts.push(this.valStr(o, off + i * t.of.size, t.of));
+      for (let i = 0; i < Math.min(n, 16); i++) parts.push(this.valStr(o, off + i * t.of.size, t.of).split('\u0001')[0]);
       return '{' + parts.join(', ') + (n > 16 ? ', …' : '') + '}';
     }
     if (t.k === 'struct' || t.k === 'union') {
-      return '{' + (t.fields || []).map((f) => `.${f.name} = ${this.valStr(o, off + f.offset, f.type)}`).join(', ') + '}';
+      return '{' + (t.fields || []).map((f) => `.${f.name} = ${this.valStr(o, off + f.offset, f.type).split('\u0001')[0]}`).join(', ') + '}';
     }
     const r = readVal(o.bytes, o.init, off, t, this.ps);
     if (r.uninit) return '?';
@@ -187,14 +193,51 @@ class MemView {
     if (t.isChar) { const c = charRepr(v & 255); return c ? `${v} ${c}` : String(v); }
     return String(v);
   }
+  // structure (ou tableau de structures) : une ligne par champ, en retrait sous la variable
+  fieldRows(box, o, off, t, depth) {
+    const pad = { style: `padding-left: ${8 + depth * 16}px` };
+    if (t.k === 'struct' || t.k === 'union') {
+      for (const f of t.fields || []) {
+        const ft = f.type;
+        const nested = ft.k === 'struct' || ft.k === 'union' || (ft.k === 'array' && ft.of && (ft.of.k === 'struct' || ft.of.k === 'union'));
+        const val = nested ? '' : this.valStr(o, off + f.offset, ft);
+        box.appendChild(h('div.mv-var.mv-field' + (val === '?' ? '.mv-uninit' : ''), pad,
+          h('span.mv-name', '.' + f.name), h('span.mv-type', CC.typeStr(ft)),
+          this.valSpan(val, '? (pas initialisé)'), h('span.mv-addr', { title: hex(o.addr + off + f.offset) }, '+' + f.offset)));
+        if (nested) this.fieldRows(box, o, off + f.offset, ft, depth + 1);
+      }
+    } else if (t.k === 'array') {
+      const n = Math.min(t.n || 0, 16);
+      for (let i = 0; i < n; i++) {
+        box.appendChild(h('div.mv-var.mv-field', pad, h('span.mv-name', `[${i}]`), h('span.mv-type', CC.typeStr(t.of)), h('span.mv-val', ''), h('span.mv-addr', { title: hex(o.addr + off + i * t.of.size) }, '+' + i * t.of.size)));
+        this.fieldRows(box, o, off + i * t.of.size, t.of, depth + 1);
+      }
+      if ((t.n || 0) > 16) box.appendChild(h('div.mv-dim.mv-pad', pad, `… (${t.n - 16} autres cases)`));
+    }
+  }
+  valSpan(val, unk) {
+    if (val === '?') return h('span.mv-val', unk);
+    const [main, note] = val.split('\u0001');
+    return h('span.mv-val', main, note ? h('span.mv-note' + (/pas de/.test(note) ? '.mv-bad' : ''), note) : '');
+  }
   varRow(v) {
     const t = v.type;
+    if (t && (t.k === 'struct' || t.k === 'union' || (t.k === 'array' && t.of && (t.of.k === 'struct' || t.of.k === 'union')))) {
+      const box = h('div.mv-group');
+      box.appendChild(h('div.mv-var',
+        h('span.mv-name', v.name || '?', v.param ? h('span.mv-tag', 'param') : ''),
+        h('span.mv-type', CC.typeStr(t)),
+        h('span.mv-val.mv-dim', `${v.size} octets`),
+        h('span.mv-addr', { title: hex(v.addr) + ` — ${v.size} octet${v.size > 1 ? 's' : ''}` }, shortAddr(v.addr))));
+      this.fieldRows(box, v, 0, t, 1);
+      return box;
+    }
     const val = this.valStr(v, 0, t);
     const unk = /^\?$|\?\}|\{\?/.test(val);
     const row = h('div.mv-var' + (val === '?' ? '.mv-uninit' : ''),
       h('span.mv-name', v.name || '?', v.param ? h('span.mv-tag', 'param') : ''),
       h('span.mv-type', t ? CC.typeStr(t) : ''),
-      h('span.mv-val', val === '?' ? '? (pas initialisée)' : val),
+      this.valSpan(val, '? (pas initialisée)'),
       h('span.mv-addr', { title: hex(v.addr) + ` — ${v.size} octet${v.size > 1 ? 's' : ''}` }, shortAddr(v.addr)));
     void unk;
     return row;
