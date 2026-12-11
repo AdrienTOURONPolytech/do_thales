@@ -270,7 +270,7 @@ class Shell {
     for (const e of ev.slice(0, 10)) {
       const line = e.site && e.site.loc ? e.site.loc.line : '?';
       const what = { uninit: 'Conditional jump or move depends on uninitialised value(s)', oob: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}`, uaf: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}`, wild: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}`, scope: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}`, dangling: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}` }[e.kind] || e.kind;
-      lines.push(`${pid} ${what}`, `${pid}    at 0x${(0x109000 + line * 16).toString(16).toUpperCase()}: ${e.stack && e.stack[0] ? e.stack[0].fn : '?'} (main.c:${line})`);
+      lines.push(`${pid} ${what}`, `${pid}    at 0x${(0x109000 + line * 16).toString(16).toUpperCase()}: ${e.stack && e.stack[0] ? e.stack[0].fn : '?'} (${(e.site && e.site.loc && e.site.loc.file) || 'main.c'}:${line})`);
       if (e.obj && e.obj.kind === 'heap') lines.push(`${pid}  Address 0x${e.addr.toString(16)} is ${e.addr - e.obj.base >= 0 ? (e.addr - e.obj.base) : 0} bytes ${e.addr >= e.obj.base + e.obj.size ? 'after' : 'inside'} a block of size ${e.obj.size} ${e.kind === 'uaf' ? 'free\'d' : 'alloc\'d'}`);
       lines.push(pid);
     }
@@ -285,7 +285,7 @@ class Shell {
     else {
       const sum = (cat) => { const b = user.filter((x) => x.cat === cat); return `${b.reduce((s, x) => s + x.size, 0)} bytes in ${b.length} blocks`; };
       for (const b of user.filter((x) => x.cat === 'definite').slice(0, 5)) {
-        lines.push(`${pid} ${b.size} bytes in 1 blocks are definitely lost`, `${pid}    at 0x4846828: ${b.how || 'malloc'} (in /usr/libexec/valgrind/vgpreload_memcheck-amd64-linux.so)`, `${pid}    by 0x10919E: ${b.allocStack && b.allocStack[0] ? b.allocStack[0].fn : 'main'} (main.c:${b.allocSite && b.allocSite.loc ? b.allocSite.loc.line : '?'})`, pid);
+        lines.push(`${pid} ${b.size} bytes in 1 blocks are definitely lost`, `${pid}    at 0x4846828: ${b.how || 'malloc'} (in /usr/libexec/valgrind/vgpreload_memcheck-amd64-linux.so)`, `${pid}    by 0x10919E: ${b.allocStack && b.allocStack[0] ? b.allocStack[0].fn : 'main'} (${(b.allocSite && b.allocSite.loc && b.allocSite.loc.file) || 'main.c'}:${b.allocSite && b.allocSite.loc ? b.allocSite.loc.line : '?'})`, pid);
       }
       lines.push(`${pid} LEAK SUMMARY:`, `${pid}    definitely lost: ${sum('definite')}`, `${pid}    indirectly lost: ${sum('indirect')}`, `${pid}      possibly lost: ${sum('possible')}`, `${pid}    still reachable: ${sum('reachable')}`);
     }

@@ -787,7 +787,9 @@ function finish(rt, res) {
     if (!res.needInput && !res.timeout && !res.internal && (res.exitCode !== null || res.signal)) {
       const lk = rt.leakCheck(!!res.exitedInFunction || !!res.signal);
       // les tampons de stdin/stdout sont libérés par la glibc à la fin (valgrind ne les compte pas)
+      const before = lk.blocks.length;
       lk.blocks = lk.blocks.filter((b) => !b.lib || !b.lib.reachable || /FILE/.test(b.lib.what || ''));
+      if (before > lk.blocks.length) res.stats = Object.assign({}, rt.stats, { frees: rt.stats.frees + before - lk.blocks.length });
       lk.inUse = lk.blocks.reduce((s, b) => s + b.size, 0);
       lk.inUseBlocks = lk.blocks.length;
       res.leaks = lk;

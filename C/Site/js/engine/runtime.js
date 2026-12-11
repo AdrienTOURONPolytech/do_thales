@@ -883,7 +883,7 @@ class Runtime {
       let cat = state.get(b);
       if (!cat) cat = ind.has(b) ? 'indirect' : 'definite';
       else cat = cat === 'direct' ? 'reachable' : 'possible';
-      res.push({ cat, size: b.size, base: b.base, allocSite: b.allocSite, allocStack: b.allocStack, how: b.how, lib: !!b.lib, id: b.id });
+      res.push({ cat, size: b.size, base: b.base, allocSite: b.allocSite, allocStack: b.allocStack, how: b.how, lib: b.lib ? { reachable: !!b.lib.reachable, what: b.lib.what || '' } : null, id: b.id });
     }
     return { blocks: res, inUse: res.reduce((s, b) => s + b.size, 0), inUseBlocks: res.length };
   }
