@@ -487,7 +487,7 @@ P.undeclared = function (t) {
     this.enote(L(t), `« ${name} » est défini dans <${hdr}> : as-tu oublié « #include <${hdr}> » ?`, `'${name}' is defined in header '<${hdr}>'; did you forget to '#include <${hdr}>'?`);
     this.err(L(t), `« ${name} » n'est pas déclaré : il faut ajouter « #include <${hdr}> » en haut du fichier.`, `'${name}' undeclared ${this.fn ? '(first use in this function)' : 'here (not in a function)'}`);
   }
-  const sug = CC.suggest(name, this.visibleNames().filter((n) => { const e = this.lookup(n); return e && e.kind !== 'typedef'; }));
+  const sug = this.fuzzySuggest(name, 'name');
   let fr = `La variable « ${name} » n'est pas déclarée`;
   if (sug) fr += ` : faute de frappe ? Tu voulais sans doute « ${sug} » (attention aux majuscules)`;
   else if (this.fn) fr += ' dans cette fonction. Déclare-la avant de l\'utiliser (ex. « int ' + name + ' = 0; »), ou vérifie qu\'elle n\'est pas déclarée dans un autre bloc { } ou une autre fonction';
@@ -531,14 +531,13 @@ P.implicitFunc = function (t) {
   return { op: 'var', type: sym.type, sym, loc: L(t) };
 };
 P.suggestFunc = function (name) {
-  const c = [];
-  for (const [k, e] of this.scopes[0].vars) if (e.kind === 'var' && e.sym.kind === 'func') c.push(k);
-  return CC.suggest(name, c);
+  return this.fuzzySuggest(name, 'func');
 };
-P.memberError = function (ty, nt) {
+P.memberError = function (ty, nt, opTok) {
   if (!isAgg(ty)) this.err(L(nt), `On ne peut pas accéder à un champ « ${nt.s} » : ce n'est pas une structure.`, `request for member '${nt.s}' in something not a structure or union`);
   const sug = CC.suggest(nt.s, ty.fields.map((f) => f.name));
-  this.err(L(nt), `${ts(ty)} n'a pas de champ « ${nt.s} »${sug ? ` : tu voulais sans doute « ${sug} »` : `. Ses champs sont : ${ty.fields.map((f) => f.name).join(', ') || '(aucun)'}`}.`, `'${CC.gccType(CC.unqual(ty))}' has no member named '${nt.s}'${sug ? `; did you mean '${sug}'?` : ''}`);
+  // gcc : sans suggestion, le signe se place sur « . » ou « -> » ; avec, sur le nom du champ
+  this.err(L(!sug && opTok ? opTok : nt), `${ts(ty)} n'a pas de champ « ${nt.s} »${sug ? ` : tu voulais sans doute « ${sug} »` : `. Ses champs sont : ${ty.fields.map((f) => f.name).join(', ') || '(aucun)'}`}.`, `'${CC.gccType(CC.unqual(ty))}' has no member named '${nt.s}'${sug ? `; did you mean '${sug}'?` : ''}`);
 };
 
 /* ---------- opérateurs ---------- */
@@ -615,7 +614,7 @@ P.mkMember = function (base, nt, arrow, t) {
     st = b.type.to;
     if (!isAgg(st)) this.err(L(t), `« ${exprName(base)} » pointe vers ${ts(st)}, qui n'est pas une structure : pas de champ « ${nt.s} ».`, `request for member '${nt.s}' in something not a structure or union`);
     if (!st.complete) this.err(L(t), `${ts(st)} est utilisé mais jamais défini (il manque « ${st.k} ${st.tag || ''} { … }; » ou le bon #include).`, `invalid use of undefined type '${CC.gccType(CC.unqual(st))}'`);
-    const f = this.findField(st, nt);
+    const f = this.findField(st, nt, t);
     const d = { op: 'deref', type: st, e: b, loc: b.loc, arrowBase: true };
     return { op: 'member', type: this.fieldType(f, st), e: d, field: f, arrow: true, loc: L(t), nameLoc: L(nt) };
   }
@@ -623,14 +622,14 @@ P.mkMember = function (base, nt, arrow, t) {
   if (isPtr(st) && isAgg(st.to)) this.err(L(t), `« ${exprName(base)} » est un POINTEUR vers une structure : pour accéder au champ, écris « ${exprName(base)}->${nt.s} » (ou « (*${exprName(base)}).${nt.s} »).`, `'${exprName(base)}' is a pointer; did you mean to use '->'?`, { fixit: '->' });
   if (!isAgg(st)) this.err(L(t), `« ${exprName(base)} » est un ${ts(st)}, pas une structure : il n'a pas de champ « ${nt.s} ».`, `request for member '${nt.s}' in something not a structure or union`);
   if (!st.complete) this.err(L(t), `${ts(st)} n'est pas défini.`, `invalid use of undefined type '${CC.gccType(st)}'`);
-  const f = this.findField(st, nt);
+  const f = this.findField(st, nt, t);
   const node = { op: 'member', type: this.fieldType(f, st), e: base, field: f, arrow: false, loc: L(t), nameLoc: L(nt) };
   this.aggTrack(node, base, { f: nt.s }, L(t), nt);
   return node;
 };
-P.findField = function (st, nt) {
+P.findField = function (st, nt, opTok) {
   const f = st.fields.find((x) => x.name === nt.s);
-  if (!f) this.memberError(st, nt);
+  if (!f) this.memberError(st, nt, opTok);
   return f;
 };
 P.fieldType = function (f, st) { return st.cnst ? CC.qual(f.type, true) : f.type; };

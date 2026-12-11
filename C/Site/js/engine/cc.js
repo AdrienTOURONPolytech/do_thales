@@ -159,7 +159,7 @@ function compileTU(name, src, o, T, allFiles) {
   const pp = new CC.PP({ diags, model: o.M, files: allFiles, defines: o.defines });
   try {
     const toks = pp.run(name, src);
-    const p = new CC.Parser(toks, { diags, headers: [...pp.headers], file: name, model: o.M, T, Wall: o.Wall, Wextra: o.Wextra, Werror: o.Werror, wno: o.wno });
+    const p = new CC.Parser(toks, { diags, headers: [...pp.headers], macros: [...pp.macros.values()].filter((m) => !m.builtin).map((m) => m.name), file: name, model: o.M, T, Wall: o.Wall, Wextra: o.Wextra, Werror: o.Werror, wno: o.wno });
     const tu = p.parseTU();
     tu.parser = p;
     return { tu, diags };

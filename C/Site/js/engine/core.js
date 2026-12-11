@@ -152,31 +152,66 @@ class CompileError extends Error {
 CC.CompileError = CompileError;
 CC.fail = (loc, fr, gcc, extra) => { throw new CompileError(CC.Diag('error', loc, fr, gcc, extra)); };
 
-/* Distance d'édition pour les suggestions « vouliez-vous dire … ? » */
-CC.lev = function (a, b) {
-  if (Math.abs(a.length - b.length) > 3) return 99;
-  const m = a.length, n = b.length;
-  let prev = Array.from({ length: n + 1 }, (_, j) => j);
-  for (let i = 1; i <= m; i++) {
-    const cur = [i];
-    for (let j = 1; j <= n; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], prev[j - 2 + 0] !== undefined ? prev[j - 2] + 1 : 99);
+/* Suggestions « vouliez-vous dire … ? » : même algorithme que gcc (gcc/spellcheck.cc).
+   Distance de Damerau-Levenshtein où changer seulement la casse d'une lettre coûte 1 et toute
+   autre opération (ajout, suppression, remplacement, inversion de deux lettres voisines) coûte 2. */
+CC.lev = function (s, t) {
+  const n = s.length, m = t.length;
+  if (!n) return 2 * m;
+  if (!m) return 2 * n;
+  let two = null, one = Array.from({ length: n + 1 }, (_, i) => 2 * i);
+  for (let i = 0; i < m; i++) {
+    const next = [2 * (i + 1)];
+    for (let j = 0; j < n; j++) {
+      let sub = one[j];
+      if (s[j] !== t[i]) sub += s[j].toLowerCase() === t[i].toLowerCase() ? 1 : 2;
+      let c = Math.min(next[j] + 2, one[j + 1] + 2, sub);
+      if (i > 0 && j > 0 && s[j] === t[i - 1] && s[j - 1] === t[i]) c = Math.min(c, two[j - 1] + 2);
+      next[j + 1] = c;
     }
-    prev = cur;
+    two = one; one = next;
   }
-  return prev[n];
+  return one[n];
 };
-CC.suggest = function (name, candidates) {
-  let best = null, bd = 99;
-  for (const c of candidates) {
-    if (c === name) continue;
-    const d = CC.lev(name.toLowerCase(), c.toLowerCase());
-    const lim = name.length <= 3 ? 1 : name.length <= 6 ? 2 : 3;
-    if (d <= lim && d < bd) { bd = d; best = c; }
+// distance maximale acceptée par gcc entre deux noms de longueurs a et b
+CC.levCutoff = function (a, b) {
+  const mx = Math.max(a, b), mn = Math.min(a, b);
+  if (mx <= 1) return 0;
+  if (mx - mn <= 1) return 2 * Math.max(Math.floor(mx / 3), 1);
+  return Math.floor(2 * (mx + 2) / 3);
+};
+// best_match de gcc : le PREMIER candidat le plus proche gagne (ordre significatif), puis il est
+// rejeté s'il est trop loin. « late » (les macros chez gcc) ne remplace le meilleur que s'il est
+// strictement plus proche ET lui-même acceptable.
+CC.BestMatch = class {
+  constructor(goal) { this.goal = goal; this.best = null; this.d = Infinity; }
+  consider(c) {
+    if (!c) return;
+    const d = CC.lev(this.goal, c);
+    if (d < this.d) { this.d = d; this.best = c; }
   }
-  return best;
+  considerLate(list) {
+    let lb = null, ld = this.d;
+    for (const c of list) {
+      if (!c) continue;
+      const d = CC.lev(this.goal, c);
+      if (d < ld) { ld = d; lb = c; }
+    }
+    if (lb !== null && ld > 0 && ld <= CC.levCutoff(this.goal.length, lb.length)) { this.best = lb; this.d = ld; }
+  }
+  get() {
+    if (this.best === null || this.d === 0 || this.d > CC.levCutoff(this.goal.length, this.best.length)) return null;
+    return this.best;
+  }
 };
+CC.suggest = function (name, candidates, late) {
+  const bm = new CC.BestMatch(name);
+  for (const c of candidates) bm.consider(c);
+  if (late) bm.considerLate(late);
+  return bm.get();
+};
+// noms réservés à l'implémentation (« __x », « _X ») : gcc ne les propose pas, sauf si le nom tapé en est un
+CC.reservedName = (n) => n[0] === '_' && (n[1] === '_' || (n[1] >= 'A' && n[1] <= 'Z'));
 
 /* Entiers : représentation canonique = Number si sûr (|v| < 2^53), sinon BigInt */
 const SAFE = 9007199254740991n;

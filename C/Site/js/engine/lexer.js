@@ -424,7 +424,8 @@ class PP {
         return;
       case 'line': return;
       default: {
-        const sug = CC.suggest(d, ['include', 'define', 'undef', 'ifdef', 'ifndef', 'if', 'else', 'elif', 'endif', 'pragma', 'error']);
+        const sug = CC.suggest(d, ['define', 'include', 'endif', 'ifdef', 'if', 'else', 'ifndef', 'undef', 'line', 'elif', 'elifdef', 'elifndef',
+          'error', 'pragma', 'warning', 'include_next', 'ident', 'import', 'assert', 'unassert', 'sccs']); // table de libcpp
         CC.fail(loc, `Directive #${d} inconnue.${sug ? ` Faute de frappe ? Tu voulais sans doute écrire #${sug}.` : ''}`, `invalid preprocessing directive #${d}${sug ? `; did you mean #${sug}?` : ''}`);
       }
     }

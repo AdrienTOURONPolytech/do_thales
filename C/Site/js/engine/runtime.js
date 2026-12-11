@@ -693,6 +693,8 @@ class Runtime {
     if (!blk) {
       const o = p.o || this.findObj(p.a);
       if (this.o.valgrind) { this.badFree(p, o, site, how); return; }
+      // la glibc lit l'en-tête du morceau (8 octets avant l'adresse) : adresse non mappée → plantage
+      if (!o && !this.segAt(p.a - this.ps, this.ps)) throw new Trap('segv', { why: 'free-unmapped', site, addr: p.a - this.ps, stack: this.callStack(site) });
       if (o && o.kind === 'heap' && o.st === FREED && o.base === p.a) {
         throw new Trap('abort', { why: o.csize <= 0x410 ? 'double-free' : 'double-free-big', site, obj: this.objInfo(o, p.a), stack: this.callStack(site) });
       }
@@ -707,6 +709,8 @@ class Runtime {
     this.freedBlocks.push(blk);
     if (this.freedBlocks.length > 300) this.freedBlocks.shift();
     this.stats.frees++;
+    // valgrind garde les blocs libérés en quarantaine, contenu intact, sans les réutiliser
+    if (this.o.valgrind) return;
     // la glibc écrit ses chaînages dans le bloc libéré
     const seg = this.heap, ps = this.ps, u = blk.base;
     const cs = blk.csize;
@@ -752,6 +756,7 @@ class Runtime {
     if (!blk) {
       const o = p.o || this.findObj(p.a);
       if (this.o.valgrind) { this.badFree(p, o, site, 'realloc'); return NULLP; }
+      if (!o && !this.segAt(p.a - this.ps, this.ps)) throw new Trap('segv', { why: 'free-unmapped', site, addr: p.a - this.ps, stack: this.callStack(site) });
       if (o && o.kind === 'heap' && o.st === FREED) throw new Trap('abort', { why: 'realloc-freed', site, obj: this.objInfo(o, p.a), stack: this.callStack(site) });
       throw new Trap('abort', { why: 'invalid-realloc', site, obj: o ? this.objInfo(o, p.a) : null, addr: p.a, stack: this.callStack(site) });
     }

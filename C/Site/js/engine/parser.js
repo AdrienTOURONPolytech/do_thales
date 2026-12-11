@@ -19,13 +19,18 @@ const WLEVEL = {
   'address': 1, 'sizeof-pointer-div': 1, 'sizeof-pointer-memaccess': 1, 'unused-label': 1, 'dangling-else': 1,
   'array-bounds': 1, 'bool-compare': 1, 'logical-not-parentheses': 1, 'int-in-bool-context': 1,
   'unused-parameter': 2, 'sign-compare': 2, 'empty-body': 2, 'type-limits': 2, 'missing-field-initializers': 2,
-  'unused-but-set-parameter': 2
+  'unused-but-set-parameter': 2, 'use-after-free': 1
 };
 CC.WLEVEL = WLEVEL;
 
 const TYPE_KW = new Set(['void', 'char', 'short', 'int', 'long', 'float', 'double', 'signed', 'unsigned', '_Bool',
   'struct', 'union', 'enum', 'typedef', 'static', 'extern', 'auto', 'register', 'const', 'volatile', 'restrict',
   '__restrict', 'inline', '__inline', '_Noreturn', '__extension__', '__attribute__', '_Alignas']);
+
+// candidats des suggestions pour un nom de type inconnu (c_common_reswords de gcc 13, en C17)
+const PARSER_TYPE_KEYWORDS = ['_Alignas', '_Atomic', '_Bool', '_Float16', '_Float32', '_Float64', '_Float128', '_Float32x',
+  '_Float64x', '_Float128x', '_Decimal32', '_Decimal64', '_Decimal128', '__auto_type', '__complex__', '__int128', 'char', 'const',
+  'double', 'enum', 'float', 'int', 'long', 'restrict', 'short', 'signed', 'struct', 'typeof', 'union', 'unsigned', 'void', 'volatile'];
 
 const L = (t) => ({ file: t.file, line: t.line, col: t.col, ecol: t.ecol || t.col + 1 });
 // texte d'un accès « t[i] » pour les messages
@@ -196,6 +201,48 @@ class Parser {
     const s = new Set();
     for (const sc of this.scopes) for (const k of sc.vars.keys()) s.add(k);
     return [...s];
+  }
+  /* « did you mean … ? » comme lookup_name_fuzzy de gcc : on examine les portées de la plus interne
+     à la plus externe, chacune de la déclaration la plus récente à la plus ancienne (sans les fonctions
+     déclarées implicitement), puis les macros, puis (pour un type) les mots-clés.
+     kind : 'name' (identifiant), 'func' (appel de fonction), 'type' (nom de type). */
+  fuzzySuggest(goal, kind) {
+    const hide = CC.reservedName(goal) ? () => false : CC.reservedName;
+    const out = [], seen = new Set();
+    const add = (n) => { if (!seen.has(n) && !hide(n)) { seen.add(n); out.push(n); } };
+    const isFn = (e) => e.kind === 'var' && (e.sym.kind === 'func' || (e.sym.type && e.sym.type.kind === 'ptr' && e.sym.type.to && e.sym.type.to.kind === 'func'));
+    const isSys = (e) => (e.kind === 'typedef' && e.sys) || (e.kind === 'var' && e.sym.lib && !e.sym.declaredByUser);
+    const sysLater = [];
+    for (let i = this.scopes.length - 1; i >= 0; i--) {
+      const ents = [...this.scopes[i].vars];
+      for (let k = ents.length - 1; k >= 0; k--) {
+        const [n, e] = ents[k];
+        if (e.kind === 'var' && e.sym.implicit) continue;
+        if (kind === 'func' && !isFn(e)) continue;
+        if (kind === 'type' && e.kind !== 'typedef') continue;
+        if (isSys(e)) sysLater.push(n); else add(n);
+      }
+    }
+    // ce que déclarent les vrais en-têtes inclus (glibc), dans leur ordre : les plus récents d'abord
+    const HN = CC.HEADER_NAMES || {}, hs = [...this.tu.usedHeaders];
+    const hdr = [], hseen = new Set();
+    for (const h of hs) {
+      const H = HN[h];
+      if (!H) continue;
+      for (const n of kind === 'func' ? H.f : kind === 'type' ? H.t : H.f.concat(H.t)) if (!hseen.has(n)) { hseen.add(n); hdr.push(n); }
+    }
+    for (let k = hdr.length - 1; k >= 0; k--) add(hdr[k]);
+    for (const n of sysLater) add(n);
+    const macros = [];
+    for (const h of hs) for (const m of (HN[h] || {}).m || []) if (!hide(m)) macros.push(m);
+    for (const m of this.o.macros || []) if (!hide(m)) macros.push(m);
+    const bm = new CC.BestMatch(goal);
+    for (const n of out) bm.consider(n);
+    bm.considerLate(macros);
+    // pour un type : les mots-clés qui commencent un type (table c_common_reswords de gcc, orthographe
+    // canonique), examinés en dernier ; gcc ne filtre pas les noms réservés ici
+    if (kind === 'type') for (const w of PARSER_TYPE_KEYWORDS) bm.consider(w);
+    return bm.get();
   }
   newSym(props) {
     const s = Object.assign({ uid: ++this.uid, refs: 0, set: false, addrTaken: false, tu: this.file }, props);
@@ -571,9 +618,7 @@ class Parser {
     }
     if (name === 'string' || name === 'String') this.err(L(t), `Le type « ${name} » n'existe pas en C : une chaîne est un tableau de char (« char s[50] ») ou un pointeur « char * ».`, `unknown type name '${name}'`);
     if (name === 'boolean' || name === 'Boolean') this.err(L(t), `Le type « ${name} » n'existe pas en C : utilise « bool » (avec #include <stdbool.h>) ou « int ».`, `unknown type name '${name}'`);
-    const cands = ['int', 'char', 'float', 'double', 'long', 'short', 'void', 'unsigned', 'signed', 'struct', 'const'];
-    for (const sc of this.scopes) for (const [k, e] of sc.vars) if (e.kind === 'typedef') cands.push(k);
-    const sug = CC.suggest(name, cands);
+    const sug = this.fuzzySuggest(name, 'type');
     this.err(L(t), `Type inconnu « ${name} »${sug ? ` : faute de frappe ? Tu voulais sans doute « ${sug} » (le C distingue majuscules et minuscules)` : ' : ce type n\'est déclaré nulle part (oubli d\'un typedef ou d\'un #include ?)'}.`,
       `unknown type name '${name}'${sug ? `; did you mean '${sug}'?` : ''}`, sug ? { fixit: sug } : undefined);
   }
@@ -1466,7 +1511,187 @@ class Parser {
       else this.warn(loc, 'uninitialized', fr, `'${nm}' is used uninitialized`);
       this.note(s.tok, 'Déclaré ici, sans valeur initiale.', `'${s.name}' declared here`);
     }
+    this.useAfterFree(f);
     this.unDiags.push(...this.diags.splice(b0));
+  }
+  // -Wuse-after-free (gcc 12+, niveau 2 avec -Wall) : un pointeur utilisé après free(p) ou realloc(p, …).
+  // Comme gcc à -O0 : seulement les utilisations qui suivent la libération dans le même bloc (ou dans
+  // les instructions imbriquées qui suivent) ; les comparaisons p == NULL / p != NULL ne comptent pas ;
+  // les pointeurs copiés avant la libération (q = p, q = p + 1, q = &p[1]) sont suivis.
+  useAfterFree(f) {
+    if (this.sys || this.wlevel < WLEVEL['use-after-free'] || this.wdisabled.has('use-after-free')) return;
+    const strip = (e) => { while (e && e.op === 'conv') e = e.e; return e; };
+    const ptrSym = (e) => { e = strip(e); return e && e.op === 'var' && e.sym && (e.sym.kind === 'local' || e.sym.kind === 'param') && isPtr(e.sym.type) ? e.sym : null; };
+    const derived = (e) => {
+      e = strip(e);
+      if (!e) return null;
+      if (e.op === 'var') return ptrSym(e);
+      if (e.op === 'padd') return derived(e.p);
+      if (e.op === 'addr') { const x = e.e; if (x.op === 'member' && x.arrow) return derived(x.e.e); if (x.op === 'deref') return derived(x.e); }
+      return null;
+    };
+    const alias = new Map(); // pointeur → variable dont il est dérivé
+    const entries = [], all = []; // libérations suivies : { syms, call, how, res, depth, uses }
+    let suppressed = new Set(), depth = 0;
+    const self = this;
+    const lineOf = (loc) => loc && loc.line;
+    const callSpan = (c) => { const l = Object.assign({}, c.loc); if (c.rp && c.rp.line === l.line) { l.rcol = l.col; l.ecol = c.rp.ecol; } return l; };
+    const exprStart = (e) => { e = strip(e); if (!e) return null; if (e.op === 'member' && e.arrow) return exprStart(e.e.e); if (e.op === 'deref' && e.idx) return exprStart(e.idx.base); if (e.op === 'padd') return exprStart(e.p); return e.loc; };
+    const exprEnd = (e) => { e = strip(e); if (!e) return null; if (e.op === 'member') return e.nameLoc.ecol; if (e.op === 'call') return e.rp.ecol; if (e.op === 'deref' && e.idx) { const x = exprEnd(e.idx.index); return x == null ? null : x + 1; } return e.loc && e.loc.ecol; };
+    const useLoc = (path, stmtRoot) => {
+      // path : ancêtres de la variable, du plus haut au plus bas
+      for (let k = path.length - 2; k >= 0; k--) {
+        const n = path[k];
+        if (n.op === 'call' && path[k + 1] !== n.fn) return callSpan(n);
+      }
+      let acc = null;
+      for (let k = path.length - 2; k >= 0; k--) {
+        const n = path[k];
+        if (n.op === 'conv' || n.op === 'padd') continue;
+        if (n.op === 'deref' && n.arrowBase) continue;
+        if (n.op === 'member' && n.arrow) { acc = n; break; }
+        if (n.op === 'deref') { acc = n; break; }
+        break;
+      }
+      const v = path[path.length - 1];
+      if (!acc) return v.loc;
+      // « int v = c->val; » : gcc situe la lecture sur le nom de la variable déclarée
+      if (stmtRoot && stmtRoot.op === 'decl' && strip(path[0]) === acc && stmtRoot.sym && stmtRoot.sym.tok) return L(stmtRoot.sym.tok);
+      const idxNonZero = acc.op === 'deref' && acc.idx && !(strip(acc.idx.index).op === 'num' && Number(strip(acc.idx.index).v) === 0);
+      const parent = path[path.indexOf(acc) - 1];
+      if (parent && parent.op === 'assign' && parent.seqLoc) {
+        // écriture à travers le pointeur libéré : une seule instruction gimple, située sur l'affectation
+        if (parent.l === acc) return idxNonZero ? Object.assign({}, acc.bracketLoc) : parent.seqLoc;
+        // lecture : dans une variable, une seule instruction ; vers la mémoire, la lecture est à part
+        if (strip(parent.r) === acc && (parent.l.op === 'var' || idxNonZero)) return parent.seqLoc;
+      }
+      if (acc.op === 'member') {
+        const l = Object.assign({}, acc.loc), st = exprStart(acc), en = exprEnd(acc);
+        if (st && st.line === l.line) { l.rcol = st.col; l.ecol = en; }
+        return l;
+      }
+      if (acc.idx) {
+        const l = Object.assign({}, acc.bracketLoc), st = exprStart(acc), en = exprEnd(acc);
+        if (st && st.line === l.line && en) { l.rcol = st.col; l.ecol = en; }
+        return l;
+      }
+      return acc.loc;
+    };
+    const report = (ent, sym, path, stmtRoot, maybe) => {
+      const loc = useLoc(path, stmtRoot);
+      const ln = lineOf(ent.call.loc);
+      if (ent.how === 'free') self.warn(loc, 'use-after-free', `Le pointeur « ${sym.name} » ${maybe ? 'peut être utilisé' : 'est utilisé'} après le free() de la ligne ${ln} : ce bloc a été rendu, on ne doit plus ni le lire, ni l'écrire, ni le libérer à nouveau. Récupère d'abord ce dont tu as besoin (par exemple le maillon suivant), puis libère.`, `pointer '${sym.name}' ${maybe ? 'may be' : ''}${maybe ? ' ' : ''}used after 'free'`);
+      else self.warn(loc, 'use-after-free', `Le pointeur « ${sym.name} » vise peut-être l'ancien bloc, libéré par le realloc() de la ligne ${ln} (realloc peut déplacer le bloc) : après un realloc réussi, n'utilise que la nouvelle adresse et recalcule les pointeurs vers l'intérieur du bloc.`, `pointer '${sym.name}' may be used after 'realloc'`);
+      self.note(callSpan(ent.call), ent.how === 'free' ? 'Le free() a lieu ici.' : 'Le realloc() a lieu ici.', `call to '${ent.how}' here`);
+    };
+    // gcc signale chaque instruction qui utilise le pointeur (une fois par instruction)
+    const used = (sym, path, stmtRoot) => {
+      for (const ent of entries) {
+        if (suppressed.has(ent) || !ent.syms.has(sym)) continue;
+        if (!ent.uses.some((u) => u.stmtRoot === stmtRoot)) ent.uses.push({ sym, path, stmtRoot, maybe: depth > ent.depth });
+        return;
+      }
+    };
+    const kill = (sym) => { for (const ent of entries) ent.syms.delete(sym); alias.delete(sym); };
+    const define = (sym, rhs) => {
+      kill(sym);
+      const d = derived(rhs);
+      if (d && d !== sym) {
+        alias.set(sym, d);
+        for (const ent of entries) if (ent.syms.has(d)) ent.syms.add(sym);
+      }
+      const c = strip(rhs);
+      if (c && c.op === 'call' && c.relEntry) c.relEntry.res = sym;
+    };
+    const freed = (call, how) => {
+      const s = ptrSym(call.args[0]);
+      if (!s) return;
+      // gcc suit le pointeur libéré et ceux qui en ont été dérivés (pas l'inverse)
+      const syms = new Set([s]);
+      for (const a of alias.keys()) { let x = a, k = 0; while (x && k++ < 50) { x = alias.get(x); if (x === s) { syms.add(a); break; } } }
+      const ent = { syms, call, how, res: null, depth, uses: [] };
+      entries.push(ent); all.push(ent);
+      if (how === 'realloc') call.relEntry = ent;
+    };
+    const cond = (e, path, root) => { const v = strip(e); if (v && v.op === 'var') return; visit(e, path, root); };
+    function visit(e, path, root) {
+      if (!e || typeof e !== 'object') return;
+      const p = path.concat([e]);
+      switch (e.op) {
+        case 'var': { if (e.sym && e.sym.kind !== 'func') used(e.sym, p, root); return; }
+        case 'assign': {
+          visit(e.r, p, root);
+          if (e.l.op === 'var') { if (ptrSym(e.l)) define(e.l.sym, e.r); return; }
+          visit(e.l, p, root);
+          return;
+        }
+        case 'call': {
+          visit(e.fn, p, root);
+          for (const a of e.args || []) visit(a, p, root);
+          if (e.name === 'free' && e.args && e.args.length === 1) freed(e, 'free');
+          else if (e.name === 'realloc' && e.args && e.args.length === 2) freed(e, 'realloc');
+          return;
+        }
+        case 'pcmp': {
+          if (e.bop === '==' || e.bop === '!=') { if (!ptrSym(e.l)) visit(e.l, p, root); if (!ptrSym(e.r)) visit(e.r, p, root); return; }
+          break;
+        }
+        case 'not': cond(e.e, p, root); return;
+        case 'land': case 'lor': cond(e.l, p, root); cond(e.r, p, root); return;
+        case 'cond': cond(e.c, p, root); visit(e.a, p, root); visit(e.b, p, root); return;
+        case 'addr': { const x = e.e; if (x && x.op === 'var') return; break; }
+        case 'cmplit': case 'num': case 'str': case 'vlasize': return;
+      }
+      for (const k of ['e', 'l', 'r', 'p', 'i', 'c', 'a', 'b']) if (e[k] && typeof e[k] === 'object' && e[k].op) visit(e[k], p, root);
+      if (Array.isArray(e.args)) for (const a of e.args) visit(a, p, root);
+    }
+    // condition « tmp == NULL » / « !tmp » (échec du realloc) : l'ancien bloc est toujours valide dans cette branche
+    const failTest = (c) => {
+      c = strip(c);
+      if (!c) return null;
+      let s = null, neg = false;
+      if (c.op === 'not') s = ptrSym(c.e);
+      else if (c.op === 'var') { s = ptrSym(c); neg = true; }
+      else if (c.op === 'pcmp' && (c.bop === '==' || c.bop === '!=')) {
+        const z = (x) => { x = strip(x); return x && x.op === 'num' && Number(x.v) === 0; };
+        if (z(c.r)) s = ptrSym(c.l); else if (z(c.l)) s = ptrSym(c.r);
+        neg = c.bop === '!=';
+      }
+      if (!s) return null;
+      const ents = entries.filter((x) => x.how === 'realloc' && x.res === s);
+      return ents.length ? { ents, neg } : null;
+    };
+    const nested = (fn) => { const mark = entries.length; depth++; try { fn(); } finally { depth--; } entries.length = mark; };
+    const withSupp = (ents, fn) => { const old = suppressed; suppressed = new Set([...old, ...ents]); try { fn(); } finally { suppressed = old; } };
+    function stmt(s) {
+      if (!s) return;
+      switch (s.op) {
+        case 'block': for (const it of s.items) stmt(it); return;
+        case 'expr': visit(s.e, [], s); return;
+        case 'decl': {
+          if (!s.init) return;
+          for (const it of s.init) if (it && it.expr) visit(it.expr, [], s);
+          if (s.init.length === 1 && s.init[0].expr && isPtr(s.sym.type)) define(s.sym, s.init[0].expr);
+          return;
+        }
+        case 'return': if (s.e) visit(s.e, [], s); return;
+        case 'if': {
+          cond(s.c, [], s);
+          const ft = failTest(s.c);
+          nested(() => { if (ft && !ft.neg) withSupp(ft.ents, () => stmt(s.then)); else stmt(s.then); });
+          if (s.els) nested(() => { if (ft && ft.neg) withSupp(ft.ents, () => stmt(s.els)); else stmt(s.els); });
+          return;
+        }
+        case 'while': cond(s.c, [], s); nested(() => stmt(s.body)); return;
+        case 'do': nested(() => stmt(s.body)); cond(s.c, [], s); return;
+        case 'for': stmt(s.init); if (s.c) cond(s.c, [], s); nested(() => { stmt(s.body); if (s.step) visit(s.step, [], s); }); return;
+        case 'switch': visit(s.c, [], s); nested(() => stmt(s.body)); return;
+        case 'label': case 'case': case 'default': stmt(s.body); return;
+      }
+    }
+    stmt(f.body);
+    // ordre de gcc : libération par libération, utilisations de la dernière à la première
+    for (const ent of all) for (let k = ent.uses.length - 1; k >= 0; k--) { const u = ent.uses[k]; report(ent, u.sym, u.path, u.stmtRoot, u.maybe); }
   }
   alwaysReturns(s) {
     if (!s) return false;
