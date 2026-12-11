@@ -167,13 +167,13 @@ CC.formatDiags = function (diags, sources) {
 };
 
 /* ---------- compilation d'un fichier ---------- */
-function compileTU(name, src, o, T, allFiles) {
+function compileTU(name, src, o, T, allFiles, pre) {
   const diags = [];
   const pp = new CC.PP({ diags, model: o.M, files: allFiles, defines: o.defines });
   // diagnostics dans un .h dont l'emplacement n'a pas gardé la chaîne d'inclusion : on la retrouve par le nom du fichier
   const fixInc = (list) => { for (const d of list) if (!d.inc && d.file && d.file !== name && pp.chainOf && pp.chainOf[d.file]) d.inc = pp.chainOf[d.file]; };
   try {
-    const toks = pp.run(name, src);
+    const toks = pp.run(name, src, pre);
     const p = new CC.Parser(toks, { diags, headers: [...pp.headers], macros: [...pp.macros.values()].filter((m) => !m.builtin).map((m) => m.name), file: name, model: o.M, T, Wall: o.Wall, Wextra: o.Wextra, Werror: o.Werror, Wvla: o.Wvla, wno: o.wno, inclLines: pp.inclLines || [] });
     const tu = p.parseTU();
     tu.parser = p;
@@ -293,7 +293,7 @@ CC.build = function (files, opts) {
     sources[f.name] = f.src;
     if (!/\.c$/.test(f.name)) continue;
     try {
-      const r = compileTU(f.name, f.src, o, T, f.headers ? Object.assign({}, allFiles, f.headers) : allFiles);
+      const r = compileTU(f.name, f.src, o, T, f.headers ? Object.assign({}, allFiles, f.headers) : allFiles, f.pre);
       if (!f.quiet) for (const d of r.diags) diags.push(d);
       if (f.objName) r.tu.objName = f.objName;
       if (f.lm !== undefined) r.tu.lm = f.lm; // -lm placé après ce fichier sur la ligne de commande ?

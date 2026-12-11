@@ -29,6 +29,21 @@ function unlocked(ch) {
 }
 UI.unlocked = unlocked;
 
+/* mode papier progressif : les exercices de programmation passent « sur papier » à partir du chapitre 9,
+   et pour les notions déjà maîtrisées à 50 % ; réglable (toujours / jamais), et par exercice */
+function paperFor(ex, ch) {
+  if (!['code', 'bug'].includes(ex.type)) return false;
+  const mode = S.state.settings.paper || 'auto';
+  if (mode === 'never') return false;
+  const e = S.state.ex[ex.id];
+  if (e && e.paperOff) return false;
+  if (mode === 'always' || ex.paper) return true;
+  if (ch && ch.num >= 9) return true;
+  const sk = ex.skills || [];
+  return sk.length > 0 && sk.every((id) => S.skill(id).mastery >= 0.5);
+}
+UI.paperFor = paperFor;
+
 /* ---------- structure de la page ---------- */
 const VIEWS = [
   ['parcours', 'Parcours', 'map'],
@@ -106,8 +121,9 @@ const TYPE_LABEL = { lesson: 'leçon', qcm: 'quiz', predict: 'prédire', lines: 
 /* ---------- vues ---------- */
 function view(route) {
   const main = els.main;
+  if (UI.Exam) UI.Exam.leave();
   UI.clear(main);
-  for (const a of els.act.querySelectorAll('.act')) a.classList.toggle('on', a.dataset.view === route.view || (route.view === 'c' && a.dataset.view === 'parcours') || (route.view === 'accueil' && a.dataset.view === 'parcours'));
+  for (const a of els.act.querySelectorAll('.act')) a.classList.toggle('on', a.dataset.view === route.view || (route.view === 'c' && a.dataset.view === 'parcours') || (route.view === 'accueil' && a.dataset.view === 'parcours') || (route.view === 'examen' && a.dataset.view === 'examens') || (route.view === 'saut' && a.dataset.view === 'parcours'));
   els.app.classList.toggle('no-side', !['parcours', 'c', 'accueil'].includes(route.view));
   renderSide(route.view === 'c' ? { ch: route.a, ex: route.b } : null);
   switch (route.view) {
@@ -115,7 +131,9 @@ function view(route) {
     case 'fiches': fichesPage(route.a); break;
     case 'revisions': revisionsPage(); break;
     case 'bac-a-sable': sandboxPage(); break;
-    case 'examens': examsPage(); break;
+    case 'examens': UI.Exam.listPage(main); break;
+    case 'examen': UI.Exam.examPage(main, route.a); break;
+    case 'saut': UI.Exam.skipPage(main, route.a); break;
     case 'progression': progressPage(); break;
     case 'reglages': settingsPage(); break;
     default: homePage();
@@ -156,7 +174,12 @@ function homePage() {
           h('li', 'Chaque chapitre suit un TP du prof, du plus simple au plus long.'),
           h('li', 'Les chapitres s\'ouvrent au fur et à mesure (60 % du précédent).'),
           h('li', 'Les explications sont très détaillées au début, puis de plus en plus courtes.'),
-          h('li', 'Le bouton « Exécuter » compile avec gcc et lance ton programme ; l\'onglet « Mémoire » montre la pile et le tas à chaque instruction.')))
+          h('li', 'Le bouton « Exécuter » compile avec gcc et lance ton programme ; l\'onglet « Mémoire » montre la pile et le tas à chaque instruction.'),
+          h('li', 'Tu connais déjà un chapitre ? Son test de saut le valide en quelques minutes.'))),
+      h('div.card',
+        h('div.card-t', 'Examens blancs'),
+        h('p.muted', 'Les deux annales, en 1 h 30 chronométrées et sur « papier », corrigées par le simulateur.'),
+        h('a.btn', { href: '#examens' }, UI.icon('exam'), 'Voir les examens'))
     )));
 }
 
@@ -169,7 +192,7 @@ function chapterPage(chId) {
   page.appendChild(h('h1', ch.title));
   if (ch.intro) page.appendChild(h('div.md', { html: UI.md(ch.intro) }));
   if (!unlocked(ch)) {
-    page.appendChild(h('div.callout.callout-attention', h('div.callout-t', 'Chapitre verrouillé'), h('p', 'Termine au moins 60 % du chapitre précédent pour l\'ouvrir. Si tu connais déjà ces notions, tu peux ouvrir tous les chapitres dans les réglages.')));
+    page.appendChild(h('div.callout.callout-attention', h('div.callout-t', 'Chapitre verrouillé'), h('p', 'Termine au moins 60 % du chapitre précédent pour l\'ouvrir. Si tu connais déjà ces notions, passe le test de saut ci-dessous, ou ouvre tous les chapitres dans les réglages.')));
   }
   if (!ch.items.length) page.appendChild(h('p.muted', 'Ce chapitre arrive bientôt (version d\'aperçu).'));
   const list = h('div.ch-list');
@@ -180,6 +203,15 @@ function chapterPage(chId) {
   });
   page.appendChild(list);
   if (Content.fiches[ch.id]) page.appendChild(h('p', h('a.btn', { href: '#fiche-' + ch.id }, UI.icon('book'), 'Fiche de révision du chapitre')));
+  const skipped = S.state.chapters[ch.id] && S.state.chapters[ch.id].skipped;
+  if (skipped) page.appendChild(h('p.muted', 'Chapitre validé par le test de saut.'));
+  else if (ch.items.length && S.chapterProgress(ch) < 1 && UI.skipItems(ch).length) {
+    const card = h('div.card', h('div.card-t', 'Tu connais déjà ce chapitre ?'),
+      h('p.muted', `Passe le test de saut : ${UI.skipItems(ch).length} exercices, sans indice. Avec 80 %, le chapitre est validé et le suivant s'ouvre.`),
+      h('a.btn', { href: '#saut-' + ch.id }, UI.icon('next'), 'Test de saut'));
+    // chapitre verrouillé : la proposition vient tout de suite après l'avertissement
+    if (!unlocked(ch)) page.insertBefore(card, list); else page.appendChild(card);
+  }
   main.appendChild(page);
 }
 
@@ -206,7 +238,7 @@ function exercisePage(chId, exId) {
     UI.clear(holder);
     const fn = UI.Ex[ex.type === 'bug' ? 'code' : ex.type];
     if (!fn) { holder.appendChild(h('p', 'Type d\'exercice inconnu.')); return; }
-    holder.appendChild(fn(ex, (ok, again) => { renderStatus(); if (again) render(); else goNext(); renderSide({ ch: ch.id, ex: ex.id }); }, { paper: ex.paper }));
+    holder.appendChild(fn(ex, (ok, again) => { renderStatus(); if (again) render(); else goNext(); renderSide({ ch: ch.id, ex: ex.id }); }, { paper: paperFor(ex, ch) }));
   };
   render();
   page.appendChild(holder);
@@ -274,13 +306,6 @@ function sandboxPage() {
   main.appendChild(page);
 }
 
-function examsPage() {
-  const main = els.main;
-  main.appendChild(h('div.page', h('h1', 'Examens blancs'),
-    h('p.lead', 'Des sujets dans les conditions de l\'examen : chronométrés, sur « papier » (pas de compilation pendant l\'épreuve), corrigés ensuite par le simulateur et les tests.'),
-    h('p.muted', 'Arrive dans la version complète : les annales du dépôt (exam_C_1 et exam_C_2) seront reprises ici, avec chronomètre et correction détaillée.')));
-}
-
 function progressPage() {
   const main = els.main;
   const page = h('div.page');
@@ -313,6 +338,9 @@ function settingsPage() {
     h('div.row', date, h('button.btn.btn-primary', { onclick: () => { S.state.examDate = date.value || null; S.changed(); renderStatus(); } }, 'Enregistrer'))));
   const allOpen = h('input', { type: 'checkbox', checked: !!S.state.settings.allOpen, onchange: (e) => { S.state.settings.allOpen = e.target.checked; S.changed(); } });
   page.appendChild(h('div.card', h('div.card-t', 'Chapitres'), h('label.row', allOpen, 'Ouvrir tous les chapitres sans attendre (si tu connais déjà le début)')));
+  const paperSel = h('select.sel', { onchange: (e) => { S.state.settings.paper = e.target.value; S.changed(); } },
+    [['auto', 'Progressif (conseillé) : à partir du chapitre 9, et pour les notions que tu maîtrises'], ['always', 'Toujours'], ['never', 'Jamais']].map(([v, t]) => h('option', { value: v, selected: (S.state.settings.paper || 'auto') === v }, t)));
+  page.appendChild(h('div.card', h('div.card-t', 'Mode papier'), h('p.muted', 'L\'examen est sur papier : pas de couleurs, pas de compilation. En mode papier, un exercice de programmation se rend comme une copie, avant de pouvoir l\'exécuter.'), paperSel));
   const ta = h('textarea.export', { rows: 4, spellcheck: 'false', placeholder: 'Colle ici une sauvegarde pour la restaurer' });
   const msg = h('p.muted');
   page.appendChild(h('div.card', h('div.card-t', 'Sauvegarde'),
@@ -343,6 +371,8 @@ function route() {
     r = { view: 'c', a: ch ? ch.id : '?', b: id };
   } else if (hsh.startsWith('c-')) r = { view: 'c', a: hsh.slice(2) };
   else if (hsh.startsWith('fiche-')) r = { view: 'fiches', a: hsh.slice(6) };
+  else if (hsh.startsWith('examen-')) r = { view: 'examen', a: hsh.slice(7) };
+  else if (hsh.startsWith('saut-')) r = { view: 'saut', a: hsh.slice(5) };
   else r = { view: !hsh || hsh === 'parcours' ? 'accueil' : hsh };
   try { view(r); } catch (e) {
     console.error(e);
@@ -350,6 +380,8 @@ function route() {
     els.main.appendChild(h('div.page', h('h1', 'Oups'), h('p', 'Une erreur est survenue en affichant cette page : ' + (e.message || e))));
   }
 }
+
+UI.route = route;
 
 function start() {
   S.load();

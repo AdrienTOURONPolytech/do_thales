@@ -329,8 +329,10 @@ class PP {
     if (name === 'stdint.h') this.define('SIZE_MAX', this.M.long === 8 ? '18446744073709551615UL' : '4294967295U');
     for (const t of h.types) this.typedefs.add(t);
   }
-  run(file, src) {
+  // pre : en-têtes traités avant le fichier, comme « gcc -include sujet.h » (sans décaler ses numéros de ligne)
+  run(file, src, pre) {
     const out = [];
+    for (const n of pre || []) if (Object.prototype.hasOwnProperty.call(this.files, n)) this.processFile(n, this.files[n], out, null);
     this.processFile(file, src, out, null);
     // gcc situe la « fin de fichier » sur le premier jeton de la dernière ligne du fichier qui en contient
     let j = out.length - 1;

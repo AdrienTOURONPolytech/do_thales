@@ -339,3 +339,57 @@ pre.mv-out { background: #0c0c0c; color: #ccc; padding: 6px 10px; border-radius:
 .ws-ftab.on { color: var(--fg); background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
 .ws-ftab.has-err { box-shadow: inset 0 -2px 0 #f48771; }
 .ws-ftab.has-warn { box-shadow: inset 0 -2px 0 #cca700; }
+
+/* ---------- examens blancs ---------- */
+.exam-card .row { margin-top: 10px; }
+.exam-meta { font-size: 13px; color: var(--fg2); margin: 4px 0 0; }
+.exam-page { max-width: 980px; }
+.exam-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--bg2); border: 1px solid var(--line); border-radius: 0 0 var(--r) var(--r); padding: 8px 14px; margin: -24px 0 16px; box-shadow: 0 4px 10px rgba(0, 0, 0, .35); }
+.exam-bar .confirm { flex-basis: 100%; }
+.exam-sp { flex: 1; }
+.exam-bar > strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34ch; }
+.exam-timer { font-family: var(--mono); font-size: 15px; color: var(--white); font-variant-numeric: tabular-nums; }
+.exam-timer.warn { color: var(--warn); }
+.exam-timer.crit { color: var(--ko); font-weight: 600; }
+h2.exam-part { font-size: 1.3rem; color: var(--white); margin: 1.6em 0 0.4em; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.exam-q { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 16px 14px; margin: 14px 0; }
+.exam-qh { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--white); }
+.exam-qh .badge { margin-left: auto; }
+.exam-ans { margin-top: 8px; }
+.exam-ans .editor { border: 1px solid var(--line); border-radius: 4px; }
+textarea.exam-text { width: 100%; background: var(--bg); color: var(--fg); border: 1px solid #4a4a4f; border-radius: 4px; padding: 8px 10px; font: inherit; margin-top: 6px; resize: vertical; }
+.exam-end { margin: 24px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.exam-score .big { margin-bottom: 4px; }
+.exam-table { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 14px; margin: 6px 0 14px; }
+.exam-trow { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 4px; color: var(--fg); font-size: 13.5px; }
+.exam-trow:hover { background: var(--bg3); text-decoration: none; }
+.exam-pts { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--fg2); }
+.exam-att { margin: 0 4px; padding: 1px 6px; border-radius: 4px; }
+.exam-att.on { background: var(--bg4); color: var(--white); }
+details.exam-qc { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 16px; margin: 12px 0; }
+details.exam-qc > summary { cursor: pointer; list-style: none; }
+details.exam-qc > summary::-webkit-details-marker { display: none; }
+details.exam-qc > summary::before { content: '▸'; color: var(--fg3); margin-right: 2px; }
+details.exam-qc[open] > summary::before { content: '▾'; }
+details.exam-stmt { margin: 8px 0; font-size: 14px; }
+details.exam-stmt > summary, details.test-main > summary { cursor: pointer; color: var(--fg2); font-size: 13px; }
+.exam-mytext { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; }
+.exam-answer { border-left: 3px solid var(--ok); padding-left: 12px; }
+label.exam-rub { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; cursor: pointer; }
+label.exam-rub input { margin-top: 4px; }
+label.exam-rub p { margin: 0; }
+ul.exam-crit { list-style: none; padding-left: 4px; margin: 4px 0; font-size: 14px; }
+ul.exam-crit li.ok { color: #7ee2b8; }
+ul.exam-crit li.ko { color: #f8a59a; }
+.badge.b-ok { background: #183a2e; color: #7ee2b8; }
+.badge.b-mid { background: #3a331a; color: #e6cd73; }
+.badge.b-ko { background: #3a1d1d; color: #f8a59a; }
+details.exam-qc .ws-tests { max-height: none; padding: 4px 0; }
+.skip-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.skip-head > span:first-child { color: var(--fg2); font-size: 13px; }
+
+/* ---------- mode papier ---------- */
+.callout-paper { border-color: #d7ba7d; background: #2b2820; }
+.callout-paper .callout-t { color: #d7ba7d; }
+.btn-small { padding: 3px 9px; font-size: 12.5px; }
+select.sel { background: var(--bg); color: var(--fg); border: 1px solid #4a4a4f; border-radius: 4px; padding: 6px 8px; font: inherit; max-width: 100%; }

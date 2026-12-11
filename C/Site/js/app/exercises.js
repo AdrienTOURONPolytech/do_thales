@@ -373,7 +373,26 @@ R.code = function (ex, done, ctx) {
   const runCmd = ex.runCmd || (ex.run ? `gcc -Wall -Wextra ${file} -o ${file.replace(/\.c$/, '')} -lm && ${ex.run}` : undefined);
   const ws = new Workspace({ file, code: saved != null ? saved : (ex.starter || ''), tests: true, extraFiles: ex.files, runCmd, onChange: (v) => Store().saveCode(ex.id, v), paper: ctx && ctx.paper });
   if (ex.run || ex.runCmd) ws.runBtn.title = 'Compiler puis lancer : ' + (ex.runCmd || ex.run) + ' (Ctrl+Entrée)';
-  const checkBtn = h('button.btn.btn-primary', { onclick: () => check() }, UI.icon('check'), 'Vérifier');
+  // mode papier : pas de couleurs, et pas d'exécution ni de mémoire avant d'avoir rendu sa copie (comme à l'examen)
+  const paper = !!(ctx && ctx.paper);
+  let locked = paper;
+  const checkLabel = h('span', paper ? 'Rendre ma copie' : 'Vérifier');
+  const checkBtn = h('button.btn.btn-primary', { onclick: () => check() }, UI.icon('check'), checkLabel);
+  if (paper) {
+    ws.runBtn.style.display = 'none';
+    if (ws.tabs.mem) ws.tabs.mem.b.style.display = 'none';
+    ws.run = () => { if (!locked) Workspace.prototype.run.call(ws); };
+    left.prepend(h('div.callout.callout-paper', h('div.callout-t', 'Mode papier'),
+      h('p', 'Comme à l\'examen : écris tout le programme sans le compiler, relis-le, puis rends ta copie. Ensuite, tu pourras l\'exécuter et le corriger.'),
+      h('button.btn.btn-small', { onclick: () => { const e = Store().state.ex[ex.id] || (Store().state.ex[ex.id] = { tries: 0, best: 0, hints: 0, t: 0 }); e.paperOff = true; Store().changed(); done(false, true); } }, 'Revenir à l\'éditeur normal pour cet exercice')));
+  }
+  const unlock = () => {
+    if (!locked) return;
+    locked = false;
+    ws.runBtn.style.display = '';
+    if (ws.tabs.mem) ws.tabs.mem.b.style.display = '';
+    checkLabel.textContent = 'Vérifier';
+  };
   ws.actions.appendChild(checkBtn);
   ws.actions.appendChild(h('button.btn.btn-icon', { title: 'Revenir au code de départ', onclick: () => { if (confirmBox(ws.el, 'Effacer ton code et revenir au code de départ ?', () => { ws.code = ex.starter || ''; Store().saveCode(ex.id, ws.code); })) { /* rien */ } } }, UI.icon('reset')));
   // indices progressifs
@@ -392,10 +411,11 @@ R.code = function (ex, done, ctx) {
     }
   };
   renderHints();
-  left.appendChild(hintBox);
+  if (!(ctx && ctx.noHints)) left.appendChild(hintBox);
   el.appendChild(h('div.ex-split', left, ws.el));
   let lastFeedback = '';
   const check = () => {
+    unlock();
     ws.tab('tests');
     UI.clear(ws.testsEl);
     // les autres fichiers .c / .h fournis (main.c, module.h…) font partie du programme
@@ -449,7 +469,7 @@ R.code = function (ex, done, ctx) {
       ws.testsEl.appendChild(row);
     });
     lastFeedback = (b.text || '') + '\n' + res.map((x, i) => `Test ${i + 1} ${x.ok ? 'OK' : 'ÉCHEC'} — entrée ${JSON.stringify(x.t.stdin || '')} — obtenu ${JSON.stringify(x.got)}${x.t.out !== undefined ? ' — attendu ' + JSON.stringify(x.t.out) : ''}${x.mem && !x.mem.ok ? '\n' + x.mem.text : ''}`).join('\n') + (reqFails.length ? '\n' + reqFails.join('\n') : '');
-    Store().record(ex.id, allOk ? score : Math.min(score, 0.7), ex.skills || [], { kind: 'code', code: ws.code, hints: shown });
+    Store().record(ex.id, allOk ? score : Math.min(score, 0.7), ex.skills || [], { kind: paper ? 'paper' : 'code', code: ws.code, hints: shown });
     if (allOk) {
       const foot = h('div.ex-foot', h('button.btn.btn-primary', { onclick: () => done(true) }, 'Exercice suivant', UI.icon('next')));
       if (ex.after) ws.testsEl.appendChild(h('div.md', { html: UI.md(ex.after) }));
