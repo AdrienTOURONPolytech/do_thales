@@ -76,7 +76,8 @@ class Shell {
   key(e) {
     if (this.prog) {
       if (e.key === 'Enter') { e.preventDefault(); const v = this.input.value; this.input.value = ''; this.feed(v + '\n'); return; }
-      if (e.key === 'd' && e.ctrlKey) { e.preventDefault(); this.feed(null); return; }
+      // Ctrl+D : comme un vrai terminal, envoie d'abord ce qui est tapé sur la ligne (sans saut de ligne) ; sur une ligne vide, c'est la fin de l'entrée
+      if (e.key === 'd' && e.ctrlKey) { e.preventDefault(); const v = this.input.value; this.input.value = ''; this.feed(v ? v : null); return; }
       if (e.key === 'c' && e.ctrlKey) { e.preventDefault(); this.interrupt(); return; }
       return;
     }
@@ -333,7 +334,7 @@ class Shell {
       if (!f || f.exe) { this.print(`bash: ${inFile}: Aucun fichier ou dossier de ce nom`, 'term-err'); return 1; }
       stdin = f.text; closed = true;
     }
-    this.prog = { x, name, args: pargs, stdin, closed, outFile, seed: (Math.random() * 4294967296) >>> 0, el: h('div.term-out.term-prog'), mode };
+    this.prog = { x, name, args: pargs, stdin, closed, kbd: !inFile, outFile, seed: (Math.random() * 4294967296) >>> 0, el: h('div.term-out.term-prog'), mode };
     if (mode.valgrind) {
       this.prog.pid = '==' + (1000 + (this.prog.seed % 90000)) + '==';
       if (!mode.valgrind.quiet) this.print(this.vgText(UI.Valgrind.header(name + (pargs.length ? ' ' + pargs.join(' ') : ''))), 'term-vg');
@@ -348,7 +349,8 @@ class Shell {
     for (const [n, f] of this.fs) if (!f.exe && !f.obj && typeof f.text === 'string') files.push({ name: n, data: f.text });
     let r;
     try {
-      r = CC.run(pr.x.prog, { valgrind: !!pr.mode.valgrind, stdin: pr.stdin, stdinClosed: pr.closed, args: pr.args, seed: pr.seed, progName: pr.name, files, tty: !pr.outFile, echoInput: !pr.closed, trace: !!this.o.trace, maxSteps: 3e6, maxMs: 4000 });
+      // pr.kbd : l'entrée vient du clavier, son écho reste affiché même après Ctrl+D
+      r = CC.run(pr.x.prog, { valgrind: !!pr.mode.valgrind, stdin: pr.stdin, stdinClosed: pr.closed, args: pr.args, seed: pr.seed, progName: pr.name, files, tty: !pr.outFile, echoInput: pr.kbd, trace: !!this.o.trace, maxSteps: 3e6, maxMs: 4000 });
     } catch (e) {
       console.error(e);
       pr.el.textContent = 'Erreur interne du simulateur : ' + (e.message || e);
