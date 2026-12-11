@@ -8,7 +8,7 @@ const HELP = `Commandes disponibles dans ce terminal simulé :
   gcc fichier.c [-o nom] [-Wall] [-Wextra] [-lm] [-m32]   compiler
   ./nom [arguments] [< entree.txt] [> sortie.txt]        exécuter
   echo $?        code de retour de la dernière commande
-  ls, cat f, rm f, clear, pwd, valgrind ./nom, help
+  ls, cat f, rm f, clear, pwd, valgrind [--leak-check=full] ./nom, help
 Pendant qu'un programme attend une saisie : tape ta ligne puis Entrée.
 Ctrl+D : fin de l'entrée (EOF)     Ctrl+C : arrêter le programme`;
 
@@ -110,7 +110,15 @@ class Shell {
       for (const f of args.slice(1)) { if (!this.fs.delete(f)) { this.print(`rm: impossible de supprimer '${f}': Aucun fichier ou dossier de ce nom`, 'term-err'); st = 1; } }
       if (this.o.onFsChange) this.o.onFsChange();
     } else if (name === 'man') { this.print('La documentation (man) n\'est pas disponible dans ce terminal simulé : consulte les fiches du site, ou https://en.cppreference.com/w/c', 'term-dim'); }
-    else if (name === 'valgrind') { st = this.runProg(args.slice(1), { valgrind: true }); }
+    else if (name === 'valgrind') {
+      const pa = UI.Valgrind.parseArgs(args.slice(1));
+      if (pa.error) { this.print(pa.error, 'term-err'); st = 1; }
+      else {
+        const f = this.fs.get((pa.rest[0] || '').replace(/^\.\//, ''));
+        if (f && f.exe) { pa.opts.noDebug = !f.debug; pa.opts.exePath = '/home/etudiant/tp/' + pa.rest[0].replace(/^\.\//, ''); }
+        st = this.runProg(pa.rest, { valgrind: pa.opts });
+      }
+    }
     else if (name.startsWith('./') || name.startsWith('/')) st = this.runProg(args, {});
     else if (this.fs.has(name) && this.fs.get(name).exe) { this.print(`${name}: commande introuvable (pour lancer un programme du dossier courant, écris ./${name})`, 'term-err'); st = 127; }
     else { this.print(`${name}: commande introuvable`, 'term-err'); st = 127; }
@@ -153,7 +161,7 @@ class Shell {
     if (b.text) this.printDiag(b.text);
     this.emit({ type: 'gcc', ok: b.ok, build: b, args, out });
     if (!b.ok) return 1;
-    this.fs.set(out, { exe: true, prog: b.prog, built: Date.now(), src: files.join(' ') });
+    this.fs.set(out, { exe: true, prog: b.prog, built: Date.now(), src: files.join(' '), debug: args.some((a) => /^-g/.test(a)) });
     if (this.o.onFsChange) this.o.onFsChange();
     return 0;
   }
@@ -174,8 +182,8 @@ class Shell {
     if (!name) { this.print('valgrind: aucun programme indiqué', 'term-err'); return 1; }
     const file = name.replace(/^\.\//, '');
     const x = this.fs.get(file);
-    if (!x) { this.print(`bash: ${name}: Aucun fichier ou dossier de ce nom`, 'term-err'); return 127; }
-    if (!x.exe) { this.print(`bash: ${name}: Permission non accordée`, 'term-err'); return 126; }
+    if (!x) { this.print(mode.valgrind ? `valgrind: ${name}: No such file or directory` : `bash: ${name}: Aucun fichier ou dossier de ce nom`, 'term-err'); return 127; }
+    if (!x.exe) { this.print(mode.valgrind ? `valgrind: ${name}: Permission denied` : `bash: ${name}: Permission non accordée`, 'term-err'); return 126; }
     if (!name.startsWith('./')) name = './' + file;
     // redirections
     const pargs = [];
@@ -192,7 +200,10 @@ class Shell {
       stdin = f.text; closed = true;
     }
     this.prog = { x, name, args: pargs, stdin, closed, outFile, seed: (Math.random() * 4294967296) >>> 0, el: h('div.term-out.term-prog'), mode };
-    if (mode.valgrind) this.print(`==${1000 + (this.prog.seed % 9000)}== Memcheck, a memory error detector\n==${1000 + (this.prog.seed % 9000)}== Command: ${name}${pargs.length ? ' ' + pargs.join(' ') : ''}`, 'term-dim');
+    if (mode.valgrind) {
+      this.prog.pid = '==' + (1000 + (this.prog.seed % 90000)) + '==';
+      if (!mode.valgrind.quiet) this.print(this.vgText(UI.Valgrind.header(name + (pargs.length ? ' ' + pargs.join(' ') : ''))), 'term-vg');
+    }
     this.screen.appendChild(this.prog.el);
     return this.step();
   }
@@ -203,7 +214,7 @@ class Shell {
     for (const [n, f] of this.fs) if (!f.exe) files.push({ name: n, data: f.text });
     let r;
     try {
-      r = CC.run(pr.x.prog, { stdin: pr.stdin, stdinClosed: pr.closed, args: pr.args, seed: pr.seed, progName: pr.name, files, tty: !pr.outFile, echoInput: !pr.closed, trace: !!this.o.trace, maxSteps: 3e6, maxMs: 4000 });
+      r = CC.run(pr.x.prog, { valgrind: !!pr.mode.valgrind, stdin: pr.stdin, stdinClosed: pr.closed, args: pr.args, seed: pr.seed, progName: pr.name, files, tty: !pr.outFile, echoInput: !pr.closed, trace: !!this.o.trace, maxSteps: 3e6, maxMs: 4000 });
     } catch (e) {
       console.error(e);
       pr.el.textContent = 'Erreur interne du simulateur : ' + (e.message || e);
@@ -213,12 +224,21 @@ class Shell {
     pr.last = r;
     const text = pr.outFile ? r.stderr : r.terminal;
     UI.clear(pr.el);
+    // sous valgrind, les erreurs s'affichent au moment où elles se produisent
+    const errs = pr.mode.valgrind ? UI.Valgrind.errorBlocks(r, { prog: pr.x.prog, opts: pr.mode.valgrind }) : [];
+    pr.errs = errs;
+    let ei = 0;
+    const flushErrs = (step) => {
+      while (ei < errs.length && errs[ei].step <= step) { pr.el.appendChild(h('span.term-vg', this.vgText(errs[ei].lines.concat(['']), true))); ei++; }
+    };
     // l'écho de la saisie apparaît dans une autre couleur
     for (const c of r.out) {
+      if (errs.length) flushErrs(c.step);
       if (pr.outFile && c.fd === 1) continue;
       const s = CC.decodeUtf8(c.bytes);
       pr.el.appendChild(h('span' + (c.fd === 0 ? '.term-echo' : c.fd === 2 ? '.term-stderr' : ''), s));
     }
+    if (errs.length && !r.needInput) flushErrs(Infinity);
     void text;
     if (r.needInput) { this.setMode('input'); this.scroll(); return 0; }
     this.finish(r);
@@ -258,39 +278,34 @@ class Shell {
     if (term && !term.endsWith('\n') && !r.shell) pr.el.classList.add('term-noeol');
     if (r.internal) this.print('Erreur interne du simulateur : ' + r.internal + ' (ce n\'est pas ta faute).', 'term-err');
     if (r.timeout) this.print(r.outputLimit ? '[Le programme affiche trop de texte : arrêté par le simulateur. Boucle infinie ?]' : '[Le programme tourne trop longtemps : arrêté par le simulateur. Boucle infinie ?]', 'term-err');
-    if (r.shell) this.print(r.shell, 'term-plain');
+    let vgErrors = 0;
+    if (pr.mode.valgrind && !r.timeout && !r.internal) vgErrors = this.valgrindReport(r, pr);
+    if (r.shell) this.print(pr.mode.valgrind ? r.shell.replace(' (core dumped)', '') : r.shell, 'term-plain');
     this.status = r.timeout ? 130 : (r.exitCode == null ? 1 : r.exitCode);
-    if (pr.mode.valgrind) this.valgrindReport(r, pr);
-    this.emit({ type: 'run', name: pr.name, result: r, stdin: pr.stdin, args: pr.args });
+    if (vgErrors && pr.mode.valgrind.errorExit != null && !r.signal) this.status = pr.mode.valgrind.errorExit;
+    this.emit({ type: 'run', name: pr.name, result: r, stdin: pr.stdin, args: pr.args, valgrind: pr.mode.valgrind || null, vgErrors });
   }
+  // lignes préfixées par ==PID== (comme valgrind sur la sortie d'erreur)
+  vgText(lines, noEnd) {
+    const pid = this.prog ? this.prog.pid : '==1==';
+    return lines.map((l) => pid + ' ' + l).join('\n') + (noEnd ? '\n' : '');
+  }
+  // fin du programme sous valgrind : arrêt par un signal, puis bilan ; renvoie le nombre d'erreurs
   valgrindReport(r, pr) {
-    const pid = '==' + (1000 + (pr.seed % 9000)) + '==';
-    const lines = [pid];
-    const ev = r.events.filter((e) => e.kind !== 'ub');
-    for (const e of ev.slice(0, 10)) {
-      const line = e.site && e.site.loc ? e.site.loc.line : '?';
-      const what = { uninit: 'Conditional jump or move depends on uninitialised value(s)', oob: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}`, uaf: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}`, wild: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}`, scope: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}`, dangling: `Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}` }[e.kind] || e.kind;
-      lines.push(`${pid} ${what}`, `${pid}    at 0x${(0x109000 + line * 16).toString(16).toUpperCase()}: ${e.stack && e.stack[0] ? e.stack[0].fn : '?'} (main.c:${line})`);
-      if (e.obj && e.obj.kind === 'heap') lines.push(`${pid}  Address 0x${e.addr.toString(16)} is ${e.addr - e.obj.base >= 0 ? (e.addr - e.obj.base) : 0} bytes ${e.addr >= e.obj.base + e.obj.size ? 'after' : 'inside'} a block of size ${e.obj.size} ${e.kind === 'uaf' ? 'free\'d' : 'alloc\'d'}`);
-      lines.push(pid);
-    }
-    const lk = r.leaks || { blocks: [], inUse: 0, inUseBlocks: 0 };
-    const st = r.stats || { allocs: 0, frees: 0, bytes: 0 };
-    const user = lk.blocks;
-    lines.push(`${pid} HEAP SUMMARY:`);
-    lines.push(`${pid}     in use at exit: ${lk.inUse} bytes in ${lk.inUseBlocks} blocks`);
-    lines.push(`${pid}   total heap usage: ${st.allocs} allocs, ${st.frees} frees, ${st.bytes} bytes allocated`);
-    lines.push(pid);
-    if (!user.length) lines.push(`${pid} All heap blocks were freed -- no leaks are possible`);
-    else {
-      const sum = (cat) => { const b = user.filter((x) => x.cat === cat); return `${b.reduce((s, x) => s + x.size, 0)} bytes in ${b.length} blocks`; };
-      for (const b of user.filter((x) => x.cat === 'definite').slice(0, 5)) {
-        lines.push(`${pid} ${b.size} bytes in 1 blocks are definitely lost`, `${pid}    at 0x4846828: ${b.how || 'malloc'} (in /usr/libexec/valgrind/vgpreload_memcheck-amd64-linux.so)`, `${pid}    by 0x10919E: ${b.allocStack && b.allocStack[0] ? b.allocStack[0].fn : 'main'} (main.c:${b.allocSite && b.allocSite.loc ? b.allocSite.loc.line : '?'})`, pid);
-      }
-      lines.push(`${pid} LEAK SUMMARY:`, `${pid}    definitely lost: ${sum('definite')}`, `${pid}    indirectly lost: ${sum('indirect')}`, `${pid}      possibly lost: ${sum('possible')}`, `${pid}    still reachable: ${sum('reachable')}`);
-    }
-    lines.push(pid, `${pid} ERROR SUMMARY: ${ev.length + user.filter((x) => x.cat === 'definite').length} errors from ${ev.length + user.filter((x) => x.cat === 'definite').length} contexts`);
-    this.print(lines.join('\n'), 'term-dim');
+    const V = UI.Valgrind, o = pr.mode.valgrind;
+    const pid = pr.pid || '==1==';
+    const text = (lines) => lines.map((l) => pid + ' ' + l).join('\n');
+    const errs = (pr.errs || V.errorBlocks(r, { prog: pr.x && pr.x.prog, opts: o })).slice();
+    const term = V.termination(r, o);
+    const out = [];
+    if (term.err) { out.push(...term.err, ''); errs.push({ lines: term.err, count: 1 }); }
+    out.push(...term.pre, ...term.lines);
+    const sm = V.summary(r, { opts: o }, errs);
+    if (!term.lines.length) out.push('');
+    if (o.quiet) { if (out.length > 1) this.print(text(out), 'term-vg'); return sm.errors; }
+    out.push(...sm.lines);
+    this.print(text(out), 'term-vg');
+    return sm.errors;
   }
   setMode(m) {
     this.line.classList.toggle('term-input-mode', m === 'input');

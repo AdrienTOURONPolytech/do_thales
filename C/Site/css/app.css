@@ -241,6 +241,7 @@ details.test.ok .test-dot { background: var(--ok); }
 .term-input::placeholder { color: #6b6b6b; }
 .term-err { color: #f48771; }
 .term-dim { color: #9a9a9a; }
+.term-vg { color: #a39e93; }
 .term-plain { color: #cccccc; }
 .term-echo { color: #9cdcfe; }
 .term-stderr { color: #f48771; }

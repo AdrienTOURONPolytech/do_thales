@@ -106,6 +106,10 @@ class Runtime {
       this.libBase = A ? 0x7f0000000000 + r(0x800000) * 0x1000 : 0x7ffff7d80000;
       this.brkRand = A ? r(0x2000) * 0x1000 : 0;
       this.textFirst = 0x169;
+      if (this.o && this.o.valgrind) {
+        // sous valgrind : pas d'ASLR, programme en 0x108000, pile vers 0x1fff000000 (comme le vrai)
+        this.pie = 0x108000; this.stackTop = 0x1ffeffe000; this.libBase = 0x4800000; this.brkRand = 0;
+      }
     } else {
       this.pie = A ? 0x56555000 + r(0x300) * 0x1000 : 0x56555000;
       this.stackTop = A ? 0xff800000 + r(0x7f0) * 0x1000 : 0xffffe000;
@@ -131,7 +135,7 @@ class Runtime {
     const dataBase = al(this.rodata.end, 0x1000) + 0x1000;
     this.data = new Seg('data', dataBase, Math.max(0x1000, al(sizes.data + sizes.bss + 0x40, 0x1000)));
     this.dataStart = dataBase + (this.ps === 8 ? 0x10 : 0x8);
-    this.heapBase = al(this.data.end, 0x1000) + this.brkRand;
+    this.heapBase = this.o && this.o.valgrind && this.ps === 8 ? 0x4a7a000 : al(this.data.end, 0x1000) + this.brkRand;
     this.heap = new Seg('heap', this.heapBase, 0x21000, { max: 64 << 20 });
     this.heapTop = this.heapBase + (this.ps === 8 ? 0x290 : 0x190); // tcache_perthread_struct
     this.heapEnd = this.heapBase + 0x21000;
@@ -226,7 +230,11 @@ class Runtime {
     if (o && o.kind === 'func') o = null;
     if (o) {
       if (o.st === FREED) this.memEvent('uaf', site, { p, n, write, o });
-      else if (o.st === DEAD) this.memEvent('dangling', site, { p, n, write, o });
+      else if (o.st === DEAD) {
+        const ev = this.memEvent('dangling', site, { p, n, write, o });
+        const cs = o.frame && o.frame.callSite && o.frame.callSite.loc;
+        if (ev && ev.count === 1 && cs && !ev.callSite) { const cur = this.frames[this.frames.length - 1]; ev.callSite = { line: cs.line, file: cs.file || (cur && cur.fn.file), fn: cur ? cur.fn.name : 'main' }; }
+      }
       else if (o.st === OUTSCOPE) this.memEvent('scope', site, { p, n, write, o });
       if (a < o.base || a + n > o.end) this.memEvent('oob', site, { p, n, write, o });
     } else if (seg && seg !== this.text && seg !== this.lib) {
@@ -430,7 +438,7 @@ class Runtime {
   }
   objInfo(o, a) {
     return { name: o.name, kind: o.kind, base: o.base, size: o.size, type: o.type, st: o.st, fn: o.fnName, off: a != null ? a - o.base : 0,
-      allocSite: o.allocSite, allocStack: o.allocStack, freeSite: o.freeSite, freeStack: o.freeStack, how: o.how, text: o.text, id: o.id };
+      allocSite: o.allocSite, allocStack: o.allocStack, freeSite: o.freeSite, freeStack: o.freeStack, how: o.how, text: o.text, id: o.id, reallocated: !!o.reallocated };
   }
   uninit(p, n, site, seg, i, k) {
     const o = p.o || this.findObj(p.a);
@@ -645,10 +653,10 @@ class Runtime {
     return !!f && (f === this.allocCount || (Array.isArray(f) && f.includes(this.allocCount)));
   }
   // lib : bloc alloué par la bibliothèque (tampon de stdout, FILE…), compté dans les statistiques mais caché
-  malloc(req, site, how, lib) {
+  malloc(req, site, how, lib, noFail) {
     req = Number(req);
     if (!(req >= 0) || req > 0x7fffffff * 16) { this.lastAllocFail = 'huge'; return NULLP; }
-    if (!lib && this.allocFails()) { this.lastAllocFail = 'injected'; return NULLP; }
+    if (!lib && !noFail && this.allocFails()) { this.lastAllocFail = 'injected'; return NULLP; }
     const cs = this.chunkSize(req);
     let chunk = null;
     const tl = this.tcache.get(cs);
@@ -684,6 +692,7 @@ class Runtime {
     const blk = this.heapBlocks.get(p.a);
     if (!blk) {
       const o = p.o || this.findObj(p.a);
+      if (this.o.valgrind) { this.badFree(p, o, site, how); return; }
       if (o && o.kind === 'heap' && o.st === FREED && o.base === p.a) {
         throw new Trap('abort', { why: o.csize <= 0x410 ? 'double-free' : 'double-free-big', site, obj: this.objInfo(o, p.a), stack: this.callStack(site) });
       }
@@ -691,7 +700,7 @@ class Runtime {
     }
     // en-tête du morceau corrompu (débordement depuis le bloc précédent) ?
     const sz = this.rawReadPtr(this.heap, blk.chunk + this.ps);
-    if ((sz & ~7) !== blk.csize) throw new Trap('abort', { why: 'bad-size', site, obj: this.objInfo(blk, p.a), stack: this.callStack(site) });
+    if ((sz & ~7) !== blk.csize && !this.o.valgrind) throw new Trap('abort', { why: 'bad-size', site, obj: this.objInfo(blk, p.a), stack: this.callStack(site) });
     this.heapBlocks.delete(p.a);
     this.heapSorted = null;
     blk.st = FREED; blk.freeSite = site; blk.freeStack = this.callStack(site); blk.freeStep = this.steps;
@@ -719,16 +728,30 @@ class Runtime {
       else this.bins.push({ chunk: blk.chunk, csize: cs });
     }
   }
+  // sous valgrind, un free() invalide est signalé puis ignoré (le programme continue)
+  badFree(p, o, site, how) {
+    this.stats.frees++;
+    const d = { p, o, how: how === 'realloc' ? 'realloc' : 'free' };
+    if (o && o.kind !== 'heap') {
+      for (let i = this.frames.length - 1; i >= 0; i--) {
+        const fr = this.frames[i];
+        if (p.a >= fr.sp && p.a < fr.hi) { d.frameNo = this.frames.length - i; d.frameFn = fr.fn.name; d.frameLine = fr.fn.line; d.frameFile = fr.fn.file; break; }
+      }
+    }
+    const ev = this.memEvent('badfree', site, d);
+    if (ev && ev.count === 1) Object.assign(ev, { how: d.how, frameNo: d.frameNo, frameFn: d.frameFn, frameLine: d.frameLine, frameFile: d.frameFile });
+  }
   mangle(pos, ptr) {
     // « safe-linking » de la glibc : (pos >> 12) XOR ptr
     return Number((BigInt(pos) >> 12n) ^ BigInt(ptr));
   }
   realloc(p, req, site) {
     req = Number(req);
-    if (p.a === 0) return this.malloc(req, site, 'realloc');
+    if (p.a === 0) return this.malloc(req, site, 'malloc');
     const blk = this.heapBlocks.get(p.a);
     if (!blk) {
       const o = p.o || this.findObj(p.a);
+      if (this.o.valgrind) { this.badFree(p, o, site, 'realloc'); return NULLP; }
       if (o && o.kind === 'heap' && o.st === FREED) throw new Trap('abort', { why: 'realloc-freed', site, obj: this.objInfo(o, p.a), stack: this.callStack(site) });
       throw new Trap('abort', { why: 'invalid-realloc', site, obj: o ? this.objInfo(o, p.a) : null, addr: p.a, stack: this.callStack(site) });
     }
@@ -745,15 +768,15 @@ class Runtime {
       this.heapSorted = null;
       return P(nb.base, nb);
     };
-    // le morceau actuel suffit : même adresse
-    if (cs <= blk.csize) return grow(blk.csize);
+    // le morceau actuel suffit : même adresse (sous valgrind, realloc déplace toujours le bloc)
+    if (cs <= blk.csize && !this.o.valgrind) return grow(blk.csize);
     // agrandir sur place si le bloc touche le sommet du tas
-    if (blk.chunk + blk.csize === this.heapTop && this.ensureHeap(blk.chunk + cs + 0x100)) {
+    if (blk.chunk + blk.csize === this.heapTop && !this.o.valgrind && this.ensureHeap(blk.chunk + cs + 0x100)) {
       this.heapTop = blk.chunk + cs;
       this.initChunkHeader(blk.chunk, cs);
       return grow(cs);
     }
-    const q = this.malloc(req, site, 'realloc');
+    const q = this.malloc(req, site, 'realloc', null, true);
     if (q.a === 0) return q;
     this.copy(q, P(blk.base, blk), Math.min(blk.size, req), site);
     this.free(P(blk.base, blk), site);
@@ -815,10 +838,10 @@ class Runtime {
     const max = this.o.maxOut || 200000;
     if (this.outBytes + bytes.length > max) {
       const keep = Math.max(0, max - this.outBytes);
-      if (keep) { this.out.push({ fd, bytes: bytes.slice(0, keep) }); this.outBytes += keep; }
+      if (keep) { this.out.push({ fd, bytes: bytes.slice(0, keep), step: this.steps }); this.outBytes += keep; }
       throw new Trap('output', { max, stack: this.callStack(null) });
     }
-    this.out.push({ fd, bytes: bytes.slice() });
+    this.out.push({ fd, bytes: bytes.slice(), step: this.steps });
     this.outBytes += bytes.length;
     if (this.onOutput) this.onOutput(fd, bytes);
   }
@@ -866,24 +889,37 @@ class Runtime {
       const b = queue[qi];
       for (const v of ptrsIn(this.heap, b.base, b.end)) mark(v);
     }
-    // blocs non atteints : « definitely lost », ou « indirectly lost » si atteints depuis un bloc perdu
-    const lost = blocks.filter((b) => !state.has(b) && !(b.lib && !b.lib.reachable));
-    const ind = new Set();
-    const seen = new Set();
-    const walk = (b) => {
-      for (const v of ptrsIn(this.heap, b.base, b.end)) {
-        const t = find(v);
-        if (t && t !== b && !state.has(t) && !ind.has(t)) { ind.add(t); if (!seen.has(t)) { seen.add(t); walk(t); } }
+    // blocs non atteints, regroupés en « cliques » comme valgrind (ordre des adresses) :
+    // le premier bloc d'une clique est « definitely lost », ceux qu'on atteint depuis lui « indirectly lost »
+    const lost = sorted.filter((b) => !state.has(b) && !(b.lib && !b.lib.reachable));
+    const lostSet = new Set(lost);
+    const leader = new Map();
+    for (const b of lost) {
+      if (leader.has(b)) continue;
+      leader.set(b, b);
+      const seen = new Set([b]);
+      const st = [b];
+      while (st.length) {
+        const x = st.pop();
+        for (const v of ptrsIn(this.heap, x.base, x.end)) {
+          const t = find(v);
+          if (!t || !lostSet.has(t) || seen.has(t)) continue;
+          seen.add(t);
+          leader.set(t, b);
+          st.push(t);
+        }
       }
-    };
-    for (const b of lost) { if (!seen.has(b)) { seen.add(b); walk(b); } }
+    }
+    const indBytes = new Map(), indCount = new Map();
+    for (const [t, l] of leader) if (t !== l) { indBytes.set(l, (indBytes.get(l) || 0) + t.size); indCount.set(l, (indCount.get(l) || 0) + 1); }
     const res = [];
-    for (const b of blocks) {
+    for (const b of sorted) {
       if (b.lib && !b.lib.reachable) continue; // tampons libérés par la bibliothèque à la sortie
       let cat = state.get(b);
-      if (!cat) cat = ind.has(b) ? 'indirect' : 'definite';
+      if (!cat) cat = leader.get(b) === b ? 'definite' : 'indirect';
       else cat = cat === 'direct' ? 'reachable' : 'possible';
-      res.push({ cat, size: b.size, base: b.base, allocSite: b.allocSite, allocStack: b.allocStack, how: b.how, lib: !!b.lib, id: b.id });
+      res.push({ cat, size: b.size, base: b.base, allocSite: b.allocSite, allocStack: b.allocStack, how: b.how, lib: b.lib || null, id: b.id,
+        indirect: cat === 'definite' ? (indBytes.get(b) || 0) : 0, indirectBlocks: cat === 'definite' ? (indCount.get(b) || 0) : 0 });
     }
     return { blocks: res, inUse: res.reduce((s, b) => s + b.size, 0), inUseBlocks: res.length };
   }

@@ -672,7 +672,7 @@ CC.SIGNALS = SIG;
 CC.run = function (prog, opts) {
   opts = opts || {};
   prog.siteCount = prog.siteCount || 0;
-  const rt = new CC.Runtime(prog, { seed: opts.seed, aslr: opts.aslr, maxSteps: opts.maxSteps, maxMs: opts.maxMs, trace: opts.trace, traceLimit: opts.traceLimit, strict: opts.strict, failAlloc: opts.failAlloc, onOutput: opts.onOutput, echoInput: opts.echoInput });
+  const rt = new CC.Runtime(prog, { valgrind: !!opts.valgrind, seed: opts.seed, aslr: opts.aslr, maxSteps: opts.maxSteps, maxMs: opts.maxMs, trace: opts.trace, traceLimit: opts.traceLimit, strict: opts.strict, failAlloc: opts.failAlloc, onOutput: opts.onOutput, echoInput: opts.echoInput });
   rt.mapSegments(prog.sizes);
   CC.setupLibc(rt, opts);
   const ld = load(rt, prog);
@@ -718,7 +718,8 @@ function handleTrap(e, rt, res, runAtexit) {
   if (!(e instanceof Trap)) {
     if (e instanceof RangeError && /call stack/i.test(e.message)) {
       // récursion trop profonde pour le navigateur : on la traite comme un débordement de pile
-      res.signal = SIG.segv; res.trap = { kind: 'stack', info: { why: 'js-stack' } };
+      const top = rt.frames[rt.frames.length - 1];
+      res.signal = SIG.segv; res.trap = { kind: 'stack', info: { why: 'js-stack', stack: top ? [{ fn: top.fn.name, line: top.fn.line, file: top.fn.file }] : [] } };
       res.exitCode = 128 + 11;
       return;
     }
@@ -786,8 +787,11 @@ function finish(rt, res) {
   try {
     if (!res.needInput && !res.timeout && !res.internal && (res.exitCode !== null || res.signal)) {
       const lk = rt.leakCheck(!!res.exitedInFunction || !!res.signal);
-      // les tampons de stdin/stdout sont libérés par la glibc à la fin (valgrind ne les compte pas)
-      lk.blocks = lk.blocks.filter((b) => !b.lib || !b.lib.reachable || /FILE/.test(b.lib.what || ''));
+      // les tampons de stdin/stdout (et des fichiers) sont libérés par la glibc à la sortie normale
+      // (valgrind les compte comme libérés) ; un FILE jamais fermé reste « still reachable »
+      const keep = (b) => !b.lib || !b.lib.reachable || /FILE/.test(b.lib.what || '') || !!res.signal;
+      res.libFreed = lk.blocks.filter((b) => !keep(b)).length;
+      lk.blocks = lk.blocks.filter(keep);
       lk.inUse = lk.blocks.reduce((s, b) => s + b.size, 0);
       lk.inUseBlocks = lk.blocks.length;
       res.leaks = lk;

@@ -195,7 +195,7 @@ UI.solutionOutput = (ex, t) => {
     ex._solProg = b.ok ? b.prog : null;
   }
   if (!ex._solProg) return '';
-  const r = G.CC.run(ex._solProg, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + (ex.file || 'main.c').replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
+  const r = G.CC.run(ex._solProg, { valgrind: !!(t.mem || (ex.mem && t.mem !== false)), failAlloc: t.failAlloc, stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + (ex.file || 'main.c').replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
   return r.stdout;
 };
 UI.normOut = (s) => String(s).replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
