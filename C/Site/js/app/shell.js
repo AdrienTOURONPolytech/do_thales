@@ -261,7 +261,7 @@ class Shell {
     if (r.shell) this.print(r.shell, 'term-plain');
     this.status = r.timeout ? 130 : (r.exitCode == null ? 1 : r.exitCode);
     if (pr.mode.valgrind) this.valgrindReport(r, pr);
-    this.emit({ type: 'run', name: pr.name, result: r, stdin: pr.stdin, args: pr.args });
+    this.emit({ type: 'run', name: pr.name, result: r, stdin: pr.stdin, args: pr.args, valgrind: !!pr.mode.valgrind });
   }
   valgrindReport(r, pr) {
     const pid = '==' + (1000 + (pr.seed % 9000)) + '==';

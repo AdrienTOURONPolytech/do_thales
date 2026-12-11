@@ -195,8 +195,35 @@ UI.solutionOutput = (ex, t) => {
     ex._solProg = b.ok ? b.prog : null;
   }
   if (!ex._solProg) return '';
-  const r = G.CC.run(ex._solProg, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + (ex.file || 'main.c').replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
+  const r = G.CC.run(ex._solProg, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + (ex.file || 'main.c').replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, failAlloc: t.failAlloc, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
   return r.stdout;
+};
+// « le 2e appel à malloc » (failAlloc : numéro, ou liste de numéros, des allocations qui échouent)
+UI.failAllocText = (f) => {
+  const nth = (n) => n === 1 ? 'le 1er' : 'le ' + n + 'e';
+  return Array.isArray(f) ? 'les appels n° ' + f.join(', ') + ' à malloc/calloc/realloc' : nth(f) + ' appel à malloc/calloc/realloc';
+};
+// problèmes mémoire d'une exécution, à la façon de valgrind : accès invalides puis fuites
+UI.memProblems = (r) => {
+  const out = [];
+  const line = (s) => s && s.loc ? ' ligne ' + s.loc.line : '';
+  const what = { oob: 'hors de la zone allouée', uaf: 'dans une zone déjà libérée par free', uninit: 'd\'une valeur jamais initialisée', wild: 'à une adresse invalide', dangling: 'à travers un pointeur vers une variable disparue', scope: 'à une variable sortie de sa portée' };
+  const seen = new Set();
+  for (const e of r.events || []) {
+    if (e.kind === 'ub' || !what[e.kind]) continue;
+    const k = e.kind + line(e.site);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(e.kind === 'uninit' ? `**Lecture ${what.uninit}**${line(e.site)} (valgrind : *Conditional jump or move depends on uninitialised value(s)*).` : `**${e.write ? 'Écriture' : 'Lecture'} ${what[e.kind]}**${line(e.site)} (valgrind : *Invalid ${e.write ? 'write' : 'read'} of size ${e.size || '?'}*).`);
+    if (out.length >= 3) break;
+  }
+  const lost = ((r.leaks && r.leaks.blocks) || []).filter((b) => b.cat === 'definite' || b.cat === 'indirect');
+  if (lost.length) {
+    const bytes = lost.reduce((s, b) => s + b.size, 0);
+    const sites = [...new Set(lost.map((b) => (b.how || 'malloc') + line(b.allocSite)))];
+    out.push(`**Fuite mémoire** : ${bytes} octet${bytes > 1 ? 's' : ''} dans ${lost.length} bloc${lost.length > 1 ? 's' : ''} jamais libéré${lost.length > 1 ? 's' : ''} (alloué${lost.length > 1 ? 's' : ''} par ${sites.join(', ')}). Il manque un \`free\`.`);
+  }
+  return out;
 };
 UI.normOut = (s) => String(s).replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
 

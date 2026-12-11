@@ -386,7 +386,7 @@ R.code = function (ex, done, ctx) {
     let pass = 0;
     const tests = (ex.tests || []).map((t) => t.outSol ? Object.assign({}, t, { out: UI.solutionOutput(ex, t) }) : t);
     for (const t of tests) {
-      const r = CC.run(b.prog, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + ws.file.replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
+      const r = CC.run(b.prog, { stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + ws.file.replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, failAlloc: t.failAlloc, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
       let got = r.stdout;
       let ok;
       if (t.out !== undefined) ok = UI.normOut(got) === UI.normOut(t.out);
@@ -394,8 +394,11 @@ R.code = function (ex, done, ctx) {
       else ok = true;
       if (t.code !== undefined && r.exitCode !== t.code) ok = false;
       if (r.signal || r.timeout) ok = false;
+      // ex.memcheck : comme valgrind, fuites et accès mémoire invalides font échouer le test
+      const mem = (ex.memcheck || t.memcheck) ? UI.memProblems(r) : [];
+      if (mem.length) ok = false;
       if (ok) pass++;
-      res.push({ t, r, ok, got });
+      res.push({ t, r, ok, got, mem });
     }
     // exigences sur le code (ex. utiliser une fonction)
     const reqFails = [];
@@ -411,11 +414,13 @@ R.code = function (ex, done, ctx) {
         h('summary', h('span.test-dot'), `Test ${i + 1}${x.t.name ? ' — ' + x.t.name : ''}`, x.ok ? '' : ' : échec'));
       if (x.t.stdin) row.appendChild(h('div.test-l', 'Entrée tapée : ', h('code', x.t.stdin.replace(/\n/g, '⏎ '))));
       if (x.t.args && x.t.args.length) row.appendChild(h('div.test-l', 'Arguments : ', h('code', x.t.args.join(' '))));
+      if (x.t.failAlloc) row.appendChild(h('div.test-l', `Dans ce test, ${UI.failAllocText(x.t.failAlloc)} échoue et renvoie NULL (comme quand la mémoire manque).`));
+      for (const m of x.mem) row.appendChild(h('div.fb-ko.md', { html: UI.md(m) }));
       row.appendChild(h('div.test-cols', h('div', h('div.test-l', 'Sortie obtenue'), h('pre.code.plain', (x.got || '') + (x.r.shell ? '\n' + x.r.shell : '') + (x.r.timeout ? '\n[arrêté : trop long, boucle infinie ?]' : ''))),
         x.t.out !== undefined ? h('div', h('div.test-l', 'Sortie attendue'), h('pre.code.plain', x.t.out)) : ''));
       ws.testsEl.appendChild(row);
     });
-    lastFeedback = (b.text || '') + '\n' + res.map((x, i) => `Test ${i + 1} ${x.ok ? 'OK' : 'ÉCHEC'} — entrée ${JSON.stringify(x.t.stdin || '')} — obtenu ${JSON.stringify(x.got)}${x.t.out !== undefined ? ' — attendu ' + JSON.stringify(x.t.out) : ''}`).join('\n') + (reqFails.length ? '\n' + reqFails.join('\n') : '');
+    lastFeedback = (b.text || '') + '\n' + res.map((x, i) => `Test ${i + 1} ${x.ok ? 'OK' : 'ÉCHEC'} — entrée ${JSON.stringify(x.t.stdin || '')}${x.t.failAlloc ? ' — ' + UI.failAllocText(x.t.failAlloc) + ' renvoie NULL' : ''} — obtenu ${JSON.stringify(x.got)}${x.t.out !== undefined ? ' — attendu ' + JSON.stringify(x.t.out) : ''}${x.mem.length ? ' — mémoire : ' + x.mem.join(' ; ') : ''}`).join('\n') + (reqFails.length ? '\n' + reqFails.join('\n') : '');
     Store().record(ex.id, allOk ? score : Math.min(score, 0.7), ex.skills || [], { kind: 'code', code: ws.code, hints: shown });
     if (allOk) {
       const foot = h('div.ex-foot', h('button.btn.btn-primary', { onclick: () => done(true) }, 'Exercice suivant', UI.icon('next')));
