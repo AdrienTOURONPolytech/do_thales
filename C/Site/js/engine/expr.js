@@ -505,7 +505,10 @@ P.implicitFunc = function (t) {
   `implicit declaration of function '${name}'${!lib && this.suggestFunc(name) ? `; did you mean '${this.suggestFunc(name)}'?` : ''}`,
   !lib && this.suggestFunc(name) ? { fixit: this.suggestFunc(name) } : undefined);
   if (lib) {
-    this.note({ file: this.file, line: 1, col: 1 }, '', `include '<${lib.header}>' or provide a declaration of '${name}'`, { fixInsert: `#include <${lib.header}>` });
+    // gcc propose d'ajouter l'#include juste après le dernier #include du fichier (avant cet appel)
+    const incl = (this.o.inclLines || []).filter((x) => x.file === this.file && x.line < t.line).map((x) => x.line);
+    const after = incl.length ? Math.max(...incl) : 0;
+    this.note({ file: this.file, line: after + 1, col: 1 }, '', `include '<${lib.header}>' or provide a declaration of '${name}'`, { fixInsert: `#include <${lib.header}>`, fixAfter: after || null });
     // gcc connaît le vrai prototype (fonction « built-in »)
     const saveT = this.toks, saveP = this.p, savePrev = this.prev;
     this.injectHeaders([lib.header].filter((h) => !this.tu.usedHeaders.has(h)));

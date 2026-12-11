@@ -100,10 +100,10 @@ function baseName(t, gccStyle) {
   if (t.td && gccStyle && (t.td === 'size_t' || t.td === 'FILE')) return t.td;
   switch (t.k) {
     case 'void': return 'void';
-    case 'int': return t.enumTag ? 'enum ' + t.enumTag : (gccStyle ? t.gname : t.name);
+    case 'int': return t.enumTag ? 'enum ' + (gccStyle && t.enumTag === '<anonyme>' ? '<anonymous>' : t.enumTag) : (gccStyle ? t.gname : t.name);
     case 'float': return t.name;
-    case 'struct': return t.td && !t.tag ? t.td : 'struct ' + (t.tag || '<anonyme>');
-    case 'union': return t.td && !t.tag ? t.td : 'union ' + (t.tag || '<anonyme>');
+    case 'struct': return t.td && !t.tag ? t.td : 'struct ' + (t.tag || (gccStyle ? '<anonymous>' : '<anonyme>'));
+    case 'union': return t.td && !t.tag ? t.td : 'union ' + (t.tag || (gccStyle ? '<anonymous>' : '<anonyme>'));
   }
   return '?';
 }
@@ -123,7 +123,9 @@ function tstr(t, inner, gccStyle) {
     case 'array': return tstr(t.of, inner + '[' + (t.vla ? '*' : (t.n == null ? '' : t.n)) + ']', gccStyle);
     case 'func': {
       const ps = !t.proto ? '' : (t.params.length === 0 && !t.variadic) ? 'void'
-        : t.params.map((p) => tstr(p.type, '', gccStyle)).join(', ') + (t.variadic ? ', ...' : '');
+        : t.params.map((p) => tstr(p.type, '', gccStyle)).reduce((acc, x, i) => (i === 0 ? x
+          // particularité de gcc : deux espaces après la virgule quand le type précédent finit par un mot (« int,  int »)
+          : acc + (gccStyle && /\w$/.test(acc) ? ',  ' : ', ') + x), '') + (t.variadic ? ', ...' : '');
       return tstr(t.ret, inner + '(' + ps + ')', gccStyle);
     }
     default: {
@@ -143,6 +145,7 @@ CC.Diag = function (sev, loc, fr, gcc, extra) {
   const d = { sev, file: (loc && loc.file) || 'main.c', line: (loc && loc.line) || 0, col: (loc && loc.col) || 0, fr, gcc: gcc || '' };
   if (loc && loc.ecol) d.ecol = loc.ecol;
   if (loc && loc.rcol) d.rcol = loc.rcol;
+  if (loc && loc.inc) d.inc = loc.inc;
   if (extra) Object.assign(d, extra);
   return d;
 };

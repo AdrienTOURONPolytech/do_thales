@@ -341,12 +341,20 @@ class PP {
       const a = out[j];
       out.push({ k: 'eof', s: '', line: a.line, col: a.col, ecol: a.ecol || a.col + 1, file, ws: true, bol: true });
     } else out.push({ k: 'eof', s: '', line: 1, col: 1, file, ws: true, bol: true });
+    out[out.length - 1].eofLine = String(src).split('\n').length; // « fichier.c:N: » sans colonne
     return out;
   }
   processFile(file, src, out, incLoc) {
     if (++this.depth > 40) CC.fail(incLoc, `Inclusions en boucle : « ${file} » s'inclut lui-même (directement ou non). Protège le fichier d'en-tête avec #ifndef / #define / #endif.`, '#include nested depth 200 exceeds maximum of 200');
     const toks = lex(src, file, this.diags);
     toks.pop(); // eof
+    // chaîne d'inclusion (« In file included from main.c:2 »), de la plus proche à la plus lointaine
+    const saveChain = this.chain;
+    if (incLoc) {
+      this.chain = [{ file: incLoc.file, line: incLoc.line }].concat(saveChain || []);
+      if (!(this.chainOf || (this.chainOf = {}))[file]) this.chainOf[file] = this.chain;
+      for (const t of toks) t.inc = this.chain;
+    }
     const cond = [];
     let i = 0;
     const active = () => cond.every((c) => c.active);
@@ -367,6 +375,7 @@ class PP {
       i = j;
     }
     if (cond.length) CC.fail(cond[cond.length - 1].loc, '#if / #ifdef / #ifndef sans #endif correspondant.', 'unterminated conditional directive');
+    this.chain = saveChain;
     this.depth--;
   }
   directive(hash, line, cond, out, file, isActive) {
@@ -431,20 +440,30 @@ class PP {
     }
   }
   include(line, out, loc) {
-    let name, angled;
-    if (line[1] && line[1].k === 'str') { name = line[1].s.slice(1, -1); angled = false; }
+    (this.inclLines || (this.inclLines = [])).push({ file: loc.file, line: loc.line });
+    let name, angled, nloc = loc;
+    if (line[1] && line[1].k === 'str') { name = line[1].s.slice(1, -1); angled = false; nloc = { file: line[1].file, line: line[1].line, col: line[1].col, ecol: line[1].ecol || line[1].col + line[1].s.length }; }
     else if (line[1] && line[1].s === '<') {
       const end = line.findIndex((t, k) => k > 1 && t.s === '>');
       if (end < 0) CC.fail(loc, '#include <…> : il manque le chevron fermant >.', 'missing terminating > character');
       name = line.slice(2, end).map((t) => t.s).join('');
       angled = true;
+      nloc = { file: line[1].file, line: line[1].line, col: line[1].col, ecol: line[end].ecol || line[end].col + 1 };
     } else CC.fail(loc, '#include attend un nom de fichier entre <…> (bibliothèque standard) ou entre "…" (ton propre fichier).', '#include expects "FILENAME" or <FILENAME>');
+    const mk = this.opts.markers;
     if (!angled && Object.prototype.hasOwnProperty.call(this.files, name)) {
       if (this.once.has(name)) return;
+      // gcc -E : repères « # 1 "pile.h" 1 » … « # 3 "main.c" 2 »
+      if (mk) out.push({ k: 'mark', kind: 'enter', file: name });
       this.processFile(name, this.files[name], out, loc);
+      if (mk) out.push({ k: 'mark', kind: 'leave', file: loc.file, line: loc.line + 1 });
       return;
     }
-    if (STD_HEADERS[name]) { this.addHeader(name, loc); return; }
+    if (STD_HEADERS[name]) {
+      if (mk) out.push({ k: 'mark', kind: 'sys', name, file: loc.file, line: loc.line + 1 });
+      this.addHeader(name, loc);
+      return;
+    }
     if (UNSUPPORTED[name]) CC.fail(loc, `L'en-tête <${name}> (${UNSUPPORTED[name]}) n'est pas pris en charge par le simulateur : ce n'est pas au programme du S5.`, `${name}: unsupported by the simulator`);
     let hint = '';
     const base = name.replace(/\.h$/, '');
@@ -456,7 +475,7 @@ class PP {
       else if (/\.c$/.test(name)) hint = ' On inclut des fichiers d\'en-tête (.h), pas des .c.';
     }
     void base;
-    CC.fail(loc, `Fichier d'en-tête « ${name} » introuvable.${hint}`, `${name}: No such file or directory`, { fatal: true });
+    CC.fail(nloc, `Fichier d'en-tête « ${name} » introuvable.${hint}`, `${name}: No such file or directory`, { fatal: true });
   }
   doDefine(line, loc) {
     const nm = line[1];

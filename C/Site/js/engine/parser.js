@@ -32,7 +32,7 @@ const PARSER_TYPE_KEYWORDS = ['_Alignas', '_Atomic', '_Bool', '_Float16', '_Floa
   '_Float64x', '_Float128x', '_Decimal32', '_Decimal64', '_Decimal128', '__auto_type', '__complex__', '__int128', 'char', 'const',
   'double', 'enum', 'float', 'int', 'long', 'restrict', 'short', 'signed', 'struct', 'typeof', 'union', 'unsigned', 'void', 'volatile'];
 
-const L = (t) => ({ file: t.file, line: t.line, col: t.col, ecol: t.ecol || t.col + 1 });
+const L = (t) => (t.inc ? { file: t.file, line: t.line, col: t.col, ecol: t.ecol || t.col + 1, inc: t.inc } : { file: t.file, line: t.line, col: t.col, ecol: t.ecol || t.col + 1 });
 // texte d'un accès « t[i] » pour les messages
 const exprNameAcc = (u) => { try { return CC.exprName ? CC.exprName(u.acc) : u.sym.name; } catch (e) { return u.sym.name; } };
 
@@ -102,8 +102,9 @@ class Parser {
     if (this.sys) return null;
     const lvl = WLEVEL[flag] == null ? 0 : WLEVEL[flag];
     if (lvl > this.wlevel || this.wdisabled.has(flag)) return null;
-    const suffix = flag === 'excess' || flag === 'pedantic' || flag === 'return-type-void' ? (flag === 'return-type-void' ? ' [-Wreturn-type]' : '') : ` [-W${flag}]`;
-    return this.diag(this.o.Werror ? 'error' : 'warning', loc, fr, gcc + suffix, Object.assign({ flag }, extra || {}));
+    const W = this.o.Werror ? '-Werror=' : '-W';
+    const suffix = flag === 'excess' || flag === 'pedantic' || flag === 'return-type-void' ? (flag === 'return-type-void' ? ` [${W}return-type]` : '') : ` [${W}${flag}]`;
+    return this.diag(this.o.Werror ? 'error' : 'warning', loc, fr, gcc + suffix, Object.assign({ flag, werror: !!this.o.Werror }, extra || {}));
   }
   note(loc, fr, gcc, extra) { if (!this.sys) this.diags.push(Object.assign(CC.Diag('note', loc, fr, gcc), extra || {})); }
   hint(loc, fr, extra) { if (!this.sys) this.diags.push(Object.assign(CC.Diag('hint', loc, fr, ''), extra || {})); }
@@ -651,6 +652,7 @@ class Parser {
     for (;;) {
       const d = this.declarator(bt, false);
       const afterDeclarator = this.p;
+      if (this.o.Wvla && !this.sys) this.warnVLA(d, startTok);
       if (attr.sc === 'typedef') {
         this.declareTypedef(d);
       } else if (d.type.k === 'func') {
@@ -669,14 +671,43 @@ class Parser {
       }
       first = false;
       if (this.accept(',')) continue;
-      if (d.type.k === 'func' && this.is('{') === false && this.isTypeStart() && this.tok.line > this.prev.line && isGlobal) {
-        // « int f(void) » suivi d'une ligne : probablement un « { » oublié ou un « ; » oublié
-        this.err(L(this.tok), `Après la déclaration de « ${d.name}(…) » il faut soit « ; » (prototype), soit « { » (définition).`, `expected '=', ',', ';', 'asm' or '__attribute__' ${tokDescGcc(this.tok)}`);
+      if (d.type.k === 'func' && this.is('{') === false && isGlobal && ((this.isTypeStart() && this.tok.line > this.prev.line) || this.tok.k === 'eof')) {
+        // « int f(void) » suivi d'une ligne : probablement un « ; » oublié après un prototype.
+        // gcc lit alors les déclarations suivantes comme des paramètres « à l'ancienne » (K&R) de f,
+        // jusqu'à la première accolade : c'est là qu'il signale l'erreur, « dans la fonction f ».
+        let k = this.p, depth = 0, decls = 0, declStart = this.p;
+        for (; k < this.toks.length; k++) {
+          const t = this.toks[k];
+          if (t.k === 'eof') break;
+          if (t.k !== 'p') continue;
+          if (t.s === '(' || t.s === '[') depth++;
+          else if (t.s === ')' || t.s === ']') depth--;
+          else if (depth === 0 && t.s === ';') { decls++; declStart = k + 1; }
+          else if (depth === 0 && (t.s === '{' || t.s === '=')) break;
+        }
+        const at = this.toks[k];
+        const fr = `Il manque sans doute un point-virgule « ; » à la fin du prototype de « ${d.name} » (ligne ${d.tok.line}${d.tok.file !== at.file ? ' de ' + d.tok.file : ''}) : gcc a pris la suite pour la définition de « ${d.name} » et ne s'y retrouve qu'ici.`;
+        if (at.s === '=' && at.k === 'p') {
+          const nm = this.toks[k - 1] && this.toks[k - 1].k === 'id' ? this.toks[k - 1].s : '?';
+          this.err(L(this.toks[declStart]), fr, `parameter '${nm}' is initialized`, { func: d.name });
+        }
+        if (at.k === 'eof') {
+          if (decls && d.type.proto) this.err(d.tok, fr, 'old-style parameter declarations in prototyped function definition', { func: d.name });
+          this.err(Object.assign(L(at), { line: at.eofLine || at.line }), fr, 'expected \'{\' at end of input', { func: d.name, noCol: true });
+        }
+        this.err(L(at), fr, `expected '=', ',', ';', 'asm' or '__attribute__' ${tokDescGcc(at)}`, { func: d.name });
       }
       this.expectSemiAfterDecl(this.p > afterDeclarator);
       break;
     }
     return out;
+  }
+  // -Wvla : un avertissement par dimension variable, placé (comme gcc) sur le début de la déclaration
+  warnVLA(d, startTok) {
+    const dims = (t) => { let n = 0; for (let ty = t; ty && ty.k === 'array'; ty = ty.of) if (ty.vla && ty.vla.e) n++; return n; };
+    const one = (name, n) => { for (let i = 0; i < n; i++) this.diag(this.o.Werror ? 'error' : 'warning', L(startTok), `« ${name} » est un tableau à taille variable (VLA) : sa taille n'est connue qu'à l'exécution.`, `ISO C90 forbids variable length array '${name}' [${this.o.Werror ? '-Werror=' : '-W'}vla]`, { flag: 'vla', werror: !!this.o.Werror }); };
+    if (d.type.k === 'func') { for (const pa of d.type.params || []) one(pa.name, dims(pa.wasArray || pa.type)); }
+    else one(d.name, dims(d.type));
   }
   declareTypedef(d) {
     if (!d.name) return;

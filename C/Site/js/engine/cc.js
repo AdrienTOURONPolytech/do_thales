@@ -82,21 +82,31 @@ CC.formatDiags = function (diags, sources) {
   const mark = (arr, from, to, ch) => {
     for (let i = from; i < to; i++) { while (arr.length <= i) arr.push(' '); if (arr[i] === ' ' || ch === '^') arr[i] = ch; }
   };
+  let lastInc = '';
   for (const d of diags) {
     if (d.sev === 'hint') continue;
     const file = d.file || 'main.c';
+    // erreur dans un .h : gcc rappelle d'où il a été inclus
+    const incKey = d.inc ? d.inc.map((x) => x.file + ':' + x.line).join(',') : '';
+    if (incKey !== lastInc) {
+      if (d.inc) out.push(d.inc.map((x, i) => (i === 0 ? 'In file included from ' : '                 from ') + x.file + ':' + x.line).join(',\n') + ':');
+      lastInc = incKey;
+    }
     if (d.func && (d.func !== lastFn || file !== lastFile) && d.sev !== 'note') { out.push(`${file}: In function ${Q("'" + d.func + "'")}:`); lastFn = d.func; lastFile = file; }
     if (!d.func && d.sev !== 'note' && lastFn !== null) { out.push(`${file}: At top level:`); lastFn = null; }
     const line = d.line > 0 ? lineOf(file, d.line) : null;
     const col = line != null ? dispCol(line, Math.max(1, d.col)) : d.col;
-    out.push(`${file}:${d.line}:${col}: ${d.sev}: ${Q(d.gcc)}`);
-    const key = file + ':' + d.line + ':' + d.col + ':' + (d.ecol || 0) + ':' + (d.rcol || 0);
+    out.push(`${file}:${d.line}${d.noCol ? '' : ':' + col}: ${d.fatal ? 'fatal error' : d.sev}: ${Q(d.gcc)}`);
+    if (d.noCol) { lastLoc = null; continue; }
+    const key = file + ':' + d.line + ':' + d.col + ':' + (d.ecol || 0) + ':' + (d.rcol || 0) + ':' + incKey;
     const fix = typeof d.fixit === 'string' ? d.fixit : null;
     // gcc n'affiche pas deux fois de suite le même endroit (sauf s'il propose une correction)
     if (key === lastLoc && !fix && !d.fixInsert) continue;
     lastLoc = key;
     if (line == null) continue;
     if (d.fixInsert) {
+      const pl = d.fixAfter ? lineOf(file, d.fixAfter) : null;
+      if (pl != null) out.push(`${String(d.fixAfter).padStart(5)} | ${expandTabs(pl)}`);
       out.push(`  +++ |+${d.fixInsert}`);
       out.push(`${String(d.line).padStart(5)} | ${expandTabs(line)}`);
       continue;
@@ -150,6 +160,9 @@ CC.formatDiags = function (diags, sources) {
       if (bk.fix) out.push(`      | ${bk.fix}`);
     }
   }
+  // une erreur fatale (en-tête introuvable…) arrête gcc tout de suite
+  if (diags.some((d) => d.werror)) out.push('cc1: all warnings being treated as errors');
+  if (diags.some((d) => d.fatal)) out.push('compilation terminated.');
   return out.join('\n');
 };
 
@@ -157,15 +170,19 @@ CC.formatDiags = function (diags, sources) {
 function compileTU(name, src, o, T, allFiles) {
   const diags = [];
   const pp = new CC.PP({ diags, model: o.M, files: allFiles, defines: o.defines });
+  // diagnostics dans un .h dont l'emplacement n'a pas gardé la chaîne d'inclusion : on la retrouve par le nom du fichier
+  const fixInc = (list) => { for (const d of list) if (!d.inc && d.file && d.file !== name && pp.chainOf && pp.chainOf[d.file]) d.inc = pp.chainOf[d.file]; };
   try {
     const toks = pp.run(name, src);
-    const p = new CC.Parser(toks, { diags, headers: [...pp.headers], macros: [...pp.macros.values()].filter((m) => !m.builtin).map((m) => m.name), file: name, model: o.M, T, Wall: o.Wall, Wextra: o.Wextra, Werror: o.Werror, wno: o.wno });
+    const p = new CC.Parser(toks, { diags, headers: [...pp.headers], macros: [...pp.macros.values()].filter((m) => !m.builtin).map((m) => m.name), file: name, model: o.M, T, Wall: o.Wall, Wextra: o.Wextra, Werror: o.Werror, Wvla: o.Wvla, wno: o.wno, inclLines: pp.inclLines || [] });
     const tu = p.parseTU();
     tu.parser = p;
+    fixInc(diags);
     return { tu, diags };
   } catch (e) {
     // garder les avertissements émis avant l'erreur (gcc les affiche aussi)
     if (e instanceof CC.CompileError && !e.partial) e.partial = diags.filter((d) => d !== e.diag);
+    if (e instanceof CC.CompileError) fixInc([e.diag].concat(e.partial || [], e.diag.notes || []));
     throw e;
   }
 }
@@ -259,7 +276,9 @@ function lvalStatic(e, ctx) {
 }
 
 /* ---------- compilation + édition de liens ---------- */
-// files : [{name, src}] ; opts : {Wall, Wextra, Werror, lm, model:'LP64'|'ILP32', out}
+// files : [{name, src, headers?, quiet?, objName?}] ; opts : {Wall, Wextra, Werror, lm, model:'LP64'|'ILP32', out, defines}
+// headers : en-têtes « figés » au moment où le .o a été produit ; quiet : fichier déjà compilé (un .o),
+// ses avertissements ne sont pas réaffichés ; objName : nom du .o dans les messages de l'éditeur de liens
 CC.build = function (files, opts) {
   opts = Object.assign({ Wall: true, Wextra: false, lm: true }, opts || {});
   const M = typeof opts.model === 'object' ? opts.model : (opts.model === 'ILP32' ? CC.MODELS.ILP32 : CC.MODELS.LP64);
@@ -274,8 +293,10 @@ CC.build = function (files, opts) {
     sources[f.name] = f.src;
     if (!/\.c$/.test(f.name)) continue;
     try {
-      const r = compileTU(f.name, f.src, o, T, allFiles);
-      for (const d of r.diags) diags.push(d);
+      const r = compileTU(f.name, f.src, o, T, f.headers ? Object.assign({}, allFiles, f.headers) : allFiles);
+      if (!f.quiet) for (const d of r.diags) diags.push(d);
+      if (f.objName) r.tu.objName = f.objName;
+      if (f.lm !== undefined) r.tu.lm = f.lm; // -lm placé après ce fichier sur la ligne de commande ?
       tus.push(r.tu);
       checkStaticInits(r.tu, M);
     } catch (e) {
@@ -301,6 +322,77 @@ CC.build = function (files, opts) {
   const prog = link.prog;
   prog.diags = diags; prog.sources = sources; prog.opts = opts;
   return { ok: true, stage: 'done', diags, sources, prog, text: CC.formatDiags(diags, sources) };
+};
+
+/* gcc -c : compilation d'un seul fichier, sans édition de liens */
+CC.compileOnly = function (files, name, opts) {
+  opts = Object.assign({ Wall: true, Wextra: false }, opts || {});
+  const M = typeof opts.model === 'object' ? opts.model : (opts.model === 'ILP32' ? CC.MODELS.ILP32 : CC.MODELS.LP64);
+  const T = CC.makeTypes(M);
+  const o = Object.assign({}, opts, { M });
+  const allFiles = {}, sources = {};
+  for (const f of files) { allFiles[f.name] = f.src; sources[f.name] = f.src; }
+  const diags = [];
+  try {
+    const r = compileTU(name, allFiles[name], o, T, allFiles);
+    diags.push(...r.diags);
+    checkStaticInits(r.tu, M);
+  } catch (e) {
+    if (!(e instanceof CC.CompileError)) throw e;
+    if (e.partial) diags.push(...e.partial);
+    diags.push(e.diag);
+    if (e.diag.notes) diags.push(...e.diag.notes);
+  }
+  const ok = !diags.some((d) => d.sev === 'error');
+  return { ok, diags, sources, text: CC.formatDiags(diags, sources) };
+};
+
+/* gcc -E : le texte produit par le préprocesseur (commentaires retirés, macros remplacées,
+   #include recopiés). Le contenu des en-têtes système n'est pas recopié (il fait des centaines de lignes). */
+CC.preprocess = function (files, name, opts) {
+  opts = opts || {};
+  const M = opts.model === 'ILP32' ? CC.MODELS.ILP32 : CC.MODELS.LP64;
+  const allFiles = {}, sources = {};
+  for (const f of files) { allFiles[f.name] = f.src; sources[f.name] = f.src; }
+  const diags = [];
+  let toks;
+  try {
+    toks = new CC.PP({ diags, model: M, files: allFiles, defines: opts.defines, markers: true }).run(name, allFiles[name]);
+  } catch (e) {
+    if (!(e instanceof CC.CompileError)) throw e;
+    diags.push(e.diag);
+    return { ok: false, diags, sources, lines: [], text: CC.formatDiags(diags, sources) };
+  }
+  const lines = [];
+  const put = (s, dim) => lines.push({ s, dim: !!dim });
+  put(`# 0 "${name}"`); put('# 0 "<built-in>"'); put('# 0 "<command-line>"');
+  put('# 1 "/usr/include/stdc-predef.h" 1 3 4'); put('# 0 "<command-line>" 2'); put(`# 1 "${name}"`);
+  let file = name, line = 1, cur = null;
+  const flush = () => { if (cur !== null) { put(cur); line++; cur = null; } };
+  const goTo = (f, l, flag) => { flush(); put(`# ${l} "${f}"${flag ? ' ' + flag : ''}`); file = f; line = l; };
+  for (const t of toks) {
+    if (t.k === 'eof') break;
+    if (t.k === 'mark') {
+      if (t.kind === 'enter') goTo(t.file, 1, '1');
+      else if (t.kind === 'leave') goTo(t.file, t.line, '2');
+      else {
+        flush();
+        put(`# 1 "/usr/include/${t.name}" 1 3 4`);
+        put(`[… contenu de /usr/include/${t.name} : des centaines de lignes de déclarations (prototypes, types, macros), non recopiées ici …]`, true);
+        goTo(t.file, t.line, '2');
+      }
+      continue;
+    }
+    if (t.file !== file) continue;
+    if (cur === null || t.line > line) {
+      flush();
+      if (t.line - line > 8) { put(`# ${t.line} "${file}"`); line = t.line; }
+      while (line < t.line) { put(''); line++; }
+      cur = ' '.repeat(Math.max(0, t.col - 1)) + t.s;
+    } else cur += (t.ws ? ' ' : '') + t.s;
+  }
+  flush();
+  return { ok: true, diags, sources, lines, text: lines.map((x) => x.s).join('\n') };
 };
 
 function checkStaticInits(tu, M) {
@@ -336,9 +428,10 @@ function linkProgram(tus, o, T) {
   const errors = [];
   const gFuncs = new Map(), gVars = new Map();
   const funcs = [];
+  const objOf = new Map(tus.map((tu) => [tu.file, tu.objName || `/tmp/${tmpName(tu.file)}.o`]));
   const multi = (name, a, b) => errors.push({ kind: 'multiple', name, lines: [
-    `/usr/bin/ld: /tmp/${tmpName(b.tu)}.o: in function \`${b.fn || name}':`,
-    `${b.tu}:(.text+0x0): multiple definition of \`${name}'; /tmp/${tmpName(a.tu)}.o:${a.tu}:(.text+0x0): first defined here`] });
+    `/usr/bin/ld: ${objOf.get(b.tu)}: in function \`${b.fn || name}':`,
+    `${b.tu}:(.text+0x0): multiple definition of \`${name}'; ${objOf.get(a.tu)}:${a.tu}:(.text+0x0): first defined here`] });
   // définitions
   for (const tu of tus) {
     for (const f of tu.funcs) {
@@ -361,7 +454,7 @@ function linkProgram(tus, o, T) {
         const prev = gVars.get(s.name);
         if (prev) {
           // gcc ≥ 10 (-fno-common) : deux définitions de la même globale → erreur
-          errors.push({ kind: 'multiple', name: s.name, lines: [`/usr/bin/ld: /tmp/${tmpName(tu.file)}.o:(.bss+0x0): multiple definition of \`${s.name}'; /tmp/${tmpName(prev.tu)}.o:(.bss+0x0): first defined here`] });
+          errors.push({ kind: 'multiple', name: s.name, lines: [`/usr/bin/ld: ${objOf.get(tu.file)}:(.bss+0x0): multiple definition of \`${s.name}'; ${objOf.get(prev.tu)}:(.bss+0x0): first defined here`] });
           continue;
         }
         gVars.set(s.name, ent);
@@ -381,7 +474,7 @@ function linkProgram(tus, o, T) {
         const impl = CC.LIBC[s.name];
         if (impl && (s.lib || s.implicit || !s.declaredByUser || true)) {
           // -lm : fonctions mathématiques (gcc calcule lui-même les appels à arguments constants)
-          if (!o.lm && CC.NEEDS_LM.has(s.name) && !(viaCall && args && args.every((a) => evalStatic(a, { tu: tu.file, ps, parser: tu.parser }) !== null))) {
+          if (!(tu.lm !== undefined ? tu.lm : o.lm) && CC.NEEDS_LM.has(s.name) && !(viaCall && args && args.every((a) => evalStatic(a, { tu: tu.file, ps, parser: tu.parser }) !== null))) {
             undefRefs.push({ name: s.name, lm: true, fn: where, loc, file: tu.file });
           }
           usedLib.set(s.name, impl);
@@ -420,7 +513,7 @@ function linkProgram(tus, o, T) {
     let lastKey = null, errName = null, errCount = 0, off = 0x9;
     for (const r of undefRefs) {
       if (r.name === errName) errCount++; else { errCount = 0; errName = r.name; }
-      const tmp = `/tmp/${tmpName(r.file)}.o`;
+      const tmp = objOf.get(r.file);
       const at = `${r.file}:(.text+0x${off.toString(16)})`;
       off += 5;
       const lines = [];

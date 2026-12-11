@@ -133,6 +133,13 @@ const Store = UI.Store = {
     s.activity[day] = (s.activity[day] || 0) + 1;
     this.changed();
   },
+  saveFile(exId, name, text) {
+    const e = this.state.ex[exId] || (this.state.ex[exId] = { tries: 0, best: 0, hints: 0, t: 0 });
+    e.files = e.files || {};
+    e.files[name] = String(text).slice(0, 6000);
+    clearTimeout(this.codeTimer);
+    this.codeTimer = setTimeout(() => this.changed(), 1200);
+  },
   saveCode(exId, code) {
     const e = this.state.ex[exId] || (this.state.ex[exId] = { tries: 0, best: 0, hints: 0, t: 0 });
     e.code = String(code).slice(0, 6000);

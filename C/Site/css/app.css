@@ -117,6 +117,7 @@ pre.code.term { background: #0c0c0c; color: #cccccc; }
 .callout-retenir { border-color: var(--ok); background: #1c2c27; }
 .callout-retenir .callout-t { color: var(--ok); }
 .tk-kw { color: var(--tk-kw); } .tk-type { color: var(--tk-type); } .tk-str, .tk-chr { color: var(--tk-str); } .tk-num { color: var(--tk-num); }
+.tk-tab { background: rgba(86, 156, 214, .16); box-shadow: inset 1px 0 0 rgba(86, 156, 214, .5); }
 .tk-com { color: var(--tk-com); font-style: italic; } .tk-pp { color: var(--tk-pp); } .tk-fn { color: var(--tk-fn); } .tk-id { color: var(--tk-id); } .tk-esc { color: var(--tk-esc); } .tk-const { color: var(--tk-const); }
 
 /* ---------- vue de code ---------- */
@@ -243,6 +244,9 @@ details.test.ok .test-dot { background: var(--ok); }
 .term-dim { color: #9a9a9a; }
 .term-vg { color: #a39e93; }
 .term-plain { color: #cccccc; }
+.term-make { color: #cccccc; }
+.term-warn { color: #cca700; }
+.term-pp { color: #cccccc; white-space: pre; }
 .term-echo { color: #9cdcfe; }
 .term-stderr { color: #f48771; }
 .term-prog.term-noeol { display: inline; }
@@ -327,3 +331,11 @@ pre.mv-out { background: #0c0c0c; color: #ccc; padding: 6px 10px; border-radius:
   .terminal { height: 240px; font-size: 12.5px; }
   .annot-word { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* onglets de fichiers au-dessus de l'éditeur */
+.ws-files { display: flex; gap: 2px; flex-wrap: wrap; align-items: center; }
+.ws-ftab { background: transparent; border: 1px solid transparent; border-bottom: 0; color: var(--fg2); font: inherit; font-size: .85em; padding: 3px 10px; border-radius: 6px 6px 0 0; cursor: pointer; font-family: var(--mono, monospace); }
+.ws-ftab:hover { color: var(--fg); }
+.ws-ftab.on { color: var(--fg); background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+.ws-ftab.has-err { box-shadow: inset 0 -2px 0 #f48771; }
+.ws-ftab.has-warn { box-shadow: inset 0 -2px 0 #cca700; }

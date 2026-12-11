@@ -6,7 +6,7 @@ const UI = G.UI;
 const h = UI.h;
 
 class Editor {
-  // opts : {value, onChange, readOnly, paper (pas de coloration), minLines, onRun}
+  // opts : {value, onChange, readOnly, paper (pas de coloration), minLines, onRun, mode: 'c' | 'make' | 'text'}
   constructor(opts) {
     this.o = opts || {};
     this.marks = new Map(); // ligne → 'error' | 'warning' | 'current'
@@ -36,8 +36,10 @@ class Editor {
         ta.value = v.slice(0, ls) + nb + v.slice(en);
         ta.selectionStart = ls; ta.selectionEnd = ls + nb.length;
       } else if (!e.shiftKey) {
-        ta.value = v.slice(0, s) + '    ' + v.slice(en);
-        ta.selectionStart = ta.selectionEnd = s + 4;
+        // dans un Makefile, Tab insère une vraie tabulation (obligatoire devant les commandes)
+        const ins = this.o.mode === 'make' ? '\t' : '    ';
+        ta.value = v.slice(0, s) + ins + v.slice(en);
+        ta.selectionStart = ta.selectionEnd = s + ins.length;
       }
       this.render();
       if (this.o.onChange) this.o.onChange(ta.value);
@@ -47,7 +49,8 @@ class Editor {
   }
   render() {
     const v = this.ta.value;
-    this.pre.innerHTML = (this.o.paper ? UI.esc(v) : UI.highlightC(v)) + '\n';
+    const mode = this.o.mode || 'c';
+    this.pre.innerHTML = (this.o.paper || mode === 'text' ? UI.esc(v) : mode === 'make' ? UI.highlightMake(v) : UI.highlightC(v)) + '\n';
     const n = Math.max(v.split('\n').length, this.o.minLines || 1);
     let g = '';
     for (let i = 1; i <= n; i++) {
@@ -69,7 +72,10 @@ class Editor {
     this.ta.selectionStart = this.ta.selectionEnd = pos + (lines[line - 1] || '').length;
   }
   focus() { this.ta.focus(); }
+  setMode(m) { this.o.mode = m; this.ta.setAttribute('aria-label', m === 'make' ? 'Makefile' : m === 'text' ? 'Texte' : 'Code C'); this.render(); }
 }
+// mode d'édition d'après le nom du fichier
+UI.editorMode = (name) => (/^(GNU)?[Mm]akefile$|\.mk$/.test(name) ? 'make' : /\.[ch]$/.test(name) ? 'c' : 'text');
 UI.Editor = Editor;
 
 /* code en lecture seule, coloré, avec numéros de ligne et ligne surlignée */

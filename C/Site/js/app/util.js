@@ -36,6 +36,24 @@ UI.clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return
 const KW = new Set(('auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Bool _Noreturn bool true false NULL').split(' '));
 const TYPES = new Set('char double float int long short signed unsigned void _Bool bool size_t ssize_t FILE uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t time_t ptrdiff_t'.split(' '));
 const CONST = new Set('NULL EOF EXIT_SUCCESS EXIT_FAILURE true false stdin stdout stderr RAND_MAX INT_MAX INT_MIN UINT_MAX CHAR_MAX LONG_MAX M_PI SEEK_SET SEEK_END SEEK_CUR'.split(' '));
+/* coloration d'un Makefile : cibles, variables, commentaires ; les tabulations sont rendues visibles */
+UI.highlightMake = function (src) {
+  const esc = UI.esc;
+  const vars = (s) => esc(s).replace(/(\$\([^)]*\)|\$\{[^}]*\}|\$[@<^?*])/g, '<span class="tk-num">$1</span>');
+  return src.split('\n').map((line) => {
+    if (/^\t/.test(line)) return '<span class="tk-tab">\t</span>' + vars(line.slice(1));
+    const ci = line.search(/(^|[^\\])#/);
+    let code = line, com = '';
+    if (ci >= 0) { const k = line[ci] === '#' ? ci : ci + 1; code = line.slice(0, k); com = line.slice(k); }
+    let html;
+    const asg = /^(\s*)([^\s:#=+?]+)(\s*(?::=|\?=|\+=|=))(.*)$/.exec(code);
+    const rule = /^([^:=]*?)(\s*::?)(?!=)(.*)$/.exec(code);
+    if (asg) html = esc(asg[1]) + `<span class="tk-kw">${esc(asg[2])}</span>` + esc(asg[3]) + vars(asg[4]);
+    else if (rule && rule[1].trim()) html = `<span class="tk-fn">${vars(rule[1])}</span>` + esc(rule[2]) + vars(rule[3]);
+    else html = vars(code);
+    return html + (com ? `<span class="tk-com">${esc(com)}</span>` : '');
+  }).join('\n');
+};
 UI.highlightC = function (src) {
   let out = '';
   let i = 0;
@@ -95,11 +113,19 @@ UI.highlightC = function (src) {
 UI.md = function (text) {
   const lines = String(text).replace(/\r/g, '').split('\n');
   let html = '', i = 0;
-  const inline = (s) => UI.esc(s)
-    .replace(/`([^`]+)`/g, (m, c) => `<code>${c}</code>`)
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
-    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<a href="#$2">$1</a>');
+  const inline = (s) => {
+    // le contenu des `code` est mis de côté : ni gras ni italique dedans (« *** missing separator »)
+    const codes = [];
+    const keep = (c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; };
+    return UI.esc(s)
+      // ``code contenant un ` `` (messages de l'éditeur de liens : `sqrt')
+      .replace(/``\s?(.+?)\s?``/g, (m, c) => keep(c.replace(/`/g, '&#96;')))
+      .replace(/`([^`]+)`/g, (m, c) => keep(c))
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<a href="#$2">$1</a>')
+      .replace(/\u0000(\d+)\u0000/g, (m, k) => `<code>${codes[+k]}</code>`);
+  };
   while (i < lines.length) {
     const l = lines[i];
     if (/^```/.test(l)) {
@@ -109,7 +135,7 @@ UI.md = function (text) {
       while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
       i++;
       const code = buf.join('\n');
-      html += lang === 'c' ? `<pre class="code">${UI.highlightC(code)}</pre>` : `<pre class="code plain${lang === 'term' ? ' term' : ''}">${UI.esc(code)}</pre>`;
+      html += lang === 'c' ? `<pre class="code">${UI.highlightC(code)}</pre>` : lang === 'make' ? `<pre class="code">${UI.highlightMake(code)}</pre>` : `<pre class="code plain${lang === 'term' ? ' term' : ''}">${UI.esc(code)}</pre>`;
       continue;
     }
     if (/^>\s*\[!(\w+)\]/.test(l)) {

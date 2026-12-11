@@ -15,8 +15,8 @@ ch('structures', 8, 'Structures');
 ch('miparcours', 9, 'Exercice de mi-parcours');
 ch('allocation', 10, 'Allocation dynamique (malloc, free)');
 ch('listes', 11, 'Listes chaînées et structures dynamiques');
-ch('fichiers', 12, 'Fichiers');
-ch('modules', 13, 'Compilation séparée, préprocesseur et Makefile');
+ch('modules', 12, 'Préprocesseur, compilation séparée et Makefile');
+ch('fichiers', 13, 'Bonus : entrées, sorties et fichiers');
 
 G.CONTENT_SKILLS = [
   { id: 'env.structure', ch: 'env', name: 'Structure d\'un programme (#include, main, return)', w: 2 },
@@ -56,10 +56,11 @@ G.CONTENT_SKILLS = [
   { id: 'list.free', ch: 'listes', name: 'Retirer et libérer des maillons sans fuite', w: 3 },
   { id: 'list.stack', ch: 'listes', name: 'Pile et pointeur de pointeur (modifier la tête)', w: 2 },
   { id: 'list.double', ch: 'listes', name: 'Structure liste (first, last, length) et double chaînage', w: 3 },
-  { id: 'files.io', ch: 'fichiers', name: 'Fichiers (fopen, fprintf, fscanf, fgets, fclose)', w: 3 },
-  { id: 'mod.separate', ch: 'modules', name: 'Compilation séparée et fichiers .h', w: 2 },
-  { id: 'mod.make', ch: 'modules', name: 'Makefile', w: 2 },
-  { id: 'mod.pp', ch: 'modules', name: 'Préprocesseur (#define, #ifndef)', w: 1 }
+  { id: 'mod.pp', ch: 'modules', name: 'Préprocesseur (#define, macros, -D, #ifndef)', w: 2 },
+  { id: 'mod.proto', ch: 'modules', name: 'Prototypes, étapes de compilation, bibliothèques (-lm)', w: 2 },
+  { id: 'mod.separate', ch: 'modules', name: 'Compilation séparée (.h, gcc -c, édition de liens)', w: 2 },
+  { id: 'mod.make', ch: 'modules', name: 'Makefile (règles, variables, make)', w: 2 },
+  { id: 'files.io', ch: 'fichiers', name: 'Entrées, sorties et fichiers (EOF, redirections, fopen)', w: 1 }
 ];
 
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -9,14 +9,16 @@ const Store = () => UI.Store;
 
 /* ---------- espace de travail : éditeur + terminal + mémoire ---------- */
 class Workspace {
-  // opts : {file, code, onChange, paper, runCmd, extraFiles, showMemory, onEvent}
+  // opts : {file, code, onChange(texte, fichier), paper, runCmd, extraFiles, showMemory, onEvent, files: [fichiers modifiables]}
   constructor(opts) {
     this.o = opts || {};
     this.file = this.o.file || 'main.c';
     this.fs = this.o.fs || new Map();
+    this.marksBy = {};
     if (this.o.extraFiles) for (const [n, t] of Object.entries(this.o.extraFiles)) this.fs.set(n, { text: t });
-    this.ed = new UI.Editor({ value: this.o.code || '', paper: this.o.paper, minLines: 8, onChange: (v) => { this.fs.set(this.file, { text: v }); if (this.o.onChange) this.o.onChange(v); }, onRun: () => this.run() });
-    this.fs.set(this.file, { text: this.ed.value });
+    this.ed = new UI.Editor({ value: this.o.code || '', paper: this.o.paper, minLines: 8, mode: UI.editorMode(this.file), onChange: (v) => { this.fs.set(this.file, { text: v, mtime: UI.fsTick() }); if (this.o.onChange) this.o.onChange(v, this.file); }, onRun: () => this.run() });
+    const cur = this.fs.get(this.file);
+    if (!cur || cur.text !== this.ed.value) this.fs.set(this.file, { text: this.ed.value, mtime: cur ? UI.fsTick() : 0 });
     this.shell = new UI.Shell({ fs: this.fs, trace: true, onEvent: (ev) => this.onShell(ev) });
     this.mem = new UI.MemView();
     this.tabs = {};
@@ -34,7 +36,11 @@ class Workspace {
     if (this.o.tests) { this.testsEl = h('div.ws-tests', h('p.mv-empty', 'Clique sur « Vérifier » pour lancer les tests.')); mk('tests', 'Tests', 'check', this.testsEl); }
     this.runBtn = h('button.btn.btn-primary', { onclick: () => this.run(), title: 'Compiler puis exécuter (Ctrl+Entrée)' }, UI.icon('play'), 'Exécuter');
     this.actions = h('div.ws-actions', this.runBtn);
-    this.edHead = h('div.ws-edhead', h('span.ws-file', this.file), this.actions);
+    // plusieurs fichiers modifiables : un onglet par fichier
+    this.ftabs = {};
+    const names = this.o.files && this.o.files.length > 1 ? this.o.files : null;
+    const fileBar = names ? h('div.ws-files', names.map((n) => (this.ftabs[n] = h('button.ws-ftab' + (n === this.file ? '.on' : ''), { onclick: () => this.open(n), title: 'Ouvrir ' + n }, n)))) : h('span.ws-file', this.file);
+    this.edHead = h('div.ws-edhead', fileBar, this.actions);
     this.el = h('div.workspace', h('div.ws-editor', this.edHead, this.ed.el), h('div.ws-bottom', tabBar, panes));
     this.tab('term');
     this.mem.render();
@@ -43,6 +49,16 @@ class Workspace {
   tab(id) {
     this.cur = id;
     for (const [k, t] of Object.entries(this.tabs)) { t.b.classList.toggle('on', k === id); t.p.style.display = k === id ? '' : 'none'; }
+  }
+  // affiche un autre fichier dans l'éditeur
+  open(name) {
+    if (name === this.file) return;
+    this.file = name;
+    const x = this.fs.get(name);
+    this.ed.setMode(UI.editorMode(name));
+    this.ed.value = x && typeof x.text === 'string' ? x.text : '';
+    this.ed.mark(this.marksBy[name] || []);
+    for (const [n, b] of Object.entries(this.ftabs)) b.classList.toggle('on', n === name);
   }
   get code() { return this.ed.value; }
   set code(v) { this.ed.value = v; this.fs.set(this.file, { text: v }); }
@@ -55,9 +71,17 @@ class Workspace {
   }
   onShell(ev) {
     if (ev.type === 'gcc') {
-      const marks = [];
-      for (const d of ev.build.diags || []) if (d.file === this.file && (d.sev === 'error' || d.sev === 'warning')) marks.push([d.line, d.sev === 'error' ? 'error' : 'warning']);
-      this.ed.mark(marks);
+      // repères d'erreurs dans la marge, fichier par fichier
+      const by = {};
+      for (const d of (ev.build && ev.build.diags) || []) if (d.sev === 'error' || d.sev === 'warning') (by[d.file] || (by[d.file] = [])).push([d.line, d.sev === 'error' ? 'error' : 'warning']);
+      const compiled = ev.mode === 'c' ? [ev.file] : Object.keys((ev.build && ev.build.sources) || {});
+      for (const f of compiled.concat(Object.keys(by))) this.marksBy[f] = by[f] || [];
+      this.ed.mark(this.marksBy[this.file] || []);
+      for (const [n, b] of Object.entries(this.ftabs)) {
+        const m = this.marksBy[n] || [];
+        b.classList.toggle('has-err', m.some((x) => x[1] === 'error'));
+        b.classList.toggle('has-warn', !m.some((x) => x[1] === 'error') && m.some((x) => x[1] === 'warning'));
+      }
     }
     if (ev.type === 'run' && ev.result) {
       this.lastRun = ev.result;
@@ -126,7 +150,7 @@ const R = UI.Ex = {};
 R.lesson = function (ex, done) {
   const el = h('div.ex-lesson');
   el.appendChild(h('div.md', { html: UI.md(ex.body || '') }));
-  if (ex.annot) el.appendChild(annotated(ex.annot));
+  if (ex.annot) el.appendChild(annotated(ex.annot, ex.annotMode));
   if (ex.after) el.appendChild(h('div.md', { html: UI.md(ex.after) }));
   el.appendChild(h('div.ex-foot',
     ex.tryCode && UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.tryCode) }, UI.icon('code'), 'Essayer ce code dans le bac à sable') : '',
@@ -135,12 +159,13 @@ R.lesson = function (ex, done) {
 };
 
 /* code annoté : chaque ligne se déplie, chaque mot est expliqué */
-function annotated(annot) {
+function annotated(annot, mode) {
+  const hl = mode === 'make' ? UI.highlightMake : UI.highlightC;
   const box = h('div.annot');
   const detail = h('div.annot-detail');
   const lines = [];
   annot.forEach((ln, i) => {
-    const row = h('button.annot-line', { onclick: () => sel(i) }, h('span.cv-n', String(i + 1)), h('span.cv-c', { html: UI.highlightC(ln.code) || ' ' }));
+    const row = h('button.annot-line', { onclick: () => sel(i) }, h('span.cv-n', String(i + 1)), h('span.cv-c', { html: hl(ln.code) || ' ' }));
     if (!ln.expl && !ln.words) row.classList.add('annot-blank');
     lines.push(row);
   });
@@ -148,7 +173,7 @@ function annotated(annot) {
     lines.forEach((r, j) => r.classList.toggle('on', i === j));
     const ln = annot[i];
     UI.clear(detail);
-    detail.appendChild(h('div.annot-code', { html: UI.highlightC(ln.code) || '(ligne vide)' }));
+    detail.appendChild(h('div.annot-code', { html: hl(ln.code) || '(ligne vide)' }));
     if (ln.expl) detail.appendChild(h('div.md', { html: UI.md(ln.expl) }));
     if (ln.words && ln.words.length) {
       const tbl = h('div.annot-words');
@@ -344,9 +369,10 @@ R.code = function (ex, done, ctx) {
   if (ex.example) left.appendChild(h('div.md', { html: UI.md('**Exemple d\'exécution :**\n```term\n' + ex.example + '\n```') }));
   const file = ex.file || 'main.c';
   // ex.run : commande d'exécution (ex. « ./main kayak » ou « ./main < mots.txt »), après la compilation
-  const runCmd = ex.run ? `gcc -Wall -Wextra ${file} -o ${file.replace(/\.c$/, '')} -lm && ${ex.run}` : undefined;
+  // ex.runCmd : commande complète (projet en plusieurs fichiers : « gcc main.c stats.c -o notes && ./notes »)
+  const runCmd = ex.runCmd || (ex.run ? `gcc -Wall -Wextra ${file} -o ${file.replace(/\.c$/, '')} -lm && ${ex.run}` : undefined);
   const ws = new Workspace({ file, code: saved != null ? saved : (ex.starter || ''), tests: true, extraFiles: ex.files, runCmd, onChange: (v) => Store().saveCode(ex.id, v), paper: ctx && ctx.paper });
-  if (ex.run) ws.runBtn.title = 'Compiler puis lancer : ' + ex.run + ' (Ctrl+Entrée)';
+  if (ex.run || ex.runCmd) ws.runBtn.title = 'Compiler puis lancer : ' + (ex.runCmd || ex.run) + ' (Ctrl+Entrée)';
   const checkBtn = h('button.btn.btn-primary', { onclick: () => check() }, UI.icon('check'), 'Vérifier');
   ws.actions.appendChild(checkBtn);
   ws.actions.appendChild(h('button.btn.btn-icon', { title: 'Revenir au code de départ', onclick: () => { if (confirmBox(ws.el, 'Effacer ton code et revenir au code de départ ?', () => { ws.code = ex.starter || ''; Store().saveCode(ex.id, ws.code); })) { /* rien */ } } }, UI.icon('reset')));
@@ -372,7 +398,8 @@ R.code = function (ex, done, ctx) {
   const check = () => {
     ws.tab('tests');
     UI.clear(ws.testsEl);
-    const files = [{ name: ws.file, src: ws.code }];
+    // les autres fichiers .c / .h fournis (main.c, module.h…) font partie du programme
+    const files = [{ name: ws.file, src: ws.code }].concat(Object.entries(ex.files || {}).filter(([n]) => /\.[ch]$/.test(n) && n !== ws.file).map(([name, src]) => ({ name, src })));
     const b = CC.build(files, { Wall: true, Wextra: true, lm: true });
     lastFeedback = b.text || '';
     const res = [];
@@ -445,9 +472,12 @@ R.shell = function (ex, done) {
   const st = Store().state.ex[ex.id];
   const fs = new Map();
   for (const [n, t] of Object.entries(ex.files || {})) fs.set(n, { text: t });
-  const file = ex.edit || Object.keys(ex.files || { 'main.c': '' })[0];
+  const file = ex.edit || (ex.editFiles && ex.editFiles[0]) || Object.keys(ex.files || { 'main.c': '' })[0];
+  // plusieurs fichiers modifiables (main.c, pile.h, Makefile…) : on retrouve ce que l'étudiant avait écrit
+  if (ex.editFiles && st && st.files) for (const [n, t] of Object.entries(st.files)) if (ex.editFiles.includes(n)) fs.set(n, { text: t, mtime: 0 });
   const ctx = { history: [] };
-  const ws = new Workspace({ file, fs, code: st && st.code != null ? st.code : (fs.get(file) || { text: '' }).text, showMemory: false, onChange: (v) => Store().saveCode(ex.id, v), onEvent: (ev) => {
+  const ws = new Workspace({ file, fs, files: ex.editFiles, code: ex.editFiles ? (fs.get(file) || { text: '' }).text : st && st.code != null ? st.code : (fs.get(file) || { text: '' }).text, showMemory: false,
+    onChange: (v, name) => { if (ex.editFiles) Store().saveFile(ex.id, name, v); else Store().saveCode(ex.id, v); }, onEvent: (ev) => {
     ctx.history.push(ev);
     let changed = false;
     for (const x of goals) {
@@ -467,6 +497,12 @@ R.shell = function (ex, done) {
   } });
   if (ex.noRunButton) ws.runBtn.style.display = 'none';
   if (ex.noEditor) ws.el.classList.add('ws-noeditor');
+  if (ex.editFiles) ws.actions.appendChild(h('button.btn.btn-icon', { title: 'Revenir aux fichiers de départ', onclick: () => { confirmBox(ws.el, 'Effacer tes modifications et revenir aux fichiers de départ ?', () => {
+    for (const n of ex.editFiles) ws.fs.set(n, { text: (ex.files || {})[n] || '', mtime: UI.fsTick() });
+    const e = Store().state.ex[ex.id];
+    if (e) { delete e.files; Store().changed(); }
+    ws.ed.value = ws.fs.get(ws.file).text;
+  }); } }, UI.icon('reset')));
   el.appendChild(h('div.ex-split', left, ws.el));
   setTimeout(() => ws.shell.input.focus({ preventScroll: true }), 50);
   return el;
