@@ -427,6 +427,42 @@ R.lines = function (ex, done) {
   return el;
 };
 
+/* correction d'un exercice de code : compile le code avec les fichiers fournis, lance les tests,
+   vérifie les exigences (ex.must) et les avertissements (ex.noWarnings) */
+function gradeExercise(ex, code) {
+  const file = ex.file || 'main.c';
+  // les autres fichiers .c / .h fournis (main.c, module.h…) font partie du programme
+  const files = [{ name: file, src: code }].concat(Object.entries(ex.files || {}).filter(([n]) => /\.[ch]$/.test(n) && n !== file).map(([name, src]) => ({ name, src })));
+  const b = CC.build(files, { Wall: true, Wextra: true, lm: true });
+  const res = [];
+  if (!b.ok) return { b, res, pass: 0, total: (ex.tests || []).length, reqFails: [], warns: [], allOk: false };
+  const warns = b.diags.filter((d) => d.sev === 'warning');
+  let pass = 0;
+  const tests = (ex.tests || []).map((t) => t.outSol ? Object.assign({}, t, { out: UI.solutionOutput(ex, t) }) : t);
+  for (const t of tests) {
+    const vg = t.mem || (ex.mem && t.mem !== false);
+    const r = CC.run(b.prog, { valgrind: !!vg, failAlloc: t.failAlloc, stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + file.replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
+    const got = r.stdout;
+    let ok;
+    if (t.out !== undefined) ok = UI.normOut(got) === UI.normOut(t.out);
+    else if (t.outRe) ok = new RegExp(t.outRe).test(got);
+    else ok = true;
+    if (t.code !== undefined && r.exitCode !== t.code) ok = false;
+    if (r.signal || r.timeout) ok = false;
+    const mem = vg ? UI.Valgrind.testReport(r, b.prog) : null;
+    if (mem && !mem.ok) ok = false;
+    if (ok) pass++;
+    res.push({ t, r, ok, got, mem });
+  }
+  // exigences sur le code (ex. utiliser une fonction)
+  const reqFails = [];
+  for (const m of ex.must || []) if (!new RegExp(m[0], 'm').test(code)) reqFails.push(m[1]);
+  const total = tests.length;
+  const allOk = pass === total && !reqFails.length && !(ex.noWarnings && warns.length);
+  return { b, res, pass, total, reqFails, warns, allOk };
+}
+UI.gradeExercise = gradeExercise;
+
 /* programme complet (ou chasse au bug) vérifié par des tests */
 R.code = function (ex, done, ctx) {
   const st = Store().state.ex[ex.id];
@@ -485,40 +521,16 @@ R.code = function (ex, done, ctx) {
     unlock();
     ws.tab('tests');
     UI.clear(ws.testsEl);
-    // les autres fichiers .c / .h fournis (main.c, module.h…) font partie du programme
-    const files = [{ name: ws.file, src: ws.code }].concat(Object.entries(ex.files || {}).filter(([n]) => /\.[ch]$/.test(n) && n !== ws.file).map(([name, src]) => ({ name, src })));
-    const b = CC.build(files, { Wall: true, Wextra: true, lm: true });
+    const g = gradeExercise(ex, ws.code);
+    const { b, res, pass, total, reqFails, warns, allOk } = g;
     lastFeedback = b.text || '';
-    const res = [];
     if (!b.ok) {
       ws.testsEl.appendChild(h('div.fb-ko', 'Le programme ne compile pas. Lis le message de gcc ci-dessous (la première erreur est la plus importante).'));
       ws.testsEl.appendChild(h('pre.code.plain', b.text));
       Store().record(ex.id, 0, ex.skills || [], { kind: 'code', code: ws.code, hints: shown });
       return;
     }
-    const warns = b.diags.filter((d) => d.sev === 'warning');
-    let pass = 0;
-    const tests = (ex.tests || []).map((t) => t.outSol ? Object.assign({}, t, { out: UI.solutionOutput(ex, t) }) : t);
-    for (const t of tests) {
-      const vg = t.mem || (ex.mem && t.mem !== false);
-      const r = CC.run(b.prog, { valgrind: !!vg, failAlloc: t.failAlloc, stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + ws.file.replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
-      let got = r.stdout;
-      let ok;
-      if (t.out !== undefined) ok = UI.normOut(got) === UI.normOut(t.out);
-      else if (t.outRe) ok = new RegExp(t.outRe).test(got);
-      else ok = true;
-      if (t.code !== undefined && r.exitCode !== t.code) ok = false;
-      if (r.signal || r.timeout) ok = false;
-      const mem = vg ? UI.Valgrind.testReport(r, b.prog) : null;
-      if (mem && !mem.ok) ok = false;
-      if (ok) pass++;
-      res.push({ t, r, ok, got, mem });
-    }
-    // exigences sur le code (ex. utiliser une fonction)
-    const reqFails = [];
-    for (const m of ex.must || []) if (!new RegExp(m[0], 'm').test(ws.code)) reqFails.push(m[1]);
-    const total = tests.length;
-    const allOk = pass === total && !reqFails.length && !(ex.noWarnings && warns.length);
+    // tous les tests passent : l'exercice est validé ; les indices lus baissent seulement le score (la maîtrise)
     const score = (total ? pass / total : 1) * (reqFails.length ? 0.7 : 1) * (ex.noWarnings && warns.length ? 0.8 : 1) * (shown ? Math.max(0.6, 1 - 0.1 * shown) : 1);
     ws.testsEl.appendChild(h('div.fb-' + (allOk ? 'ok' : 'ko'), allOk ? `Bravo, tous les tests passent (${pass}/${total}) !` : `${pass} test${pass > 1 ? 's' : ''} sur ${total} réussi${pass > 1 ? 's' : ''}.`));
     if (warns.length) ws.testsEl.appendChild(h('div.fb-warn', `gcc affiche ${warns.length} avertissement${warns.length > 1 ? 's' : ''} : lis-le${warns.length > 1 ? 's' : ''} (terminal), un avertissement cache souvent un vrai bug.`));
@@ -536,7 +548,8 @@ R.code = function (ex, done, ctx) {
       ws.testsEl.appendChild(row);
     });
     lastFeedback = (b.text || '') + '\n' + res.map((x, i) => `Test ${i + 1} ${x.ok ? 'OK' : 'ÉCHEC'} — entrée ${JSON.stringify(x.t.stdin || '')} — obtenu ${JSON.stringify(x.got)}${x.t.out !== undefined ? ' — attendu ' + JSON.stringify(x.t.out) : ''}${x.mem && !x.mem.ok ? '\n' + x.mem.text : ''}`).join('\n') + (reqFails.length ? '\n' + reqFails.join('\n') : '');
-    Store().record(ex.id, allOk ? score : Math.min(score, 0.7), ex.skills || [], { kind: paper ? 'paper' : 'code', code: ws.code, hints: shown });
+    Store().record(ex.id, allOk ? score : Math.min(score, 0.7), ex.skills || [], { kind: paper ? 'paper' : 'code', code: ws.code, hints: shown, validated: allOk });
+    if (allOk && shown) ws.testsEl.appendChild(h('p.muted', `Exercice validé. Tu as lu ${shown} indice${shown > 1 ? 's' : ''} : ta maîtrise de la notion augmente un peu moins que sans aide, rien de plus.`));
     if (allOk) {
       const foot = h('div.ex-foot', h('button.btn.btn-primary', { onclick: () => done(true) }, 'Exercice suivant', UI.icon('next')));
       if (ex.after) ws.testsEl.appendChild(h('div.md', { html: UI.md(ex.after) }));

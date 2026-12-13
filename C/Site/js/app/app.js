@@ -388,11 +388,26 @@ function start() {
   // un exercice ligne par ligne terminé compte désormais comme validé, même avec des erreurs en route :
   // les résultats déjà enregistrés (ils ne le sont qu'à la fin du programme) passent à « fait »
   let upgraded = false;
+  const regrade = [];
   for (const x of Content.all()) {
-    const e = x.type === 'lines' && S.state.ex[x.id];
-    if (e && e.tries && e.status !== 'done') { e.validated = true; e.status = 'done'; upgraded = true; }
+    const e = S.state.ex[x.id];
+    if (!e || !e.tries || e.status === 'done') continue;
+    if (x.type === 'lines') { e.validated = true; e.status = 'done'; upgraded = true; }
+    // exercice de code réussi avec des indices : il est désormais validé. Un essai raté est noté 0,7 au plus,
+    // donc au-dessus c'était une réussite ; sinon on revérifie le dernier code enregistré
+    else if ((x.type === 'code' || x.type === 'bug') && e.hints) {
+      if (e.best > 0.7 + 1e-9) { e.validated = true; e.status = 'done'; upgraded = true; } else if (e.code) regrade.push([x, e]);
+    }
   }
   if (upgraded) S.changed();
+  // les revérifications compilent et exécutent du code : une par une, sans bloquer l'affichage
+  const next = () => {
+    const it = regrade.shift();
+    if (!it) return;
+    try { if (UI.gradeExercise(it[0], it[1].code).allOk) { it[1].validated = true; it[1].status = 'done'; S.changed(); } } catch (err) { console.error(err); }
+    setTimeout(next, 30);
+  };
+  setTimeout(next, 300);
   layout();
   S.on((st, why) => {
     renderStatus();
