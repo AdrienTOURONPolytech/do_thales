@@ -385,6 +385,14 @@ UI.route = route;
 
 function start() {
   S.load();
+  // un exercice ligne par ligne terminé compte désormais comme validé, même avec des erreurs en route :
+  // les résultats déjà enregistrés (ils ne le sont qu'à la fin du programme) passent à « fait »
+  let upgraded = false;
+  for (const x of Content.all()) {
+    const e = x.type === 'lines' && S.state.ex[x.id];
+    if (e && e.tries && e.status !== 'done') { e.validated = true; e.status = 'done'; upgraded = true; }
+  }
+  if (upgraded) S.changed();
   layout();
   S.on((st, why) => {
     renderStatus();

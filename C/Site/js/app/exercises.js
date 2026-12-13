@@ -144,6 +144,59 @@ function canon(s) {
 }
 UI.canonLine = canon;
 
+/* ---------- petites erreurs dans un exercice ligne par ligne ----------
+   Un oubli de ponctuation (le « ; » final, une « ) », un « " »…) ou une faute de frappe dans un mot
+   (lettres inversées, en trop, en moins, majuscule) : la ligne reste à corriger, mais l'erreur ne
+   compte pas dans le score. Une erreur de sens (%d au lieu de %f, = au lieu de ==, & oublié,
+   malloc au lieu de calloc…) compte toujours. */
+const C_WORDS = ['auto', 'break', 'case', 'char', 'const', 'continue', 'default', 'double', 'else', 'enum', 'extern', 'float', 'goto', 'long', 'register', 'return', 'short', 'signed', 'sizeof', 'static', 'struct', 'switch', 'typedef', 'union', 'unsigned', 'void', 'volatile', 'while', 'include', 'define', 'ifdef', 'ifndef', 'endif', 'main', 'NULL', 'EOF', 'FILE', 'EXIT_SUCCESS', 'EXIT_FAILURE'];
+const lineMatches = (st, v) => (st.expect || []).some((e) => canon(e) === canon(v)) || !!(st.re && new RegExp(st.re).test(v.trim()));
+// distance entre deux mots, une inversion de deux lettres voisines comptant pour 1
+function typoDist(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+// renvoie {missing: c} ou {got, want, caseOnly} si v n'est qu'à une petite erreur d'une ligne attendue, sinon null ;
+// known : mots qui existent vraiment (fonctions, mots-clés, noms du programme) : en écrire un autre n'est pas une faute de frappe
+function smallSlip(st, v, known) {
+  for (const c of [';', ')', '"', '}', ']', '\'']) {
+    for (let i = v.length; i >= 0; i--) if (lineMatches(st, v.slice(0, i) + c + v.slice(i))) return { missing: c };
+  }
+  const words = (s) => canon(s).match(/[A-Za-z_]\w*|\d+|\S/g) || [];
+  const tv = words(v);
+  for (const e of st.expect || []) {
+    const te = words(e);
+    if (te.length !== tv.length) continue;
+    const diff = [];
+    for (let i = 0; i < te.length; i++) if (te[i] !== tv[i]) diff.push(i);
+    if (diff.length !== 1) continue;
+    const got = tv[diff[0]], want = te[diff[0]];
+    if (!/^[A-Za-z_]\w{3,}$/.test(want) || !/^[A-Za-z_]\w*$/.test(got) || known.has(got)) continue;
+    const caseOnly = got.toLowerCase() === want.toLowerCase();
+    if (caseOnly || typoDist(got, want) <= 1) return { got, want, caseOnly };
+  }
+  return null;
+}
+function slipText(s) {
+  if (s.got) return s.caseOnly ? `Attention aux majuscules et minuscules dans « ${s.got} » : le C les distingue.` : `Faute de frappe : relis l'orthographe de « ${s.got} ».`;
+  return {
+    ';': 'Il manque quelque chose à la fin : en C, une instruction se termine par un point-virgule « ; ».',
+    ')': 'Il manque une parenthèse fermante : chaque « ( » doit avoir son « ) ».',
+    '"': 'Il manque un guillemet " : une chaîne de caractères commence ET se termine par ".',
+    '}': 'Il manque une accolade fermante « } ».',
+    ']': 'Il manque un crochet fermant « ] ».',
+    '\'': 'Il manque une apostrophe : un caractère s\'écrit entre deux apostrophes, comme \'a\'.',
+  }[s.missing];
+}
+UI.smallSlip = smallSlip;
+
 /* ---------- rendu de chaque type ---------- */
 const R = UI.Ex = {};
 
@@ -283,8 +336,12 @@ R.lines = function (ex, done) {
   const area = h('div.lines-step');
   el.appendChild(written);
   el.appendChild(area);
-  let k = 0, errors = 0, stepErr = 0;
+  let k = 0, errors = 0, slips = 0, stepErr = 0;
   const lines = [];
+  // mots qui existent vraiment (fonctions de la bibliothèque, mots-clés, noms du programme) :
+  // en écrire un autre à la place du mot attendu est une erreur de sens, pas une faute de frappe
+  const known = new Set(C_WORDS.concat(Object.keys(CC.LIB_INDEX || {})));
+  for (const s of [ex.pre || '', ex.post || ''].concat(ex.steps.map((x) => (x.expect || [])[0] || x.show || ''))) for (const w of s.match(/[A-Za-z_]\w*/g) || []) known.add(w);
   // ex.pre / ex.post : code fourni avant et après les lignes à écrire (par exemple les #include et le main)
   const given = { pre: false, post: false };
   const givenBox = (k, label, code) => {
@@ -303,9 +360,16 @@ R.lines = function (ex, done) {
     UI.clear(area);
     showCode();
     if (k >= ex.steps.length) {
+      // un programme écrit jusqu'au bout est validé ; seules les erreurs de sens baissent le score (maîtrise)
       const score = Math.max(0.5, 1 - errors * 0.05);
-      Store().record(ex.id, score, ex.skills || [], { kind: 'lines' });
-      area.appendChild(h('div.fb-ok', 'Programme terminé !'));
+      Store().record(ex.id, score, ex.skills || [], { kind: 'lines', validated: true });
+      area.appendChild(h('div.fb-ok', 'Programme terminé : exercice validé !'));
+      if (errors || slips) {
+        const parts = [];
+        if (errors) parts.push(errors === 1 ? '1 erreur comptée' : `${errors} erreurs comptées`);
+        if (slips) parts.push(slips === 1 ? '1 petite faute de frappe ou d\'oubli de ponctuation, qui ne compte pas' : `${slips} petites fautes de frappe ou oublis de ponctuation, qui ne comptent pas`);
+        area.appendChild(h('p.muted', parts.join(', ') + '.'));
+      }
       if (ex.final) area.appendChild(h('div.md', { html: UI.md(ex.final) }));
       if (ex.runnable !== false) {
         const prog = (ex.pre || '') + lines.join('\n') + '\n' + (ex.post || '');
@@ -324,8 +388,7 @@ R.lines = function (ex, done) {
     const hintBox = h('div.lines-hint');
     const validate = () => {
       const v = inp.value;
-      const c = canon(v);
-      const ok = (st.expect || []).some((e) => canon(e) === c) || (st.re && new RegExp(st.re).test(v.trim()));
+      const ok = lineMatches(st, v);
       UI.clear(fb);
       if (ok) {
         lines.push((st.indent || '') + (st.show ? st.show : v.trim()));
@@ -337,16 +400,20 @@ R.lines = function (ex, done) {
         ok2.querySelector('button').focus();
         return;
       }
-      errors++; stepErr++;
+      stepErr++;
+      const slip = v.trim() ? smallSlip(st, v, known) : null;
+      if (slip) slips++; else errors++;
       let msg = 'Pas encore. ';
       for (const m of st.mistakes || []) if (new RegExp(m[0]).test(v)) { msg = m[1]; break; }
       if (msg === 'Pas encore. ') {
-        if (st.expect && st.expect[0] && /;\s*$/.test(st.expect[0]) && !/;\s*$/.test(v)) msg = 'Il manque quelque chose à la fin : en C, une instruction se termine par un point-virgule « ; ».';
+        if (slip) msg = slipText(slip);
+        else if (st.expect && st.expect[0] && /;\s*$/.test(st.expect[0]) && !/;\s*$/.test(v)) msg = 'Il manque quelque chose à la fin : en C, une instruction se termine par un point-virgule « ; ».';
         else if ((v.match(/\(/g) || []).length !== (v.match(/\)/g) || []).length) msg = 'Les parenthèses ne sont pas équilibrées : chaque « ( » doit avoir son « ) ».';
         else if ((v.match(/"/g) || []).length % 2) msg = 'Il manque un guillemet " : une chaîne de caractères commence ET se termine par ".';
         else msg += 'Relis la consigne attentivement.';
       }
       fb.appendChild(h('div.fb-ko.md', { html: UI.md(msg) }));
+      if (slip) fb.appendChild(h('p.muted', 'Petite erreur : corrige-la, elle ne compte pas dans ton score.'));
       if (stepErr >= 2 && st.hint) { UI.clear(hintBox); hintBox.appendChild(h('div.md.hint', { html: UI.md('**Indice :** ' + st.hint) })); }
       if (stepErr >= 4) { UI.clear(hintBox); hintBox.appendChild(h('div.md.hint', { html: UI.md('**La ligne attendue :** `' + (st.show || st.expect[0]) + '` — recopie-la pour continuer, puis relis l\'explication.') })); }
     };

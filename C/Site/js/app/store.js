@@ -116,8 +116,10 @@ const Store = UI.Store = {
     if (opts.hints != null) e.hints = Math.max(e.hints || 0, opts.hints);
     if (opts.code != null) e.code = String(opts.code).slice(0, 6000);
     if (score > e.best) e.best = score;
-    if (score >= 0.999 && !e.firstOk) e.firstOk = now;
-    e.status = e.best >= 0.999 ? 'done' : e.best > 0 ? 'partial' : 'tried';
+    // opts.validated : exercice réussi même si le score n'est pas parfait (programme écrit jusqu'au bout)
+    if (opts.validated) e.validated = true;
+    if ((score >= 0.999 || opts.validated) && !e.firstOk) e.firstOk = now;
+    e.status = e.best >= 0.999 || e.validated ? 'done' : e.best > 0 ? 'partial' : 'tried';
     for (const id of skills || []) {
       const k = s.skills[id] || (s.skills[id] = { hist: [], half: 3, last: 0, okEx: [] });
       // une révision réussie espacée allonge la durée de mémorisation, un échec la raccourcit
