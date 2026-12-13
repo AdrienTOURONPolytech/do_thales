@@ -239,7 +239,8 @@ Le code de retour est un nombre de **0 à 255** (un octet) : \`return 256;\` don
 3. Recompile, exécute, puis \`echo $?\` : note la nouvelle valeur.
 
 > [!astuce]
-> Dans le terminal, la flèche **↑** rappelle les commandes précédentes : pratique pour recompiler sans tout retaper.`,
+> Dans le terminal, la flèche **↑** rappelle les commandes précédentes : pratique pour recompiler sans tout retaper.
+> La touche **Tab** complète ce que tu tapes : \`gcc wel\` puis **Tab** donne \`gcc welcome.c\`. S'il y a plusieurs possibilités, appuie deux fois sur **Tab** pour les voir.`,
     goals: [
       { id: 'zero', text: 'Après `./welcome`, `echo $?` affiche **0**.', check: (ev, ctx) => { if (ev.type !== 'echo' || ev.text !== '0') return false; const r = lastRun(ctx); return !!(r && r.name === './welcome'); }, expl: '0 = `EXIT_SUCCESS` : le programme signale qu\'il s\'est bien terminé.' },
       { id: 'edit', after: 'zero', text: 'Remplace `EXIT_SUCCESS` par `23` dans le code, puis **recompile**.', check: (ev, ctx, ws) => ev.type === 'gcc' && ev.ok && /return\s+23\s*;/.test(ws.code), expl: 'Le code a changé, l\'exécutable a été refabriqué.' },

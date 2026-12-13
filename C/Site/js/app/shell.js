@@ -11,8 +11,23 @@ const HELP = `Commandes disponibles dans ce terminal simulé :
   gcc -c fichier.c   (compiler sans édition de liens : fichier.o)     gcc -E fichier.c   (préprocesseur seul)
   gcc -DNOM=valeur   (définir une macro)      make [cible]   (Makefile)      touch f
   ls, cat f, rm [-f] f, clear, pwd, valgrind [--leak-check=full] ./nom, help
+Tab : complète une commande, un nom de fichier, une option ou une cible du Makefile
+      (Tab deux fois : liste des possibilités)     ↑ ↓ : commandes précédentes     Ctrl+L : effacer l'écran
 Pendant qu'un programme attend une saisie : tape ta ligne puis Entrée.
 Ctrl+D : fin de l'entrée (EOF)     Ctrl+C : arrêter le programme`;
+
+// complétion avec Tab : commandes connues du terminal, et options proposées pour certaines commandes
+const COMMANDS = ['aide', 'cat', 'cc', 'clear', 'echo', 'gcc', 'help', 'ls', 'make', 'man', 'pwd', 'rm', 'touch', 'valgrind'];
+const GCC_OPTS = ['-Wall', '-Wextra', '-Werror', '-Wvla', '-o', '-c', '-E', '-g', '-lm', '-m32', '-std=c99', '-std=c11', '-pedantic', '-D', '-O2'];
+const OPTIONS = {
+  gcc: GCC_OPTS, cc: GCC_OPTS,
+  valgrind: ['--leak-check=full', '--show-leak-kinds=all', '--track-origins=yes', '--error-exitcode=', '-s', '-q'],
+  make: ['-n', '-f', '-B'],
+  rm: ['-f'],
+};
+// protège les caractères spéciaux d'un nom inséré par la complétion (comme bash : mon\ fichier.c)
+const shEscape = (s) => s.replace(/([\s\\'"<>&*?;|$])/g, '\\$1');
+const commonPrefix = (list) => list.reduce((p, s) => { let i = 0; while (i < p.length && i < s.length && p[i] === s[i]) i++; return p.slice(0, i); });
 
 // découpe une ligne de commande en mots (guillemets, \) ; un mot non protégé contenant * ou ?
 // est remplacé par les noms de fichiers correspondants, comme le fait bash
@@ -74,13 +89,19 @@ class Shell {
   scroll() { this.el.scrollTop = this.el.scrollHeight; }
   echoCmd(cmd) { this.screen.appendChild(h('div.term-cmd', h('span.term-prompt', this.prompt), cmd)); }
   key(e) {
+    // Tab reste dans le terminal (Maj+Tab permet toujours d'en sortir au clavier)
+    const tab = e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+    if (!tab) this.tabArmed = null;
     if (this.prog) {
+      // un programme lit l'entrée : Tab tape une vraie tabulation, comme dans un vrai terminal
+      if (tab) { e.preventDefault(); this.insertText('\t'); return; }
       if (e.key === 'Enter') { e.preventDefault(); const v = this.input.value; this.input.value = ''; this.feed(v + '\n'); return; }
       // Ctrl+D : comme un vrai terminal, envoie d'abord ce qui est tapé sur la ligne (sans saut de ligne) ; sur une ligne vide, c'est la fin de l'entrée
       if (e.key === 'd' && e.ctrlKey) { e.preventDefault(); const v = this.input.value; this.input.value = ''; this.feed(v ? v : null); return; }
       if (e.key === 'c' && e.ctrlKey) { e.preventDefault(); this.interrupt(); return; }
       return;
     }
+    if (tab) { e.preventDefault(); this.complete(); return; }
     if (e.key === 'Enter') {
       e.preventDefault();
       const cmd = this.input.value;
@@ -93,6 +114,77 @@ class Shell {
       e.preventDefault();
       if (this.hpos < this.history.length) { this.hpos++; this.input.value = this.history[this.hpos] || ''; }
     } else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); UI.clear(this.screen); } else if (e.key === 'c' && e.ctrlKey) { e.preventDefault(); this.echoCmd(this.input.value + '^C'); this.input.value = ''; }
+  }
+  // remplace la sélection de la ligne de saisie par du texte, curseur placé juste après
+  insertText(t, from, to) {
+    const inp = this.input, v = inp.value;
+    const a = from != null ? from : (inp.selectionStart == null ? v.length : inp.selectionStart);
+    const b = to != null ? to : (inp.selectionEnd == null ? a : inp.selectionEnd);
+    inp.value = v.slice(0, a) + t + v.slice(b);
+    const p = a + t.length;
+    try { inp.setSelectionRange(p, p); } catch (err) { /* champ pas encore affiché */ }
+  }
+  // cibles du Makefile du dossier, pour compléter « make cl » en « make clean »
+  makeTargets() {
+    const mf = ['GNUmakefile', 'makefile', 'Makefile'].find((n) => this.fs.has(n));
+    const f = mf && this.fs.get(mf);
+    if (!f || typeof f.text !== 'string') return [];
+    try {
+      const mk = new UI.Make(this, mf, f.text);
+      return [...mk.rules.keys()].filter((t) => !t.startsWith('.'));
+    } catch (err) {
+      // Makefile incorrect (par exemple des espaces au lieu d'une tabulation) : on lit au moins les noms des règles
+      const out = [];
+      for (const line of f.text.split('\n')) {
+        const m = /^([^\s:#=][^:#=]*?)\s*::?(?!=)/.exec(line);
+        if (m) out.push(...m[1].split(/\s+/).filter((t) => t && !t.startsWith('.') && !/[%$]/.test(t)));
+      }
+      return out;
+    }
+  }
+  // Tab : complète le mot à gauche du curseur, comme bash. Un seul choix : il est écrit en entier ;
+  // plusieurs : leur début commun est écrit, et un 2e Tab de suite affiche la liste des possibilités.
+  complete() {
+    const inp = this.input, v = inp.value;
+    const cur = inp.selectionStart == null ? v.length : inp.selectionStart;
+    const before = v.slice(0, cur), after = v.slice(cur);
+    let ws = before.search(/\S*$/);
+    let word = before.slice(ws);
+    const redir = /^[<>]+/.exec(word); // redirection collée au nom : <entree.txt
+    if (redir) { ws += redir[0].length; word = word.slice(redir[0].length); }
+    const prev = before.slice(0, ws).split('&&').pop().trim().split(/\s+/).filter(Boolean);
+    const cmd = redir && !prev.length ? 'redir' : prev[0];
+    const typed = word.replace(/\\(.)/g, '$1');
+    const files = [...this.fs.keys()];
+    const exes = files.filter((n) => this.fs.get(n).exe);
+    let cands;
+    if (!cmd) cands = typed.includes('/') ? (typed.startsWith('./') ? exes.map((n) => './' + n) : []) : COMMANDS;
+    else if (typed.startsWith('-') && OPTIONS[cmd]) cands = OPTIONS[cmd];
+    else if (cmd === 'make' && prev[prev.length - 1] !== '-f' && !typed.includes('/')) cands = this.makeTargets();
+    else if (typed.startsWith('./')) cands = (cmd === 'valgrind' ? exes : files).map((n) => './' + n);
+    else cands = files;
+    const found = [...new Set(cands.filter((c) => c.startsWith(typed)))].sort();
+    if (!found.length) { this.tabArmed = null; return; }
+    if (found.length === 1) {
+      const one = found[0];
+      const space = one.endsWith('=') || after.startsWith(' ') ? '' : ' ';
+      this.insertText(shEscape(one) + space, ws, cur);
+      this.tabArmed = null;
+      return;
+    }
+    const common = commonPrefix(found);
+    if (common.length > typed.length) {
+      // début commun écrit ; il reste plusieurs choix : le Tab suivant les affichera
+      this.insertText(shEscape(common), ws, cur);
+      this.tabArmed = inp.value + '\u0000' + inp.selectionStart;
+      return;
+    }
+    // rien de plus à compléter : au 2e Tab, bash affiche les possibilités sous la ligne
+    const key = v + '\u0000' + cur;
+    if (this.tabArmed !== key) { this.tabArmed = key; return; }
+    this.echoCmd(v);
+    this.print(found.map((c) => c.replace(/^\.\//, '')).join('  '));
+    this.scroll();
   }
   // exécute une ligne de commande (affichée comme si on l'avait tapée)
   exec(cmd, typed) {
