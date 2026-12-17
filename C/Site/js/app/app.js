@@ -51,6 +51,7 @@ const VIEWS = [
   ['revisions', 'Révisions', 'review'],
   ['bac-a-sable', 'Bac à sable', 'code'],
   ['examens', 'Examens', 'exam'],
+  ['oral', 'Oral', 'mic'],
   ['progression', 'Progression', 'chart']
 ];
 let els = {};
@@ -122,6 +123,7 @@ const TYPE_LABEL = { lesson: 'leçon', qcm: 'quiz', predict: 'prédire', lines: 
 function view(route) {
   const main = els.main;
   if (UI.Exam) UI.Exam.leave();
+  if (UI.Oral) UI.Oral.leave();
   UI.clear(main);
   for (const a of els.act.querySelectorAll('.act')) a.classList.toggle('on', a.dataset.view === route.view || (route.view === 'c' && a.dataset.view === 'parcours') || (route.view === 'accueil' && a.dataset.view === 'parcours') || (route.view === 'examen' && a.dataset.view === 'examens') || (route.view === 'saut' && a.dataset.view === 'parcours'));
   els.app.classList.toggle('no-side', !['parcours', 'c', 'accueil'].includes(route.view));
@@ -134,6 +136,7 @@ function view(route) {
     case 'examens': UI.Exam.listPage(main); break;
     case 'examen': UI.Exam.examPage(main, route.a); break;
     case 'saut': UI.Exam.skipPage(main, route.a); break;
+    case 'oral': UI.Oral.page(main); break;
     case 'progression': progressPage(); break;
     case 'reglages': settingsPage(); break;
     default: homePage();
@@ -179,7 +182,11 @@ function homePage() {
       h('div.card',
         h('div.card-t', 'Examens blancs'),
         h('p.muted', 'Les deux annales, en 1 h 30 chronométrées et sur « papier », corrigées par le simulateur.'),
-        h('a.btn', { href: '#examens' }, UI.icon('exam'), 'Voir les examens'))
+        h('a.btn', { href: '#examens' }, UI.icon('exam'), 'Voir les examens')),
+      h('div.card',
+        h('div.card-t', 'Oral'),
+        h('p.muted', '10 questions posées à voix haute, auxquelles tu réponds en parlant : Claude corrige, relance si besoin, puis fait le bilan.'),
+        h('a.btn', { href: '#oral' }, UI.icon('mic'), 'Passer un oral'))
     )));
 }
 

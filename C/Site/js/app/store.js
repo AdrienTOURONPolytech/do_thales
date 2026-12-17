@@ -135,6 +135,27 @@ const Store = UI.Store = {
     s.activity[day] = (s.activity[day] || 0) + 1;
     this.changed();
   },
+  /* ---------- réponse à l'oral : compte moins qu'un exercice ----------
+     poids 0,5 dans la réussite, pas de couverture (okEx), la mémorisation n'est rafraîchie qu'à moitié,
+     et une erreur raccourcit moins la durée de mémorisation. Seules les notions déjà travaillées comptent. */
+  recordOral(qid, score, skills) {
+    const s = this.state;
+    const now = Date.now();
+    for (const id of skills || []) {
+      const k = s.skills[id];
+      if (!k || !k.hist || !k.hist.length) continue;
+      const days = k.last ? (now - k.last) / DAY : 0;
+      if (score >= 0.8) {
+        if (k.last && days >= k.half * 0.5) k.half = Math.min(120, k.half * 1.5);
+        k.last = k.last ? now - (now - k.last) / 2 : now;
+      } else if (score < 0.5) k.half = Math.max(1, k.half / 1.5);
+      k.hist.push({ t: now, s: Math.round(score * 100) / 100, ex: 'oral:' + qid, w: 0.5 });
+      if (k.hist.length > 30) k.hist.splice(0, k.hist.length - 30);
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    s.activity[day] = (s.activity[day] || 0) + 1;
+    this.changed();
+  },
   saveFile(exId, name, text) {
     const e = this.state.ex[exId] || (this.state.ex[exId] = { tries: 0, best: 0, hints: 0, t: 0 });
     e.files = e.files || {};
@@ -154,8 +175,9 @@ const Store = UI.Store = {
   skill(id) {
     const k = this.state.skills[id];
     if (!k || !k.hist.length) return { mastery: 0, accuracy: 0, coverage: 0, retention: 0, due: false, seen: false };
+    // les derniers essais comptent plus ; une réponse à l'oral pèse moitié moins qu'un exercice (w : 0,5)
     let num = 0, den = 0, w = 1;
-    for (let i = k.hist.length - 1; i >= 0 && i >= k.hist.length - 10; i--) { num += w * k.hist[i].s; den += w; w *= 0.75; }
+    for (let i = k.hist.length - 1; i >= 0 && i >= k.hist.length - 10; i--) { const wi = w * (k.hist[i].w || 1); num += wi * k.hist[i].s; den += wi; w *= 0.75; }
     const accuracy = den ? num / den : 0;
     const avail = (UI.Content ? UI.Content.exercisesForSkill(id).length : 3) || 1;
     const target = Math.max(1, Math.min(3, avail));

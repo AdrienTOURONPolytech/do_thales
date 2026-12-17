@@ -202,6 +202,8 @@ UI.icon = function (name) {
     next: 'M5 12h14M13 6l6 6-6 6',
     prev: 'M19 12H5M11 6l-6 6 6 6',
     menu: 'M4 6h16M4 12h16M4 18h16',
+    mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8',
+    speaker: 'M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',
     x: 'M6 6l12 12M18 6 6 18'
   };
   const ns = 'http://www.w3.org/2000/svg';
