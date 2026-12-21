@@ -22,7 +22,9 @@ const WORDS = {
   stdio: 'std i o', stdlib: 'std lib', stdbool: 'std bool', ctype: 'c type', stderr: 'std err', stdout: 'std out', stdin: 'std in',
   NULL: 'nulle', EOF: 'E O F', argc: 'arg c', argv: 'arg v', typedef: 'type def', ifndef: 'if n def', ifdef: 'if def', endif: 'end if',
   size_t: 'size t', FILE: 'file', EXIT_SUCCESS: 'exit success', EXIT_FAILURE: 'exit failure', tmp: 'temp', suiv: 'suiv', val: 'val',
-  CARRE: 'carré', nx: 'n x', ny: 'n y', dx: 'd x', dy: 'd y', imin: 'i min', gcc: 'g c c', libm: 'lib m', Wall: 'wall', make: 'make', valgrind: 'valgrind'
+  CARRE: 'carré', nx: 'n x', ny: 'n y', dx: 'd x', dy: 'd y', imin: 'i min', gcc: 'g c c', libm: 'lib m', Wall: 'wall', make: 'make', valgrind: 'valgrind',
+  Wextra: 'w extra', CC: 'c c', CFLAGS: 'c flags', isdigit: 'is digit', isalpha: 'is alpha', isupper: 'is upper', islower: 'is lower',
+  toupper: 'to upper', tolower: 'to lower'
 };
 const CTYPES = new Set('int char double float void long short unsigned signed const size_t FILE bool _Bool'.split(' '));
 const PUNCT = {
@@ -47,6 +49,8 @@ function sayId(w) {
   return w.split('_').filter(Boolean).map((p) => WORDS[p] || p).join(' tiret bas ');
 }
 function sayNum(s) {
+  // 0x1F : « zéro x 1 F » (le F est un chiffre hexadécimal, pas un suffixe)
+  if (/^0[xX]/.test(s)) return 'zéro x ' + s.slice(2).replace(/[uUlL]+$/, '').toUpperCase().split('').join(' ');
   const m = /^(\d+)\.(\d+)$/.exec(s);
   if (m) return m[1] + ' point ' + (m[2].length > 2 ? m[2].split('').join(' ') : m[2]);
   return s.replace(/[uUlLfF]+$/, '');
@@ -145,7 +149,15 @@ function sayTok(toks, k) {
   if (t.k !== 'op') return t.v;
   if (t.v === '*' || t.v === '&') {
     const p = toks[k - 1];
-    const binary = p && p.line === t.line && (isValue(p) || (p.k === 'id' && !typeLike(toks, k - 1) && !['return', 'sizeof'].includes(p.v)));
+    // après un cast comme (void *) ou (double), l'opérateur est unaire
+    let cast = false;
+    if (p && p.v === ')' && toks[k - 2] && (toks[k - 2].v === '*' || typeLike(toks, k - 2))) {
+      let j = k - 2;
+      while (j >= 0 && toks[j].v !== '(') j--;
+      const before = toks[j - 1];
+      cast = j >= 0 && !(before && (before.k === 'id' || isValue(before))); // pas sizeof(int), ni un appel f(x)
+    }
+    const binary = !cast && p && p.line === t.line && (isValue(p) || (p.k === 'id' && !typeLike(toks, k - 1) && !['return', 'sizeof'].includes(p.v)));
     if (t.v === '*') return binary ? 'fois' : 'étoile';
     return binary ? 'et bit à bit' : 'et commercial';
   }
@@ -168,18 +180,34 @@ function sayShell(s) {
     if (w === '>') return 'chevron droit';
     if (w === '2>') return '2 chevron droit';
     if (w === '$?') return 'dollar point d\'interrogation';
+    const AUTO = { '$@': 'dollar arobase', '$^': 'dollar chapeau', '$<': 'dollar chevron gauche' };
+    if (AUTO[w]) return AUTO[w];
     let pre = '';
-    if (/^-[A-Za-z]/.test(w)) { pre = 'tiret '; w = w.slice(1); }
+    if (/^-D\w/.test(w)) { pre = 'tiret D '; w = w.slice(2); } // -DDEBUG : « tiret D debug »
+    else if (/^-[A-Za-z]/.test(w)) { pre = 'tiret '; w = w.slice(1); }
     if (w.startsWith('./')) { pre += 'point slash '; w = w.slice(2); }
     const out = [];
     for (const part of w.split(/([.:/$()=])/)) {
       if (!part) continue;
       if (part === '.') out.push('point'); else if (part === ':') out.push('deux-points'); else if (part === '/') out.push('slash');
       else if (part === '$') out.push('dollar'); else if (part === '(' || part === ')') continue; else if (part === '=') out.push('égal');
-      else out.push(/^\w+$/.test(part) ? (part.length === 1 || WORDS[part] ? sayId(part) : (part === 'lm' && pre ? 'l m' : sayId(part))) : part);
+      else out.push(/^\w+$/.test(part) ? (part.length === 1 || WORDS[part] ? sayId(part) : (part === 'lm' && pre ? 'l m' : sayId(part))) : (PUNCT[part] || part));
     }
     return pre + out.join(' ');
   }).join(', ');
+}
+/* message d'un outil (gcc, valgrind, make), en anglais : lu comme du texte */
+const MSG_RE = /\b(error|warning|undefined reference|Invalid (?:read|write)|Conditional jump|missing separator|No such file|definitely lost|multiple definition|expected '|bytes after a block)/;
+function sayMsg(s) {
+  const NAMES = { ';': 'point-virgule', '}': 'accolade fermante', '{': 'accolade ouvrante', ')': 'parenthèse fermante', '(': 'parenthèse ouvrante', ',': 'virgule' };
+  return s
+    .replace(/^([\w.-]+\.[ch]):(\d+):(\d+):/, (m, f, l, col) => f.replace('.', ' point ') + ', ligne ' + l + ', colonne ' + col + ' :')
+    .replace(/^([\w.-]+):(\d+):/, (m, f, l) => f + ', ligne ' + l + ' :')
+    .replace(/'([^'\w\s]{1,2})'/g, (m, b) => NAMES[b] || PUNCT[b] || b)
+    .replace(/'(\w+)'/g, '$1')
+    .replace(/\b(\w+)\.([cho])\b/g, '$1 point $2')
+    .replace(/\*{3}|\.{3}/g, '').replace(/\(s\)/g, 's')
+    .replace(/\s+/g, ' ').trim();
 }
 /* code en ligne dans un texte (entre accents graves) */
 function sayInline(c) {
@@ -188,6 +216,10 @@ function sayInline(c) {
   if (/^\\.$/.test(s)) return ESC[s[1]] || 'antislash ' + s[1];
   const SYM = { '/': 'slash', '*': 'étoile', '&': 'et commercial', '-': 'tiret' };
   if (SYM[s]) return SYM[s];
+  if (MSG_RE.test(s) && (s.match(/[A-Za-z]{2,}/g) || []).length >= 2) return sayMsg(s);
+  const hdr = /^<([\w./]+)>$/.exec(s); // <ctype.h> : « c type point h »
+  if (hdr) return sayShell(hdr[1]);
+  if (/^\$/.test(s) || /^[A-Z]+\s*=\s/.test(s)) return sayShell(s); // $@, $(CC), CFLAGS = -Wall
   if (/^(gcc|make|valgrind|echo|ls|cat|\.\/)/.test(s) || /^-[A-Za-z]/.test(s) || /^[\w-]*\.(c|h|o|txt|out)$/.test(s) && !/^\w+\.\w+\(/.test(s)) return sayShell(s);
   return sayCode(s).join(' ').replace(/\.$/, '');
 }
