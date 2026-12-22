@@ -30,7 +30,7 @@ class Workspace {
     for (const n of this.o.terms || ['Terminal']) this.addTerm(n);
     this.tree = new UI.ProcTree(this.world);
     if (!this.o.simple) this.mk('procs', 'Processus', 'tree', this.tree.el);
-    this.steps = new UI.ProcView({ get: () => this.source() });
+    this.steps = new UI.ProcView({ get: () => this.source(), shown: () => this.reveal() });
     if (this.o.showSteps !== false) this.mk('steps', 'Pas à pas', 'step', this.steps.el);
     if (this.o.tests) { this.testsEl = h('div.ws-tests', h('p.mv-empty', 'Clique sur « Vérifier » pour lancer les tests.')); this.mk('tests', 'Tests', 'check', this.testsEl); }
     this.runBtn = h('button.btn.btn-primary', { onclick: () => this.run(), title: 'Compiler puis exécuter (Ctrl+Entrée)' }, UI.icon('play'), 'Exécuter');
@@ -521,7 +521,7 @@ UI.runTest = function (ex, prog, t, sched) {
   return CC.run(prog, { stdin: t.stdin || '', stdinClosed: t.stdinOpen !== true, args: t.args || [], progName: './' + (ex.file || 'main.c').replace(/\.c$/, ''), seed: t.seed || 11, echoInput: false, sched, until: t.until, at, peers, maxProcs: t.maxProcs, maxOut: t.maxOut,
     maxSteps: t.maxSteps || 1.5e6, maxMs: 3000, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
 };
-const usesFork = (code) => /\b(fork|pthread_create)\s*\(/.test(code);
+const usesFork = UI.usesFork;
 // une variable inutilisée n'empêche pas de valider l'exercice (le corrigé du prof en a)
 const serious = (d) => !/-Wunused-(variable|but-set-variable)/.test(d.gcc || '');
 const sortLines = (s) => s.split('\n').sort().join('\n');

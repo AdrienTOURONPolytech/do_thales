@@ -41,13 +41,13 @@ function fmtFloat(x, t) {
 
 /* ---------- enregistrement d'une exécution : une photo de tous les processus à chaque instruction ---------- */
 const MAX = 1500;
-// « père », « fils 1 », « fils 1.2 »… : nom d'un processus d'après l'ordre des fork
-function namer() {
+// « père », « fils 1 », « fils 1.2 »… : nom d'un processus d'après l'ordre des fork ; first : nom du premier, si le programme n'en crée pas d'autre
+function namer(first) {
   const names = new Map(), kids = new Map();
   let root = 0;
   return {
     names,
-    root(pid) { root = pid; names.set(pid, 'père'); },
+    root(pid) { root = pid; names.set(pid, first || 'père'); },
     child(pid, ppid) { const n = (kids.get(ppid) || 0) + 1; kids.set(ppid, n); const pn = names.get(ppid); names.set(pid, !pn || ppid === root ? `fils ${n}` : pn.replace(/^fils /, 'fils ') + '.' + n); },
     of(pid) { return names.get(pid) || 'PID ' + pid; }
   };
@@ -59,7 +59,7 @@ const fdName = (of) => {
   return of.path || of.type;
 };
 UI.record = function (prog, opts) {
-  const tr = [], nm = namer(), last = new Map(), pipes = new Map();
+  const tr = [], nm = namer(opts.solo && 'programme'), last = new Map(), pipes = new Map();
   let K = null, outN = 0, log = [], cut = false, main = null;
   const text = [];
   // mémoire partagée : relue à chaque étape, car un autre processus peut l'avoir changée
@@ -95,6 +95,7 @@ UI.record = function (prog, opts) {
   };
   const push = (o) => { tr.push(Object.assign({ out: outN, log, t: K.clock }, view(), o)); log = []; };
   const r = CC.run(prog, Object.assign({ seed: 1, stdinClosed: true, maxSteps: 4e5, maxMs: 3000 }, opts, {
+    keep: true, // la mémoire des processus encore bloqués à la fin sert à la dernière photo
     setup: (k) => { K = k; },
     spawned: (k, p) => { main = p; nm.root(p.pid); },
     onOutput: (fd, b) => { outN++; text.push([fd, CC.decodeUtf8(b)]); },
@@ -111,13 +112,16 @@ UI.record = function (prog, opts) {
       push({ pid: p.pid, tid: th.n, line: site.loc.line, kind, fn: F.fn.name });
     }
   }));
-  push({ pid: 0, line: 0, kind: 'fin' });
+  // arrêté sur une lecture au clavier : la dernière photo montre qui attend, et à quelle ligne
+  const w = r.needInput && K.waiting.find((t) => !t.proc.stopped && t.wait && t.wait.tty), F = w && w.frames && w.frames[w.frames.length - 1];
+  push(F ? { pid: w.proc.pid, tid: w.n, line: F.line, fn: F.fn.name, kind: 'saisie' } : { pid: 0, line: 0, kind: 'fin' });
+  for (const p of r.procs) p.rt = p.kept = null;
   return { r, tr, text, nm, cut, main: main ? main.pid : 0, seed: r.k ? r.k.seed : 0 };
 };
 /* un événement du noyau, en français */
 function evText(e, nm) {
   const w = (p) => nm.of(p), S = (s) => CC.SIGNAME[s] || 'signal ' + s;
-  const N = (p) => { const s = w(p); return s === 'père' ? 'Le père' : /^fils/.test(s) ? 'Le ' + s : s; };
+  const N = (p) => { const s = w(p); return /^(père|programme|fils)/.test(s) ? 'Le ' + s : s; };
   if (e.pid != null && !nm.names.has(e.pid) && e.type !== 'fork') return null;
   switch (e.type) {
     case 'fork': return `${N(e.pid)} fait un fork() : le ${w(e.child)} (PID ${e.child}) est créé.`;
@@ -143,9 +147,19 @@ UI.evText = evText; UI.procNamer = namer;
 
 const STATE = { R: 'prêt / en cours', S: 'bloqué', T: 'arrêté', Z: 'zombie' };
 
+// le programme crée des processus ou des threads
+UI.usesFork = (code) => /\b(fork|pthread_create)\s*\(/.test(code);
+// demande une ligne au clavier pendant un pas à pas ; eof (facultatif) : bouton Ctrl+D
+UI.askLine = function (text, ok, eof) {
+  const inp = h('input.lines-in.asm-type', { type: 'text', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: 'Tape la ligne', 'aria-label': 'Ligne tapée au clavier' });
+  const go = () => ok(inp.value);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  return h('div.asm-ask', h('span', text), h('div.row', inp, h('button.btn.btn-small.btn-primary', { onclick: go }, 'Entrée'), eof ? h('button.btn.btn-small', { onclick: eof, title: 'Fin de la saisie : la lecture suivante renvoie 0 octet' }, 'Ctrl+D') : ''));
+};
+
 /* ---------- visualiseur ---------- */
 class ProcView {
-  // o : {get: () → {files, file, src, args, stdin}}
+  // o : {get: () → {files, file, src, args, stdin}, shown: appelé après « Lancer »}
   constructor(o) {
     this.o = o || {};
     this.el = h('div.memview.procview');
@@ -162,11 +176,18 @@ class ProcView {
     if (!b.ok) { this.err = b.text; this.render(); return; }
     this.prog = b.prog;
     const args = this.args.value.trim() ? this.args.value.trim().split(/\s+/) : g.args || [];
-    this.play(b.prog, { args, stdin: g.stdin || '', files: g.data || [], others: g.others });
+    this.play(b.prog, { args, stdin: g.stdin || '', stdinClosed: false, now: Math.floor(Date.now() / 1000), files: g.data || [], others: g.others });
+    if (this.o.shown) this.o.shown();
+  }
+  // une ligne tapée au clavier (null : Ctrl+D). On rejoue tout avec cette saisie en plus, et on reste à la même étape
+  type(s) {
+    const [prog, o] = this.last, i = this.idx;
+    this.play(prog, Object.assign({}, o, s === null ? { stdinClosed: true } : { stdin: o.stdin + s + '\n' }));
+    this.go(i);
   }
   play(prog, opts, src) {
     if (src) this.src = src;
-    try { this.rec = UI.record(prog, Object.assign({ sched: this.sched }, opts)); } catch (e) { console.error(e); this.err = 'Erreur interne du simulateur : ' + e.message; this.render(); return; }
+    try { this.rec = UI.record(prog, Object.assign({ sched: this.sched, solo: !!this.src && !/\b(v?fork|system|popen)\s*\(/.test(this.src) }, opts)); } catch (e) { console.error(e); this.err = 'Erreur interne du simulateur : ' + e.message; this.render(); return; }
     this.last = [prog, opts];
     this.idx = 0;
     this.render();
@@ -175,7 +196,8 @@ class ProcView {
   // prochaine étape d'un processus donné (ou premier événement)
   jump(f) { const t = this.rec.tr; for (let i = this.idx + 1; i < t.length; i++) if (f(t[i])) { this.go(i); return; } this.go(t.length - 1); }
   head() {
-    const sel = h('select.sel', { 'aria-label': 'Ordonnancement', onchange: (e) => { this.sched = e.target.value; if (this.last) this.play(this.last[0], this.last[1]); } }, [['pere', 'après un fork, le père continue d\'abord'], ['fils', 'après un fork, le fils passe d\'abord'], ['hasard', 'ordre au hasard']].map(([v, t]) => h('option', { value: v, selected: v === this.sched }, t)));
+    // l'ordre d'exécution n'a de sens que si le programme crée des processus ou des threads
+    const src = this.o.get ? this.o.get().src : this.src, sel = src && !UI.usesFork(src) ? '' : h('select.sel', { 'aria-label': 'Ordonnancement', onchange: (e) => { this.sched = e.target.value; if (this.last) this.play(this.last[0], this.last[1]); } }, [['pere', 'après un fork, le père continue d\'abord'], ['fils', 'après un fork, le fils passe d\'abord'], ['hasard', 'ordre au hasard']].map(([v, t]) => h('option', { value: v, selected: v === this.sched }, t)));
     return h('div.pv-head', this.o.get ? h('button.btn.btn-small', { onclick: () => this.start() }, UI.icon('play'), this.rec ? 'Relancer' : 'Lancer pas à pas') : '', this.o.get ? this.args : '', sel);
   }
   // les boutons et le curseur restent en place d'une étape à l'autre : on peut faire glisser le curseur et enchaîner au clavier
@@ -207,10 +229,11 @@ class ProcView {
     this.pos();
     UI.clear(el);
     const cur = s.procs.find((p) => p.pid === s.pid);
-    const where = s.kind === 'fin' ? (this.rec.cut ? 'Arrêté ici : l\'exécution est trop longue pour être montrée en entier.' : this.rec.r.deadlock ? 'Plus rien ne bouge : tous les processus attendent (interblocage).' : this.rec.r.why === 'ops' ? 'Arrêté par le simulateur : boucle infinie.' : 'Fin : tous les processus sont terminés.')
-      : `${cur ? cur.name[0].toUpperCase() + cur.name.slice(1) : ''}${s.tid ? `, thread ${s.tid}` : ''} — ligne ${s.line}${s.fn && s.fn !== 'main' ? ` (dans ${s.fn})` : ''}`;
+    const where = s.kind === 'fin' ? (this.rec.cut ? 'Arrêté ici : l\'exécution est trop longue pour être montrée en entier.' : this.rec.r.deadlock ? this.stuck() : this.rec.r.why === 'ops' ? 'Arrêté par le simulateur : boucle infinie.' : this.rec.nm.names.size === 1 ? 'Fin : le programme est terminé.' : 'Fin : tous les processus sont terminés.')
+      : this.who(cur, s) + `${s.line}${s.fn && s.fn !== 'main' ? ` (dans ${s.fn})` : ''}`;
     el.appendChild(h('div.mv-where', { 'aria-live': 'polite' }, h('span.pv-dot.' + this.color(s.pid)), where, s.t >= 1e5 ? h('span.mv-dim', `   après ${(s.t / 1e6).toFixed(1).replace('.', ',')} s`) : ''));
     if (s.log.length) el.appendChild(h('ul.pv-log', s.log.slice(-6).map((x) => h('li', x))));
+    if (s.kind === 'saisie') el.appendChild(UI.askLine('Le programme attend une saisie au clavier.', (t) => this.type(t), () => this.type(null)));
     const grid = h('div.mv-grid');
     if (this.src) grid.appendChild(h('div.mv-code', this.code(s)));
     const col = h('div.mv-mem');
@@ -224,20 +247,32 @@ class ProcView {
     el.appendChild(h('pre.mv-out', text.slice(0, s.out).map((x) => x[1]).join('') || ' '));
     const l = el.querySelector('.pv-cur'); if (l && l.scrollIntoView) { const b = l.closest('.codeview'); if (b) b.scrollTop = Math.max(0, l.offsetTop - b.offsetTop - 120); }
   }
+  // « Fils 1, thread 2 — ligne » ; un programme seul : « Ligne »
+  who(p, s) {
+    const l = [p && p.name !== 'programme' ? p.name : '', s.tid ? 'thread ' + s.tid : ''].filter(Boolean).join(', ');
+    return l ? l[0].toUpperCase() + l.slice(1) + ' — ligne ' : 'Ligne ';
+  }
+  // plus aucun processus ne peut avancer
+  stuck() {
+    const { r, nm } = this.rec, alone = nm.names.size === 1, one = alone && r.blocked[0].waits.length < 2;
+    const sig = r.blocked.some((b) => b.waits.some((w) => /attend un signal$/.test(w.desc)));
+    return 'Plus rien ne bouge : ' + (one ? 'le programme attend' : `tous les ${alone ? 'threads' : 'processus'} attendent`)
+      + (sig ? `, et seul un signal envoyé d'un autre terminal peut ${one ? 'le' : 'les'} réveiller.` : one ? ' pour toujours.' : ' (interblocage).');
+  }
   color(pid) { const i = [...this.rec.nm.names.keys()].indexOf(pid); return i < 0 ? 'pc-x' : 'pc-' + (i % 7); }
   // le code, avec une étiquette par processus en face de sa ligne
   code(s) {
     const lines = UI.highlightC(this.src).split('\n'), box = h('div.codeview'), at = new Map();
     for (const p of s.procs) if (p.comm === (s.procs[0] || {}).comm || p.ths.length) for (const t of p.ths) { const l = p.pid === s.pid && t.n === s.tid ? s.line : t.line; if (l) { if (!at.has(l)) at.set(l, []); at.get(l).push([p, t]); } }
     lines.forEach((l, i) => {
-      const here = at.get(i + 1) || [];
+      const here = (at.get(i + 1) || []).filter(([p, t]) => p.name !== 'programme' || t.n || p.ths.length > 1 || s.line !== i + 1); // un programme seul : sa ligne est déjà surlignée
       box.appendChild(h('div.cv-line' + (s.line === i + 1 ? '.cv-hl.pv-cur' : ''), h('span.cv-n', String(i + 1)), h('span.cv-c', { html: l || ' ' }), here.map(([p, t]) => h('span.pv-tag.' + this.color(p.pid), p.name + (t.n ? ' · thread ' + t.n : '')))));
     });
     return box;
   }
   proc(p, s) {
     const box = h('div.pv-proc.' + this.color(p.pid) + (p.pid === s.pid ? '.on' : '') + (p.state === 'Z' ? '.zombie' : ''),
-      h('div.pv-ph', h('strong', p.name), h('span.mv-dim', ` PID ${p.pid}, père ${p.ppid}`), h('span.pv-st.st-' + p.state, STATE[p.state])));
+      h('div.pv-ph', h('strong', p.name), h('span.mv-dim', ` PID ${p.pid}` + (p.name === 'programme' && !/\bgetppid\b/.test(this.src || '') ? '' : `, père ${p.ppid}`)), h('span.pv-st.st-' + p.state, STATE[p.state])));
     box.appendChild(h('div.pv-do', p.state === 'Z' ? (p.exit && p.exit.sig ? `tué par ${CC.SIGNAME[p.exit.sig]}` : `code de sortie ${p.exit ? p.exit.code : '?'}`) + ' : attend le wait() de son père' : p.doing + (p.comm !== 'main' && !p.ths.length ? ` (programme ${p.comm})` : '')));
     if (p.state === 'Z') return box;
     this.cur = p;

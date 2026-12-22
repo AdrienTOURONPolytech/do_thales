@@ -25,14 +25,14 @@ RV.record = function (prog, input) {
   return { m, tr, used, cut: m.state === 'run', wait: m.state === 'input' };
 };
 class AsmSteps {
-  // o : {get: () → {src, input: [lignes]}} : la source vient de l'éditeur ; sinon, play(src, lignes)
+  // o : {get: () → {src, input: [lignes]}, shown: appelé après « Lancer »} : la source vient de l'éditeur ; sinon, play(src, lignes)
   constructor(o) {
     this.o = o || {}; this.idx = 0; this.rec = null; this.all = false; this.typed = [];
     this.el = h('div.memview.procview.asmview');
     this.el.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && !/^(INPUT|SELECT)$/.test(e.target.tagName)) this.go(this.idx + d); });
     this.render();
   }
-  start() { const g = this.o.get(); this.typed = (g.input || []).slice(); this.play(g.src, this.typed); }
+  start() { const g = this.o.get(); this.typed = (g.input || []).slice(); this.play(g.src, this.typed); if (this.o.shown) this.o.shown(); }
   play(src, input) {
     const b = RV.assemble(src);
     this.src = src; this.typed = (input || []).slice(); this.errs = b.ok ? null : b.errors; this.prog = b.prog; this.idx = 0;
@@ -73,12 +73,8 @@ class AsmSteps {
     const s = this.rec.tr[this.idx], el = this.body, last = this.idx === this.rec.tr.length - 1;
     this.pos(); UI.clear(el);
     el.appendChild(h('div.mv-where', { 'aria-live': 'polite' }, s.line ? h('strong', `Ligne ${s.line}`) : '', s.line && s.say ? ' : ' : '', s.err ? h('span.fb-ko', { html: inline(s.err) }) : h('span', { html: inline(s.say) })));
-    if (last && this.rec.wait) {
-      const inp = h('input.lines-in.asm-type', { type: 'text', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: 'Tape la ligne puis Entrée', 'aria-label': 'Ligne tapée au clavier' });
-      const ok = () => this.type(inp.value);
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
-      el.appendChild(h('div.asm-ask', h('span', `Ligne ${s.next} : le programme attend une saisie au clavier.`), h('div.row', inp, h('button.btn.btn-small.btn-primary', { onclick: ok }, 'Entrée'))));
-    } else if (last && this.rec.cut) el.appendChild(h('div.fb-warn', 'Arrêté ici : l\'exécution est trop longue pour être montrée en entier (boucle infinie ?).'));
+    if (last && this.rec.wait) el.appendChild(UI.askLine(`Ligne ${s.next} : le programme attend une saisie au clavier.`, (t) => this.type(t)));
+    else if (last && this.rec.cut) el.appendChild(h('div.fb-warn', 'Arrêté ici : l\'exécution est trop longue pour être montrée en entier (boucle infinie ?).'));
     const code = UI.codeView(this.src, { lang: 'asm', hl: s.line });
     const next = !s.err && s.next && code.children[s.next - 1]; if (next) next.classList.add('asm-next');
     const regs = [...Array(32).keys()].filter((r) => r && (this.all || this.rec.used.has(r) || (s.chg && s.chg.r === r)));
@@ -108,7 +104,7 @@ class AsmBox {
     this.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.typed(this.input.value); } });
     const term = h('div.terminal', { onclick: () => { if (!window.getSelection().toString()) this.input.focus({ preventScroll: true }); } }, this.screen, this.line);
     this.term = term;
-    this.steps = new AsmSteps({ get: () => ({ src: this.ed.value, input: lines(this.o.stdin) }) });
+    this.steps = new AsmSteps({ get: () => ({ src: this.ed.value, input: lines(this.o.stdin) }), shown: () => this.reveal() });
     this.tabs = {}; this.tabBar = h('div.ws-tabs'); this.panes = h('div.ws-panes');
     this.mk('console', 'Console', 'terminal', h('div.term-wrap', term));
     this.mk('steps', 'Pas à pas', 'step', this.steps.el);
