@@ -211,7 +211,7 @@ function chapterPage(chId) {
   if (!unlocked(ch)) {
     page.appendChild(h('div.callout.callout-attention', h('div.callout-t', 'Chapitre verrouillé'), h('p', 'Termine au moins 60 % du chapitre précédent pour l\'ouvrir. Si tu connais déjà ces notions, passe le test de saut ci-dessous, ou ouvre tous les chapitres dans les réglages.')));
   }
-  if (!ch.items.length) page.appendChild(h('p.muted', 'Ce chapitre arrive bientôt (version d\'aperçu).'));
+  if (!ch.items.length) page.appendChild(h('p.muted', 'Ce chapitre arrive bientôt.'));
   const list = h('div.ch-list');
   ch.items.forEach((x, i) => {
     const s = S.exStatus(x.id);

@@ -129,16 +129,16 @@ UI.claudeHelp = async function (box, ctx) {
   if (!sample) { box.appendChild(h('p.muted', 'L\'aide de Claude n\'est disponible que dans la version du site ouverte sur claude.ai.')); return; }
   const out = h('div.claude-answer', h('p.muted', 'Claude réfléchit…'));
   box.appendChild(out);
-  const prompt = `Tu es un tuteur de programmation système en C sous Linux, patient et précis, pour un étudiant francophone de 3e année d'école d'ingénieurs qui révise un examen sur papier (processus, fork, wait, exec, signaux, tubes, tubes nommés, mémoire partagée, sémaphores, threads).
+  const prompt = `Tu es un tuteur de programmation système en C sous Linux, patient et précis, pour quelqu'un en 3e année d'école d'ingénieurs qui révise un examen sur papier (processus, fork, wait, exec, signaux, tubes, tubes nommés, mémoire partagée, sémaphores, threads).
 Le style attendu est celui du corrigé de son prof : if (fork() == 0) { … }, wait(NULL) dans le père, perror juste après l'exec, sigaction plutôt que signal, fermeture des extrémités inutiles des tubes ; il faut éviter les processus zombies et orphelins.
-Tutoie l'étudiant. Réponds en français, en 200 mots maximum, en texte simple (tu peux utiliser **gras** et \`code\`).
+Tutoie la personne, sans accord au masculin ni au féminin (tu ne connais pas son genre). Réponds en français, en 200 mots maximum, en texte simple (tu peux utiliser **gras** et \`code\`).
 Règle importante : NE DONNE PAS la solution complète ni le programme corrigé en entier. Explique ce qui ne va pas, pourquoi, et donne un indice concret pour la prochaine étape (au plus une ou deux lignes de code d'exemple). Si le code est correct, dis-le et explique pourquoi.
 
 Exercice : ${ctx.title}
 Énoncé :
 ${ctx.statement}
 
-Code actuel de l'étudiant :
+Code actuel :
 \`\`\`c
 ${ctx.code || '(vide)'}
 \`\`\`
@@ -146,7 +146,7 @@ ${ctx.code || '(vide)'}
 Messages du compilateur et résultats des tests :
 ${ctx.feedback || '(aucun)'}
 
-Question de l'étudiant : ${ctx.question || 'Je suis bloqué, peux-tu m\'aider ?'}`;
+Question posée : ${ctx.question || 'Je n\'y arrive pas, peux-tu m\'aider ?'}`;
   try {
     const r = await sample(prompt, { cache: false, onText: ({ text }) => { out.innerHTML = UI.md(text); } });
     out.innerHTML = UI.md(r.text);

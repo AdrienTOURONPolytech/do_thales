@@ -32,7 +32,11 @@ const WORDS = {
   sigaction: 'sig action', sigprocmask: 'sig proc mask', sigsuspend: 'sig suspend', sigpending: 'sig pending', sa_handler: 's a handler', sa_flags: 's a flags', sa_mask: 's a mask', SA_RESTART: 's a restart',
   fd: 'f d', mkfifo: 'm k fifo', fcntl: 'f contrôle', dup2: 'dup 2', mmap: 'm map', munmap: 'm un map', shm_open: 's h m open', ftruncate: 'f truncate', O_RDONLY: 'o read only', O_WRONLY: 'o write only', O_RDWR: 'o read write', O_NONBLOCK: 'o non block', O_CREAT: 'o create', EAGAIN: 'e again', ECHILD: 'e child', EINTR: 'e inter',
   sem_wait: 'sem wait', sem_post: 'sem post', sem_init: 'sem init', sem_open: 'sem open', mq_open: 'm q open', mq_send: 'm q send', mq_receive: 'm q receive', pthread_create: 'p thread create', pthread_join: 'p thread join', pthread_exit: 'p thread exit', pthread_mutex_lock: 'p thread mutex lock', pthread_mutex_unlock: 'p thread mutex unlock', pthread: 'p thread',
-  FCFS: 'f c f s', SJF: 's j f', SRT: 's r t', RR: 'round robin', MLQ: 'm l q', MLFQ: 'm l f q', PCB: 'p c b', unistd: 'uni std', ps: 'p s', ls: 'l s', systemd: 'system d'
+  FCFS: 'f c f s', SJF: 's j f', SRT: 's r t', RR: 'round robin', MLQ: 'm l q', MLFQ: 'm l f q', PCB: 'p c b', unistd: 'uni std', ps: 'p s', ls: 'l s', wc: 'w c', systemd: 'system d', ulimit: 'u limit',
+  STDIN_FILENO: 'std in file no', STDOUT_FILENO: 'std out file no', STDERR_FILENO: 'std err file no', F_GETFL: 'f get f l', F_SETFL: 'f set f l', fflush: 'f flush', unlink: 'un link',
+  WUNTRACED: 'w untraced', SIGQUIT: 'sig quit', SIGBUS: 'sig bus', SIG_IGN: 'sig ignore', SIG_DFL: 'sig default', MAP_SHARED: 'map shared', MAP_PRIVATE: 'map private', MAP_ANONYMOUS: 'map anonymous',
+  sem_t: 'sem t', pthread_t: 'p thread t', pthread_mutex_t: 'p thread mutex t', pthread_cond_wait: 'p thread cond wait', pthread_cond_signal: 'p thread cond signal', pthread_barrier_init: 'p thread barrier init', pthread_barrier_wait: 'p thread barrier wait',
+  pthread_detach: 'p thread detach', shm_unlink: 's h m un link', sem_unlink: 'sem un link', sem_close: 'sem close', mq_close: 'm q close', mq_unlink: 'm q un link'
 };
 const CTYPES = new Set('int char double float void long short unsigned signed const size_t FILE bool _Bool'.split(' '));
 const PUNCT = {
@@ -71,12 +75,14 @@ function saySpec(s) {
   // chiffres consécutifs lus comme un nombre (« 5 », « 10 »)
   return out.join(' ').replace(/(\d) (?=\d)/g, '$1');
 }
+// noms courts lus lettre par lettre quand ils sont dans une chaîne : "ls", "/tmp/tube"
+const SHELL_WORDS = { ls: 'l s', ps: 'p s', wc: 'w c', tmp: 'temp', cd: 'c d', mkdir: 'm k dir' };
 const SPEC_RE = /^%[-+ 0#]*\d*(?:\.\d+)?(?:hh|h|ll|l|L|z|j|t)?[diouxXfFeEgGcspn%]/;
 function sayString(body) {
   // contenu d'une chaîne : formats et séquences d'échappement en toutes lettres, texte tel quel
   const parts = [];
   let i = 0, text = '';
-  const flush = () => { if (text.trim()) parts.push({ t: 'txt', v: text.trim() }); else if (text) parts.push({ t: 'sp' }); text = ''; };
+  const flush = () => { if (text.trim()) parts.push({ t: 'txt', v: text.trim().replace(/[a-z]+/g, (w) => SHELL_WORDS[w] || w) }); else if (text) parts.push({ t: 'sp' }); text = ''; };
   while (i < body.length) {
     const c = body[i];
     if (c === '%') { const m = SPEC_RE.exec(body.slice(i)); if (m) { flush(); parts.push({ t: 'spec', v: saySpec(m[0]) }); i += m[0].length; continue; } }
@@ -228,7 +234,9 @@ function sayInline(c) {
   const hdr = /^<([\w./]+)>$/.exec(s); // <ctype.h> : « c type point h »
   if (hdr) return sayShell(hdr[1]);
   if (/^\$/.test(s) || /^[A-Z]+\s*=\s/.test(s)) return sayShell(s); // $@, $(CC), CFLAGS = -Wall
-  if (/^(gcc|kill|ps|pstree|echo|ls|cat|mkfifo|\.\/)/.test(s) || /^-[A-Za-z]/.test(s) || /^[\w-]*\.(c|h|o|txt|out)$/.test(s) && !/^\w+\.\w+\(/.test(s)) return sayShell(s);
+  if (/^[A-ZÀ-Ý][\wÀ-ÿ' ]* [!?]$/.test(s)) return s; // un message affiché : « Non ! »
+  if (/^\/[\w./]+$/.test(s)) return sayShell(s).replace(/,/g, ''); // un chemin : /tmp/tube
+  if (/^(\.\/|(gcc|kill|ps|pstree|echo|ls|cat|mkfifo|rm|ulimit|yes|wc|chmod|head|sleep|date|fg|bg)(\s|$))/.test(s) && !/\(/.test(s) || /^-[A-Za-z]/.test(s) || /^[\w-]*\.(c|h|o|txt|out)$/.test(s) && !/^\w+\.\w+\(/.test(s)) return sayShell(s);
   return sayCode(s).join(' ').replace(/\.$/, '');
 }
 /* texte (Markdown du site ou réponse de Claude) en paragraphes à dire */
@@ -533,7 +541,7 @@ function renderStart() {
         : h('li', 'Tu n\'as pas encore travaillé de notion sur le site : toutes les questions seront des découvertes. Elles n\'auront pas d\'effet sur ta maîtrise.'),
       kNew && kSeen ? h('li', `${kNew} question${kNew > 1 ? 's' : ''} sur des chapitres que tu n'as pas encore faits : pour découvrir, sans effet sur ta maîtrise.`) : null,
       h('li', 'Réponse incomplète ? Une question de relance, comme à un vrai oral. Le code des questions est lu en entier, puis affiché avec la correction.')),
-    h('p.muted', `Banque actuelle : ${all.length} questions (version d'aperçu), dont ${nSeen} sur des notions déjà vues.`),
+    h('p.muted', `${all.length} questions en tout, dont ${nSeen} sur des notions déjà vues.`),
     h('div.row', start, sess && !sess.done ? h('button.btn', { type: 'button', onclick: () => renderItem() }, 'Reprendre la séance en cours') : null)));
 
   // voix, micro, correction
@@ -755,11 +763,11 @@ function dontKnow(it) {
 }
 
 /* ---------- correction par Claude ---------- */
-const CONTEXT = `Tu es examinateur à un oral de programmation système en C sous Linux (3e année d'école d'ingénieurs ; l'examen final est sur papier ; programme : processus, ordonnancement, fork, wait, exec, signaux, tubes, mémoire partagée, sémaphores, threads). Tu interroges un étudiant francophone et tu le tutoies.
+const CONTEXT = `Tu es examinateur à un oral de programmation système en C sous Linux (3e année d'école d'ingénieurs ; l'examen final est sur papier ; programme : processus, ordonnancement, fork, wait, exec, signaux, tubes, mémoire partagée, sémaphores, threads). Tu interroges quelqu'un qui prépare cet examen, en français, en tutoyant. Tu ne connais pas son genre : évite les accords au masculin ou au féminin quand tu lui parles.
 Sa réponse a été dite à voix haute puis transcrite automatiquement : les symboles sont souvent écrits en toutes lettres ou mal reconnus (« et commercial » pour &, « étoile » pour *, « pourcent d » pour %d, « antislash n » pour \\n, « print f » pour printf, « égal égal » pour ==, « forque » ou « fourche » pour fork, « wait pid » pour waitpid, « sig kill » pour SIGKILL, « f d » pour fd, « p error » pour perror, « point-virgule », homophones, ponctuation absente). Juge le fond, pas la forme ni l'orthographe. Une réponse correcte formulée autrement que la référence est juste.`;
 function questionBlock(it) {
   const q = it.q;
-  return `${it.seen ? 'L\'étudiant a déjà travaillé cette notion : sois exigeant sur l\'essentiel.' : 'L\'étudiant n\'a pas encore étudié ce chapitre : il découvre la notion. Sois encourageant, valorise une intuition juste, et explique simplement dans ton retour.'}
+  return `${it.seen ? 'Cette notion a déjà été travaillée : sois exigeant sur l\'essentiel.' : 'Ce chapitre n\'a pas encore été étudié : c\'est une découverte. Sois encourageant, valorise une intuition juste, et explique simplement dans ton retour.'}
 
 Question posée :
 ${q.q}
@@ -775,35 +783,35 @@ function promptMain(it) {
 
 ${questionBlock(it)}
 
-Réponse de l'étudiant (transcription) :
+Réponse donnée (transcription) :
 « ${it.answer.slice(0, 4000)} »
 
 Évalue cette réponse. Réponds uniquement avec un objet JSON de cette forme :
 {"verdict": "partiel", "score": 0.5, "feedback": "…", "relance": "…"}
 - verdict : "juste" (l'essentiel des points attendus, sans erreur), "partiel" (une partie seulement, ou une imprécision), ou "faux" (erreur importante, hors sujet ou vide).
 - score : nombre entre 0 et 1, la part des points attendus correctement donnés.
-- relance : si le verdict n'est pas "juste", UNE question de relance courte, comme le ferait un examinateur, qui amène l'étudiant vers le point manquant ou erroné sans donner la réponse ; null si le verdict est "juste".
-- feedback : 2 à 4 phrases en français, adressées à l'étudiant, qui seront aussi lues à voix haute : ce qui est juste, puis ce qui manque ou ce qui est faux. S'il y a une relance, ne donne pas encore la réponse au point sur lequel elle porte. S'il n'y en a pas, termine par la bonne réponse en bref. Pas de titre ni de liste ; un mot de code peut être mis entre accents graves.`;
+- relance : si le verdict n'est pas "juste", UNE question de relance courte, comme le ferait un examinateur, qui amène vers le point manquant ou erroné sans donner la réponse ; null si le verdict est "juste".
+- feedback : 2 à 4 phrases en français, qui s'adressent directement à la personne et seront aussi lues à voix haute : ce qui est juste, puis ce qui manque ou ce qui est faux. S'il y a une relance, ne donne pas encore la réponse au point sur lequel elle porte. S'il n'y en a pas, termine par la bonne réponse en bref. Pas de titre ni de liste ; un mot de code peut être mis entre accents graves.`;
 }
 function promptRel(it) {
   return `${CONTEXT}
 
 ${questionBlock(it)}
 
-Première réponse de l'étudiant (transcription) :
+Première réponse (transcription) :
 « ${it.answer.slice(0, 4000)} »
 
 Ton retour : ${it.fb}
 Ta question de relance : ${it.rel.q}
 
-Réponse de l'étudiant à la relance (transcription) :
+Réponse à la relance (transcription) :
 « ${it.rel.answer.slice(0, 4000)} »
 
 Évalue la réponse à la relance. Réponds uniquement avec un objet JSON de cette forme :
 {"verdict": "juste", "score": 1, "feedback": "…"}
 - verdict : "juste", "partiel" ou "faux", pour la réponse à la relance.
 - score : nombre entre 0 et 1.
-- feedback : 2 à 4 phrases en français, adressées à l'étudiant, lues aussi à voix haute : dis si la relance est réussie, puis donne maintenant la bonne réponse complète à la question de départ, en bref. Pas de titre ni de liste.`;
+- feedback : 2 à 4 phrases en français, qui s'adressent directement à la personne, lues aussi à voix haute : dis si la relance est réussie, puis donne maintenant la bonne réponse complète à la question de départ, en bref. Pas de titre ni de liste.`;
 }
 function normGrade(r, withRel) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
