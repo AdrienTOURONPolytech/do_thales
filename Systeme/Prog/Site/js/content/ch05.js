@@ -13,7 +13,7 @@ void routine(int code)
 
 int main()
 {
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine;
     sigaction(SIGUSR1, &sig, NULL);
     sleep(100);
@@ -34,7 +34,7 @@ int main()
 {
     if (fork() != 0)
     {
-        struct sigaction sig;
+        struct sigaction sig = {0};
         sig.sa_handler = routine;
         sigaction(SIGCHLD, &sig, NULL);
         int x = 0;
@@ -349,15 +349,15 @@ Le TD demande d'intercepter \`SIGUSR1\` et d'afficher un message personnalisé :
       { code: '', expl: '' },
       { code: 'int main()', expl: '' },
       { code: '{', expl: '' },
-      { code: '    struct sigaction sig;', expl: 'Une structure qui décrit ce qu\'il faut faire.' },
+      { code: '    struct sigaction sig = {0};', expl: 'Une structure qui décrit ce qu\'il faut faire.', words: [['= {0}', 'Met **tous** les champs à zéro (il y en a d\'autres que `sa_handler`).']] },
       { code: '    sig.sa_handler = routine;', expl: 'On range la fonction dans le champ `sa_handler` (*handler* = gestionnaire).', words: [['routine', '**Sans parenthèses** : on donne la fonction, on ne l\'appelle pas.'], ['sa_handler', 'On peut aussi y mettre `SIG_IGN` (ignorer) ou `SIG_DFL` (comportement par défaut).']] },
       { code: '    sigaction(SIGUSR1, &sig, NULL);', expl: 'À partir de cette ligne, `SIGUSR1` déclenche `routine` au lieu de tuer le programme.', words: [['SIGUSR1', 'Le signal à intercepter.'], ['&sig', 'L\'**adresse** de la structure.'], ['NULL', 'On pourrait récupérer l\'ancienne routine ici. Ça ne nous intéresse pas.']] },
       { code: '    sleep(100);', expl: 'Le programme doit rester vivant assez longtemps pour recevoir le signal.' },
       { code: '    return 0;', expl: '' },
       { code: '}', expl: '' }
     ],
-    after: `> [!astuce] Encore plus propre
-> \`struct sigaction sig = {0};\` met tous les champs à zéro. La structure contient d'autres champs (\`sa_flags\`, \`sa_mask\`) que le corrigé laisse avec n'importe quoi dedans : ça marche en général, mais ce n'est pas garanti.
+    after: `> [!attention] Le \`= {0}\` n'est pas dans le corrigé du prof
+> Il écrit seulement \`struct sigaction sig;\`. Les autres champs, dont \`sa_flags\`, contiennent alors **n'importe quoi**. Le programme marche souvent, mais de temps en temps \`sa_flags\` contient par hasard une option qui veut dire « une seule fois » : la routine marche pour le premier signal, et le **deuxième tue le programme**. Avec \`= {0}\`, ça n'arrive jamais.
 
 ## Et signal() ?
 
@@ -374,7 +374,7 @@ Le TD demande d'intercepter \`SIGUSR1\` et d'afficher un message personnalisé :
       { ask: 'Accolade fermante.', expect: ['}'], expl: '' },
       { ask: 'Le début de `main`, sans arguments.', expect: ['int main()', 'int main(void)'], expl: '' },
       { ask: 'Accolade ouvrante.', expect: ['{'], expl: '' },
-      { ask: 'Déclare la structure `sig`.', expect: ['struct sigaction sig;', 'struct sigaction sig = {0};'], indent: '    ', mistakes: [['^\\s*sigaction\\s+sig', 'En C, il faut le mot `struct` devant.']], expl: '' },
+      { ask: 'Déclare la structure `sig`.', expect: ['struct sigaction sig = {0};', 'struct sigaction sig = {};', 'struct sigaction sig;'], show: 'struct sigaction sig = {0};', indent: '    ', mistakes: [['^\\s*sigaction\\s+sig', 'En C, il faut le mot `struct` devant.']], expl: 'Avec `= {0}`, tous les champs qu\'on n\'utilise pas valent 0. Le corrigé du prof écrit seulement `struct sigaction sig;` : c\'est accepté, mais moins sûr.' },
       { ask: 'Range la routine dans son champ.', expect: ['sig.sa_handler = routine;', 'sig.sa_handler = &routine;'], indent: '    ', mistakes: [['routine\\s*\\(', 'Pas de parenthèses : sinon tu **appelles** la fonction.'], ['->', '`sig` est une structure, pas un pointeur : utilise le point.']], expl: '' },
       { ask: 'Associe `SIGINT` à cette structure.', expect: ['sigaction(SIGINT, &sig, NULL);'], indent: '    ', mistakes: [[',\\s*sig\\s*,', 'Il faut l\'adresse de la structure : `&sig`.'], ['"SIGINT"', '`SIGINT` est une constante, pas une chaîne : pas de guillemets.'], ['SIGINT\\s*,\\s*&sig\\s*\\)', 'Il manque le troisième paramètre.']], expl: '' },
       { ask: 'Une boucle infinie…', expect: ['while (1)', 'while (1);', 'for (;;)'], show: 'while (1)', indent: '    ', expl: '' },
@@ -474,7 +474,7 @@ void routine(int code)
 
 int main()
 {
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine;
     sigaction(SIGUSR1, &sig, NULL);
     sigaction(SIGINT, &sig, NULL);
@@ -499,7 +499,7 @@ void routine(int code)
 
 int main()
 {
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine(SIGUSR1);
     sigaction(SIGUSR1, &sig, NULL);
     sleep(100);
@@ -519,7 +519,7 @@ void routine(int code)
 
 int main()
 {
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine;
     sigaction(SIGUSR1, &sig, NULL);
     sleep(100);
@@ -546,7 +546,7 @@ C'est la question du TD : « un programme où le père réalise indéfiniment de
       { code: '{', expl: '' },
       { code: '    if (fork() != 0)', expl: 'Le **père** (attention, c\'est `!= 0`).' },
       { code: '    {', expl: '' },
-      { code: '        struct sigaction sig;', expl: '' },
+      { code: '        struct sigaction sig = {0};', expl: '' },
       { code: '        sig.sa_handler = routine;', expl: '' },
       { code: '        sigaction(SIGCHLD, &sig, NULL);', expl: 'Installe la routine pour `SIGCHLD`.' },
       { code: '        int x = 0;', expl: '' },
@@ -610,7 +610,7 @@ void routine(int code)
 
 int main()
 {
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine;
     sigaction(SIGCHLD, &sig, NULL);
     for (int i = 0; i < 5; i++)
@@ -675,7 +675,7 @@ void routine(int code)
 
 int main()
 {
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine;
     sigaction(SIGUSR1, &sig, NULL);
     pid_t fils = fork();
@@ -703,7 +703,7 @@ int main()
     pid_t fils = fork();
     if (fils == 0)
     {
-        struct sigaction sig;
+        struct sigaction sig = {0};
         sig.sa_handler = routine;
         sigaction(SIGUSR1, &sig, NULL);
         sleep(100);
@@ -725,7 +725,7 @@ void routine(int code)
 
 int main()
 {
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine;
     sigaction(SIGUSR1, &sig, NULL);
     pid_t fils = fork();
@@ -770,13 +770,13 @@ void routine_fils(int code)
 
 int main()
 {
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine;
     sigaction(SIGUSR1, &sig, NULL);
     pid_t fils = fork();
     if (fils == 0)
     {
-        struct sigaction sig_fils;
+        struct sigaction sig_fils = {0};
         sig_fils.sa_handler = routine_fils;
         sigaction(SIGUSR1, &sig_fils, NULL);
         sleep(100);
@@ -889,7 +889,7 @@ int main(int argc, char *argv[])
 {
     if (argc < 2)
         return 0;
-    struct sigaction sig;
+    struct sigaction sig = {0};
     sig.sa_handler = routine;
     sigaction(SIGALRM, &sig, NULL);
     alarm(atoi(argv[1]));
@@ -915,7 +915,7 @@ void routine(int code)
     printf("J'ai recu le signal...\\n");
 }
 /* dans main */
-struct sigaction sig;
+struct sigaction sig = {0};        // tout à zéro
 sig.sa_handler = routine;          // sans parenthèses
 sigaction(SIGUSR1, &sig, NULL);
 \`\`\`

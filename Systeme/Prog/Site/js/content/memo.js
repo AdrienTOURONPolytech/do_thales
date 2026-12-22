@@ -25,7 +25,7 @@ G.CONTENT_MEMO = [
   ], note: 'Lettres : **l** = liste, **v** = tableau (*vector*), **p** = cherche dans le `PATH`, **e** = environnement en plus.' },
   { id: 'sig', for: ['sig'], title: 'Signaux', inc: ['signal.h', 'unistd.h', 'sys/types.h'], rows: [
     ['int kill(pid_t pid, int signal);', 'Envoie un signal. 0, ou -1 en cas d\'erreur.'],
-    ['int sigaction(int signal, const struct sigaction *nouvelle, struct sigaction *ancienne);', 'Installe une routine. `struct sigaction sig; sig.sa_handler = routine; sigaction(SIGUSR1, &sig, NULL);`'],
+    ['int sigaction(int signal, const struct sigaction *nouvelle, struct sigaction *ancienne);', 'Installe une routine. `struct sigaction sig = {0}; sig.sa_handler = routine; sigaction(SIGUSR1, &sig, NULL);`'],
     ['void routine(int code)', 'La forme d\'une routine : `code` reçoit le numéro du signal.'],
     ['sighandler_t signal(int signal, sighandler_t routine);', 'L\'ancienne façon (moins portable). `SIG_IGN` : ignorer ; `SIG_DFL` : comportement par défaut.'],
     ['int pause(void);', 'Dort jusqu\'à l\'arrivée d\'un signal. `alarm(n)` : reçoit `SIGALRM` dans n secondes. `raise(s)` : s\'envoie un signal.'],

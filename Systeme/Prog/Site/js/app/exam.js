@@ -120,16 +120,18 @@ function gradeCode(e, q, answer, ctx) {
       if (r.internal) ok = false;
       if (t.check) { let c; try { c = t.check(r, answer); } catch (err) { c = false; } if (c !== true) { ok = false; if (c) issues.push(c); } }
       if (issues.length) ok = false;
-      if (!ok) break;
+      if (!ok) { issues.push(...UI.crashText(r)); break; }
     }
-    res.tests.push({ t, ok, got, want, un, issues, exitCode: r.exitCode, crash: r.shell || (r.timeout ? '[arrêté : trop long, boucle infinie ?]' : ''), peers: r.peers });
+    res.tests.push({ t, ok, got, want, un, issues, sigRaz: r.events.some((e) => e.kind === 'sigaction'), exitCode: r.exitCode, crash: r.shell || (r.timeout ? '[arrêté : trop long, boucle infinie ?]' : ''), peers: r.peers });
   }
+  if (res.tests.some((x) => x.ok && x.sigRaz)) res.note = UI.SIG_ZERO;
   // avertissements de gcc dans la copie elle-même
   const b0 = builds.values().next().value;
   if (b0 && b0.ok) res.warns = (b0.diags || []).filter((d) => d.sev === 'warning' && d.file === 'copie.c' && d.line <= nLines).map((d) => `copie.c:${d.line}:${d.col}: warning: ${d.gcc}`);
-  const anyPass = res.tests.some((x) => x.ok);
+  // la grille : « alone » = point de méthode, accordé même si aucun test ne passe (à condition que la copie compile)
+  const anyPass = res.tests.some((x) => x.ok), built = res.tests.some((x) => !x.noBuild);
   const code = stripComments(answer);
-  for (const c of q.crit || []) { const m = new RegExp(c.re, 'm').test(code); res.crit.push({ c, ok: anyPass && (c.not ? !m : m) }); }
+  for (const c of q.crit || []) { const m = new RegExp(c.re, 'm').test(code); res.crit.push({ c, ok: (anyPass || (c.alone && built)) && (c.not ? !m : m) }); }
   const tw = q.tests.reduce((s, t) => s + (t.w || 1), 0), cw = (q.crit || []).reduce((s, c) => s + c.w, 0);
   const got = res.tests.reduce((s, x) => s + (x.ok ? (x.t.w || 1) : 0), 0) + res.crit.reduce((s, x) => s + (x.ok ? x.c.w : 0), 0);
   res.frac = got / (tw + cw);
@@ -212,7 +214,7 @@ function listPage(main) {
   }
   page.appendChild(h('div.card', h('div.card-t', 'Comment c\'est corrigé'),
     h('ul.plain',
-      h('li', 'Questions de programmation : ta copie est compilée et exécutée avec plusieurs ordres d\'exécution (père d\'abord, fils d\'abord, au hasard) ; un zombie, un orphelin ou un blocage fait échouer le test. Une question qui ne compile pas vaut 0, comme une copie illisible… mais tu peux ensuite corriger une petite faute de frappe et récupérer 75 % des points.'),
+      h('li', 'Questions de programmation : ta copie est compilée et exécutée avec plusieurs ordres d\'exécution (père d\'abord, fils d\'abord, au hasard) ; un zombie, un orphelin ou un blocage fait échouer le test. Des points de méthode récompensent les bonnes idées (les bons appels, au bon endroit) même si le programme n\'est pas tout à fait juste. Une question qui ne compile pas vaut 0, comme une copie illisible… mais tu peux ensuite corriger une petite faute de frappe et récupérer 75 % des points.'),
       h('li', 'Questions « à rédiger » : tu compares ta réponse au corrigé et tu coches ce qu\'elle contient.'),
       h('li', 'Quand une question utilise les fonctions des précédentes, ce sont les tiennes si elles étaient justes, sinon celles du corrigé : une erreur n\'est comptée qu\'une fois.'),
       h('li', 'Chaque note compte dans ta maîtrise des notions concernées.'))));
@@ -393,6 +395,7 @@ function autoReport(e, q, res) {
     box.appendChild(h('div.test-l', 'Points de la grille :'));
     box.appendChild(ul);
   }
+  if (res.note) box.appendChild(h('div.fb-warn.md', { html: UI.md('**Accepté, mais…** ' + res.note) }));
   if (res.warns && res.warns.length) box.appendChild(h('details.solution', h('summary', `gcc -Wall : ${res.warns.length} avertissement${res.warns.length > 1 ? 's' : ''} dans ta copie`), h('pre.code.plain', res.warns.join('\n'))));
   return box;
 }

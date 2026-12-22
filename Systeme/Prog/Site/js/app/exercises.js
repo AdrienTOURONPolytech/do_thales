@@ -488,7 +488,10 @@ const sortLines = (s) => s.split('\n').sort().join('\n');
 UI.procIssues = function (ex, t, r) {
   const l = [], clean = t.clean !== undefined ? t.clean : ex.clean !== false;
   if (r.signal && t.sig !== r.signal.sig) l.push(`Le programme est tué par ${r.signal.sig} (${r.signal.shell}).`);
-  if (r.deadlock && !t.endless) l.push('Blocage : plus aucun processus n\'avance. ' + r.blocked.slice(0, 3).map((b) => `${b.main ? 'Le père' : 'Un fils'} (ligne ${b.waits[0] ? b.waits[0].line : '?'}) : ${b.waits[0] ? b.waits[0].desc : ''}.`).join(' '));
+  // qui est bloqué : le père (s'il a des fils), un fils, ou un autre programme lancé dans un second terminal
+  const comm = ((r.procs || []).find((q) => q.pid === r.pid) || {}).comm, pere = r.kevents.some((e) => e.type === 'fork' && e.pid === r.pid);
+  const who = (b) => (b.main ? (pere ? 'Le père' : 'Ton programme') : b.comm && b.comm !== comm ? './' + b.comm : 'Un fils');
+  if (r.deadlock && !t.endless) l.push('Blocage : plus aucun processus n\'avance. ' + r.blocked.slice(0, 3).map((b) => `${who(b)} (ligne ${b.waits[0] ? b.waits[0].line : '?'}) : ${b.waits[0] ? b.waits[0].desc : ''}.`).join(' '));
   else if (r.timeout && !t.endless) l.push(r.outputLimit ? 'Le programme affiche sans s\'arrêter : boucle infinie.' : 'Le programme ne se termine pas : boucle infinie ?');
   else if (r.why === 'time' && t.until && !t.endless) l.push('Le programme ne se termine pas.');
   if (clean && !t.until) {
@@ -554,6 +557,8 @@ function gradeExercise(ex, code) {
       if (!ok) { issues.push(...UI.crashText(r)); r.schedName = sc; break; }
     }
     if (ok) pass++;
+    // struct sigaction jamais mise à zéro : ça passe ici, mais pas toujours sur une vraie machine (signalé une fois)
+    if (ok && !remark && r.events.some((e) => e.kind === 'sigaction') && !res.some((x) => x.remark)) remark = UI.SIG_ZERO;
     res.push({ t, r, ok, got, issues, remark: ok ? remark : '' });
   }
   // exigences sur le code (ex. utiliser une fonction) : [regexp, message] ; regexp précédée de « ! » : interdit
@@ -602,6 +607,7 @@ function gradeMulti(ex, codes) {
   return { b, res, pass, total, reqFails, warns, allOk: pass === total && !reqFails.length && !(ex.noWarnings && warns.some(serious)) };
 }
 const SCHED_FR = { pere: 'le père passe d\'abord après le fork', fils: 'le fils passe d\'abord après le fork', hasard: 'ordre d\'exécution au hasard' };
+UI.SIG_ZERO = 'écris `struct sigaction sig = {0};`. Sans le `= {0}`, les autres champs contiennent n\'importe quoi : sur une vraie machine, il arrive que la routine ne marche qu\'une seule fois, et que le signal suivant tue le programme.';
 UI.gradeExercise = gradeExercise;
 
 /* programme complet (ou chasse au bug) vérifié par des tests */
