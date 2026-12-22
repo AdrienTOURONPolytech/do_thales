@@ -19,7 +19,7 @@ Chaque matière contient quatre dossiers :
 
 - [C](C/)
 - [Bash](Bash/)
-- Systèmes : [Intro](Systemes/Intro/) · [Prog](Systemes/Prog/)
+- Systèmes : [Intro](Systeme/Intro/) · [Prog](Systeme/Prog/)
 - [Containers & Orchestration](Containers-Orchestration/)
 - [Algorithmique](Algorithmique/)
 - [Architecture Orientée Web](Architecture-Web/)
