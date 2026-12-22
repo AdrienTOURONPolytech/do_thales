@@ -643,7 +643,7 @@ G.CONTENT_FICHES.exec = `### Le modèle
 \`\`\`c
 if (fork() == 0)
 {
-    execlp("ls", "", "/home/loic", "-al", NULL);
+    execlp("ls", "", "/home", "-al", NULL);
     perror("ls");      // seulement si exec a échoué
     return 1;
 }

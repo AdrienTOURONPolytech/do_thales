@@ -236,8 +236,7 @@ function sessionPage(main, e) {
   const total = e.duration * 60000;
   const left = () => total - (Date.now() - d.start);
   if (d.timed && left() <= 0) { submit(e, true); return; }
-  let saveT = null;
-  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => S.changed(), 1000); };
+  const save = () => S.soon();
   const timerEl = h('span.exam-timer');
   const doneEl = h('span.muted');
   const qs = allQ(e);

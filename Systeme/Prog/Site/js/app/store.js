@@ -19,10 +19,18 @@ const Store = UI.Store = {
     try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; }
     this.state = s && s.v === 1 ? Object.assign(this.blank(), s) : this.blank();
     this.connect();
+    // page fermée, rechargée ou mise en arrière-plan : on enregistre tout de suite ce qui vient d'être tapé
+    const bye = () => { this.flush(); if (this.dirty) this.flushRemote(); };
+    window.addEventListener('pagehide', bye);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) bye(); });
     return this.state;
   },
   on(fn) { this.listeners.push(fn); },
+  // pendant la frappe : une seule écriture, un peu après la dernière touche
+  soon() { clearTimeout(this.soonTimer); this.soonTimer = setTimeout(() => this.flush(), 1200); },
+  flush() { if (this.soonTimer) this.changed(); },
   changed() {
+    clearTimeout(this.soonTimer); this.soonTimer = null;
     this.state.updated = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(this.state)); } catch (e) { /* stockage plein ou interdit */ }
     for (const f of this.listeners) { try { f(this.state); } catch (e) { console.error(e); } }
@@ -160,14 +168,12 @@ const Store = UI.Store = {
     const e = this.state.ex[exId] || (this.state.ex[exId] = { tries: 0, best: 0, hints: 0, t: 0 });
     e.files = e.files || {};
     e.files[name] = String(text).slice(0, 6000);
-    clearTimeout(this.codeTimer);
-    this.codeTimer = setTimeout(() => this.changed(), 1200);
+    this.soon();
   },
   saveCode(exId, code) {
     const e = this.state.ex[exId] || (this.state.ex[exId] = { tries: 0, best: 0, hints: 0, t: 0 });
     e.code = String(code).slice(0, 6000);
-    clearTimeout(this.codeTimer);
-    this.codeTimer = setTimeout(() => this.changed(), 1200);
+    this.soon();
   },
 
   /* ---------- maîtrise ---------- */

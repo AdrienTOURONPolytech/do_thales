@@ -327,8 +327,6 @@ UI.openSandbox = function (code) {
   S.changed();
   location.hash = '#bac-a-sable';
 };
-let sbTimer = null;
-const sbSave = () => { clearTimeout(sbTimer); sbTimer = setTimeout(() => S.changed(), 1500); };
 function sandboxPage() {
   const main = els.main;
   const page = h('div.page.page-wide');
@@ -339,9 +337,9 @@ function sandboxPage() {
   page.appendChild(h('div.row', h('button.btn.btn-small' + (two ? '' : '.on'), { 'aria-pressed': !two, onclick: () => pick(false) }, 'Un programme'), h('button.btn.btn-small' + (two ? '.on' : ''), { 'aria-pressed': two, onclick: () => pick(true) }, 'Deux programmes (alice.c et bob.c)')));
   if (two && !sandbox.two) {
     const f = S.state.sandbox2 || (S.state.sandbox2 = Object.assign({}, SB2)), names = Object.keys(f);
-    sandbox.two = new UI.Workspace({ file: names[0], files: names, code: f[names[0]], extraFiles: f, showSteps: false, terms: names.map((n) => n[0].toUpperCase() + n.slice(1).replace(/\.c$/, '')), onChange: (v, n) => { S.state.sandbox2[n] = v; sbSave(); } });
+    sandbox.two = new UI.Workspace({ file: names[0], files: names, code: f[names[0]], extraFiles: f, showSteps: false, terms: names.map((n) => n[0].toUpperCase() + n.slice(1).replace(/\.c$/, '')), onChange: (v, n) => { S.state.sandbox2[n] = v; S.soon(); } });
   }
-  if (!two && !sandbox.one) sandbox.one = new UI.Workspace({ file: 'main.c', code: S.state.sandbox || SB1, onChange: (v) => { S.state.sandbox = v; sbSave(); } });
+  if (!two && !sandbox.one) sandbox.one = new UI.Workspace({ file: 'main.c', code: S.state.sandbox || SB1, onChange: (v) => { S.state.sandbox = v; S.soon(); } });
   const ws = two ? sandbox.two : sandbox.one;
   page.appendChild(ws.el);
   if (two) page.appendChild(h('p.muted', 'Clique sur un fichier puis sur « Exécuter » : alice.c se lance dans le terminal « Alice », bob.c dans le terminal « Bob ». Lance les deux pour qu\'ils communiquent.'));
@@ -426,31 +424,24 @@ function route() {
 
 UI.route = route;
 
+/* ---------- le site est mis à jour pendant qu'on travaille ----------
+   Dans Claude, la page se recharge alors toute seule. Le code et les copies d'examen sont déjà sauvegardés ;
+   on remet en plus les petites réponses en cours (prédire, ligne à ligne…). */
+async function keepTyped() {
+  for (let k = 0; k < 25 && !(G.claude && G.claude.hot); k++) await new Promise((r) => setTimeout(r, 200));
+  const hot = G.claude && G.claude.hot;
+  if (!hot || !hot.ready || !hot.snapshot) return;
+  const fields = () => [...els.main.querySelectorAll('input, textarea')].filter((e) => !/checkbox|radio|file/.test(e.type) && !e.matches('.ed-ta, .term-input'));
+  hot.ready((d) => {
+    const l = fields();
+    if (!d || !d.typed || d.at !== location.hash || d.typed.length !== l.length) return;
+    l.forEach((e, i) => { if (d.typed[i] && !e.value) { e.value = d.typed[i]; e.dispatchEvent(new Event('input', { bubbles: true })); } });
+  });
+  hot.snapshot(() => { S.flush(); return { at: location.hash, typed: fields().map((e) => e.value) }; });
+}
+
 function start() {
   S.load();
-  // un exercice ligne par ligne terminé compte désormais comme validé, même avec des erreurs en route :
-  // les résultats déjà enregistrés (ils ne le sont qu'à la fin du programme) passent à « fait »
-  let upgraded = false;
-  const regrade = [];
-  for (const x of Content.all()) {
-    const e = S.state.ex[x.id];
-    if (!e || !e.tries || e.status === 'done') continue;
-    if (x.type === 'lines') { e.validated = true; e.status = 'done'; upgraded = true; }
-    // exercice de code réussi avec des indices : il est désormais validé. Un essai raté est noté 0,7 au plus,
-    // donc au-dessus c'était une réussite ; sinon on revérifie le dernier code enregistré
-    else if ((x.type === 'code' || x.type === 'bug') && e.hints) {
-      if (e.best > 0.7 + 1e-9) { e.validated = true; e.status = 'done'; upgraded = true; } else if (e.code) regrade.push([x, e]);
-    }
-  }
-  if (upgraded) S.changed();
-  // les revérifications compilent et exécutent du code : une par une, sans bloquer l'affichage
-  const next = () => {
-    const it = regrade.shift();
-    if (!it) return;
-    try { if (UI.gradeExercise(it[0], it[1].code).allOk) { it[1].validated = true; it[1].status = 'done'; S.changed(); } } catch (err) { console.error(err); }
-    setTimeout(next, 30);
-  };
-  setTimeout(next, 300);
   layout();
   S.on((st, why) => {
     renderStatus();
@@ -462,6 +453,7 @@ function start() {
   S.statusListeners.push(() => renderStatus());
   window.addEventListener('hashchange', route);
   route();
+  keepTyped();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
