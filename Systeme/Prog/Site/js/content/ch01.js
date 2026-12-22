@@ -207,7 +207,7 @@ int main()
       { id: 'bg', text: 'Lance `./dormeur` **en arrière-plan**', after: 'gcc', check: (ev) => ev.type === 'cmd' && /\.\/dormeur\s*&\s*$/.test(ev.line) },
       { id: 'ps', text: 'Affiche la liste des processus avec `ps` et repère son PID', after: 'bg', check: (ev) => ev.type === 'done' && /^\s*ps\b/.test(ev.line) && /dormeur/.test(ev.out) },
       { id: 'tree', text: 'Affiche l\'arbre des processus avec les PID : qui est le père de `dormeur` ?', after: 'bg', check: (ev) => ev.type === 'done' && /pstree\s.*-\w*p/.test(ev.line) },
-      { id: 'kill', text: 'Tue-le avec `kill` et le signal SIGKILL (exercice du TD)', after: 'ps', check: (ev) => ev.type === 'kernel' && ev.e.type === 'exit' && ev.e.comm === 'dormeur' && ev.e.sig === 'SIGKILL' }
+      { id: 'kill', text: 'Tue-le avec `kill` et le signal SIGKILL (exercice du TD)', after: 'ps', check: (ev) => ev.type === 'kernel' && ev.e.type === 'exit' && ev.e.comm === 'dormeur' && ev.e.sig === 9 }
     ],
     hints: ['Compiler : `gcc dormeur.c -o dormeur` (`-o dormeur` donne le nom du fichier produit).', 'Arrière-plan : `./dormeur &`', 'Tuer : `kill -SIGKILL` suivi du PID lu dans `ps` (ou `kill -9`, c\'est le même signal).'],
     sol: ['gcc dormeur.c -o dormeur', './dormeur &', 'ps', 'pstree -p', 'kill -SIGKILL {dormeur}'],

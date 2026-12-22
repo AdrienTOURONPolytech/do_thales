@@ -240,6 +240,7 @@ class Runtime {
     }
     if (typeof a !== 'number' || !(a >= this.minAddr)) this.segv(site, p, n, write, a === 0 ? 'null' : 'low');
     const seg = this.segAt(a, n);
+    if (seg && seg.node) return this.mapped(seg, p, n, site, write);
     let o = o0 || this.findObj(a);
     if (o && o.kind === 'func') o = null;
     if (o) {
@@ -256,6 +257,14 @@ class Runtime {
     }
     if (!seg) this.segv(site, p, n, write, o ? 'oob-unmapped' : 'unmapped', o);
     if (write && seg.ro) this.segv(site, p, n, write, seg === this.text ? 'text' : 'ro', o);
+    return seg;
+  }
+  // projection d'un fichier ou d'un objet partagé : au-delà de sa fin (arrondie à la page), c'est un SIGBUS
+  mapped(seg, p, n, site, write) {
+    const end = Math.min(seg.end, seg.base + Math.ceil(seg.node.buf.length / 4096) * 4096);
+    if (p.a + n > end) throw new Trap('bus', { site, addr: p.a, n, write, empty: end === seg.base, stack: this.callStack(site) });
+    if (write && seg.ro) this.segv(site, p, n, write, 'ro', null);
+    if (seg.obj) seg.obj.end = end;
     return seg;
   }
   ld(p, k, n, site) {
@@ -277,7 +286,7 @@ class Runtime {
       case 6: { const hi = dv.getInt32(i + 4, true), lo = dv.getUint32(i, true); if (hi >= -2097152 && hi < 2097152) return hi * 4294967296 + lo; return CC.canon(dv.getBigInt64(i, true)); }
       case 7: { const hi = dv.getUint32(i + 4, true), lo = dv.getUint32(i, true); if (hi < 2097152) return hi * 4294967296 + lo; return CC.canon(dv.getBigUint64(i, true)); }
       case 10: {
-        const v = n === 8 ? dv.getUint32(i + 4, true) * 4294967296 + dv.getUint32(i, true) : dv.getUint32(i, true);
+        const v = n === 8 ? dv.getInt32(i + 4, true) * 4294967296 + dv.getUint32(i, true) : dv.getUint32(i, true);
         const q = seg.prov.get(a);
         return q !== undefined && q.a === v ? q : (v === 0 ? NULLP : P(v, null));
       }

@@ -498,6 +498,21 @@ UI.procIssues = function (ex, t, r) {
   }
   return l;
 };
+// pourquoi un processus a planté (erreur de segmentation, SIGBUS…), et à quelle ligne
+UI.crashText = function (r) {
+  const l = [], comm = (r.procs || []).filter((q) => q.pid === r.pid).map((q) => q.comm)[0];
+  for (const q of r.procs || []) {
+    const t = q.trap, i = t && t.info;
+    if (!i || t.kind === 'exit' || !(q.exit && q.exit.sig)) continue;
+    const who = q.pid === r.pid ? 'Le programme' : q.comm === comm ? 'Un fils' : q.comm, n = i.site && i.site.loc && i.site.loc.line;
+    const why = t.kind === 'bus' ? 'la zone partagée est trop petite (0 octet ?) : il manque ftruncate()'
+      : t.kind === 'stack' ? 'récursion sans fin' : t.kind === 'fpe' ? 'division par zéro' : t.kind === 'abort' ? 'free() ou tas abîmé'
+        : i.addr === -1 ? 'l\'adresse vaut MAP_FAILED, donc mmap() a échoué (affiche la raison avec perror)'
+          : i.why === 'null' || i.why === 'callnull' ? 'un pointeur vaut NULL' : i.why === 'ro' || i.why === 'text' ? 'écriture dans une zone en lecture seule' : 'adresse invalide (pointeur non initialisé, ou qui n\'est pas à nous)';
+    l.push(`${who} plante${n ? ` à la ligne ${n}` : ''} : ${why}.`);
+  }
+  return [...new Set(l)];
+};
 /* correction d'un exercice de code : compile le code avec les fichiers fournis, lance les tests (avec plusieurs
    ordonnancements s'il y a des fork), vérifie les exigences (ex.must) et les avertissements (ex.noWarnings).
    Un test : ce que UI.runTest accepte, plus {out | outRe | outSol, unordered, code, sig, check(r) → true ou message} */
@@ -528,7 +543,7 @@ function gradeExercise(ex, code) {
       if (r.internal) { ok = false; issues.push('Erreur interne du simulateur : ' + r.internal); }
       if (t.check) { let c; try { c = t.check(r, code); } catch (e) { c = 'Vérification impossible : ' + e.message; } if (c !== true) { ok = false; issues.push(c || 'Le comportement n\'est pas celui demandé.'); } }
       if (issues.length) ok = false;
-      if (!ok) { r.schedName = sc; break; }
+      if (!ok) { issues.push(...UI.crashText(r)); r.schedName = sc; break; }
     }
     if (ok) pass++;
     res.push({ t, r, ok, got, issues, remark: ok ? remark : '' });
@@ -570,6 +585,7 @@ function gradeMulti(ex, codes) {
     if (t.outRe && !new RegExp(t.outRe).test(r.stdout)) bad();
     for (const [f, o] of Object.entries(t.peerOut || {})) if (UI.normOut(outs[f] || '') !== UI.normOut(o)) bad(`${nm(f)} n'affiche pas ce qui est attendu.`);
     if (t.check) { let c; try { c = t.check(r, codes, outs); } catch (e) { c = 'Vérification impossible : ' + e.message; } if (c !== true) bad(c || 'Le comportement n\'est pas celui demandé.'); }
+    if (!good) issues.push(...UI.crashText(r));
     res.push({ t, r, ok: good, got: r.stdout, issues });
   }
   const bare = ex.multi.map((f) => codes[f] || '').join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');

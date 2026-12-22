@@ -111,6 +111,8 @@ function evText(e, nm) {
     case 'sigpipe': return `${N(e.pid)} écrit dans un tube sans lecteur : SIGPIPE.`;
     case 'perdu': return `${e.n} octet${e.n > 1 ? 's' : ''} encore dans le tampon de printf : perdu${e.n > 1 ? 's' : ''} (${e.how === 'exec' ? 'exec remplace toute la mémoire' : '_exit ne vide pas les tampons'}).`;
     case 'pipe': return `${N(e.pid)} crée un tube : fd[0] = ${e.fd[0]} (lecture), fd[1] = ${e.fd[1]} (écriture).`;
+    case 'mmapvide': return `${N(e.pid)} projette un partage de 0 octet : y toucher le tuera (SIGBUS). Il manque ftruncate().`;
+    case 'execnull': return `${N(e.pid)} appelle exec sans NULL à la fin de la liste : exec lit n'importe quoi.`;
     case 'thread': return `${N(e.pid)} crée le thread ${e.tid}.`;
   }
   return null;

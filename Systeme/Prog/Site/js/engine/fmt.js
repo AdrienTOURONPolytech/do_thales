@@ -477,7 +477,7 @@ CC.formatPrintf = function (fmtBytes, va, rt) {
         const p = va.nextPtr();
         const a = p ? p.a : 0;
         if (!a) push(pad('(nil)', '', '', false));
-        else push(pad(a.toString(16), plus ? '+' : space ? ' ' : '', '0x', true));
+        else push(pad((a < 0 ? BigInt.asUintN(64, BigInt(a)) : a).toString(16), plus ? '+' : space ? ' ' : '', '0x', true));
         break;
       }
       case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A': {

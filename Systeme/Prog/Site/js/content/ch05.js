@@ -402,7 +402,7 @@ Fais-le dormir assez longtemps (100 secondes) pour qu'on puisse lui envoyer le s
 
 Le programme est donné. Lance-le en arrière-plan avec \`&\` pour garder la main, ou ouvre un deuxième terminal avec « + ».`,
     goals: [
-      { id: 'run', text: 'Compile et lance `./main` sans perdre la main', check: (ev) => ev.type === 'kernel' && ev.e.type === 'exec' && ev.e.comm === 'main' },
+      { id: 'run', text: 'Compile et lance `./main` sans perdre la main', check: (ev) => ev.type === 'cmd' && /\.\/main\b/.test(ev.line) },
       { id: 'usr1', text: 'Envoie-lui `SIGUSR1` avec `kill` : le message s\'affiche', after: 'run', check: (ev) => ev.type === 'kernel' && ev.e.type === 'routine' && ev.e.sig === 10 },
       { id: 'fin', text: 'Regarde avec `ps` : le programme est-il toujours là ?', after: 'usr1', check: (ev) => ev.type === 'done' && /^ps\b/.test(ev.line), expl: 'Non ! Le signal a **réveillé** le `sleep(100)` : après la routine, `sleep` se termine tout de suite, et `main` arrive à `return 0;`.' },
       { id: 'usr2', text: 'Relance-le et envoie-lui cette fois `SIGUSR2`', after: 'fin', check: (ev) => ev.type === 'kernel' && ev.e.type === 'exit' && ev.e.comm === 'main' && ev.e.sig === 12, expl: 'Aucune routine n\'est prévue pour `SIGUSR2` : c\'est le comportement par défaut, le programme est tué (« User defined signal 2 »).' }

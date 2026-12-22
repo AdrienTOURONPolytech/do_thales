@@ -211,6 +211,7 @@ Ctrl+C : SIGINT   Ctrl+Z : SIGTSTP   Ctrl+D : fin de saisie   Ctrl+\\ : SIGQUIT`
 class World {
   constructor(o) {
     o = o || {};
+    UI.lastWorld = this; // machine de la page affichée (pour les tests)
     this.terms = [];
     this.listeners = [];
     this.timer = null;

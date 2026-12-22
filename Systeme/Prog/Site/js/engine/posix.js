@@ -323,7 +323,7 @@ sys('ftruncate', (rt, v) => {
   if (!f) return fail(rt, E.EBADF);
   if (f.of.type !== 'file' || !f.of.canW || n < 0) return fail(rt, E.EINVAL);
   const nd = f.of.node;
-  if (nd.shm || nd.buf) { const b = new Uint8Array(n); if (nd.buf) b.set(nd.buf.subarray(0, n)); nd.buf = b; if (nd.maps) for (const g of nd.maps) if (n <= g.size) { b.set(g.u8.subarray(0, n)); } nd.master = null; }
+  if (nd.shm || nd.buf) CC.setSize(nd, n);
   else { nd.data.length = Math.min(nd.data.length, n); while (nd.data.length < n) nd.data.push(0); }
   return 0;
 });
@@ -346,20 +346,26 @@ function mapSeg(rt, len, seg, name) {
   rt.mmapTop -= pg + 0x1000;
   seg.base = rt.mmapTop; seg.end = seg.base + seg.size;
   rt.segs.push(seg);
-  const o = rt.addStatic({ id: ++rt.objId, kind: 'mmap', base: seg.base, size: seg.size, end: seg.end, seg, st: LIVE, name, hidden: true, shared: seg.shared });
+  const end = seg.node ? Math.min(seg.end, seg.base + pages(seg.node.buf.length)) : seg.end;
+  const o = rt.addStatic({ id: ++rt.objId, kind: 'mmap', base: seg.base, size: seg.size, end, seg, st: LIVE, name, hidden: true, shared: seg.shared });
+  if (seg.node) seg.obj = o;
   return P(seg.base, o);
 }
-function nodeSeg(nd, len, shared) {
-  // plusieurs processus qui projettent le même objet voient la même mémoire (même tampon)
-  const pg = Math.max(4096, Math.ceil(len / 4096) * 4096);
-  if (!nd.master || nd.master.size < pg) {
-    const g = new Seg('mmap', 0, pg); g.init.fill(1);
-    const src = nd.buf || nd.data; for (let i = 0; i < Math.min(src.length, pg); i++) g.u8[i] = src[i];
-    if (nd.master) g.u8.set(nd.master.u8.subarray(0, Math.min(nd.master.size, pg)));
-    nd.master = g;
-    if (shared) { const n = src.length; nd.buf = g.u8.subarray(0, Math.min(n, pg)); }
+// contenu d'un fichier projeté : un seul tampon pour toute sa vie, même si ftruncate change sa taille
+const pages = (n) => Math.ceil(n / 4096) * 4096;
+function bufOf(nd, need) {
+  const src = nd.buf || nd.data || [];
+  if (!nd.master || nd.master.size < need) {
+    const g = new Seg('mmap', 0, Math.max(65536, pages(need), pages(src.length))); g.init.fill(1); g.u8.set(src);
+    nd.master = g; nd.buf = g.u8.subarray(0, src.length);
   }
-  const g = new Seg('mmap', 0, 0); g.size = pg; g.u8 = nd.master.u8; g.init = nd.master.init; g.dv = nd.master.dv; g.prov = NOPROV; g.shared = true; g.key = nd.master; g.valid = Math.ceil((nd.buf || nd.data).length / 4096) * 4096;
+  return nd.master;
+}
+CC.setSize = (nd, n) => { const m = bufOf(nd, n), old = nd.buf.length; if (n < old) m.u8.fill(0, n, old); nd.buf = m.u8.subarray(0, n); };
+// plusieurs processus qui projettent le même objet voient la même mémoire
+function nodeSeg(nd, len) {
+  const m = bufOf(nd, pages(len)), g = new Seg('mmap', 0, 0);
+  g.size = Math.max(4096, pages(len)); g.u8 = m.u8; g.init = m.init; g.dv = m.dv; g.prov = NOPROV; g.shared = true; g.key = m; g.node = nd;
   return g;
 }
 sys('mmap', (rt, v, ctx) => {
@@ -374,9 +380,9 @@ sys('mmap', (rt, v, ctx) => {
     if (f.of.type !== 'file') return bad(E.ENODEV);
     if (!f.of.canR || (shared && (prot & 2) && !f.of.canW)) return bad(E.EACCES);
     const nd = f.of.node;
-    if (shared) seg = nodeSeg(nd, len, true);
+    if (shared) seg = nodeSeg(nd, len);
     else { seg = new Seg('mmap', 0, Math.ceil(len / 4096) * 4096); seg.init.fill(1); const src = nd.buf || nd.data; for (let i = 0; i < Math.min(src.length, seg.size); i++) seg.u8[i] = src[i]; }
-    if (seg.valid !== undefined && seg.valid < seg.size) { if (!seg.valid) rt.k.event('mmapvide', { pid: rt.proc.pid, line: ctx.site.loc.line }); }
+    if (shared && !nd.buf.length) rt.k.event('mmapvide', { pid: rt.proc.pid, line: ctx.site.loc.line });
     seg.file = f.of.path;
   }
   seg.ro = !(prot & 2);
@@ -452,7 +458,7 @@ sys('sem_open', (rt, v, ctx) => {
     nd.buf = new Uint8Array(32); const d = new DataView(nd.buf.buffer); d.setInt32(0, num(v[3]) | 0, true); d.setInt32(8, semMark, true); d.setInt32(12, 1, true); nd.shm = true;
   }
   if (rt.semNames.has(pth) && rt.semNames.get(pth).nd === nd) return rt.semNames.get(pth);
-  const p = mapSeg(rt, 32, nodeSeg(nd, 32, true), 'sémaphore ' + basename(pth).slice(4)); p.nd = nd;
+  const p = mapSeg(rt, 32, nodeSeg(nd, 32), 'sémaphore ' + basename(pth).slice(4)); p.nd = nd;
   rt.semNames.set(pth, p);
   return p;
 });

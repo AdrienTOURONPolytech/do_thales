@@ -489,7 +489,7 @@ class Kernel {
         s.ofd = of; s.path = path;
         if (acc === 2 || (flags & O.NONBLOCK)) { s.ofd = null; of.refs = 0; return this.newFd(p, of, flags & O.CLOEXEC); }
       } else {
-        if ((flags & O.TRUNC) && acc && n.data) { n.data = []; n.mtime = this.time(); }
+        if ((flags & O.TRUNC) && acc && n.data) { if (n.buf) CC.setSize(n, 0); n.data = []; n.mtime = this.time(); }
         const of = new Ofd('file', flags, { node: n, path: l.path });
         return this.newFd(p, of, flags & O.CLOEXEC);
       }
@@ -545,7 +545,7 @@ class Kernel {
       case 'tty': case 'sortie': of.tty.write(b, p, fd); p.out += b.length; return b.length;
       case 'file': {
         const nd = of.node;
-        if (nd.buf) { if (of.flags & O.APPEND) of.pos = nd.buf.length; const c = b.slice(0, Math.max(0, nd.buf.length - of.pos)); nd.buf.set(c, of.pos); of.pos += c.length; return b.length; }
+        if (nd.buf) { if (of.flags & O.APPEND) of.pos = nd.buf.length; if (of.pos + b.length > nd.buf.length) CC.setSize(nd, of.pos + b.length); nd.buf.set(b, of.pos); of.pos += b.length; return b.length; }
         if (of.flags & O.APPEND) of.pos = nd.data.length;
         while (nd.data.length < of.pos) nd.data.push(0);
         for (let i = 0; i < b.length; i++) nd.data[of.pos++] = b[i];
@@ -682,7 +682,7 @@ class Kernel {
     p.trap = { kind: e.kind, info: e.info }; p.events = rt.events;
     if (e.kind === 'steps') { this.internal = { message: 'boucle sans fin', steps: true }; return; }
     if (e.kind === 'abort') { const m = CC.ABORT_MSG[e.info.why]; if (m) this.writeAll(rt, 2, CC.strBytes(m)); }
-    this.terminate(p, { sig: e.kind === 'fpe' ? 8 : e.kind === 'abort' ? 6 : 11, core: true, quick: true });
+    this.terminate(p, { sig: e.kind === 'fpe' ? 8 : e.kind === 'abort' ? 6 : e.kind === 'bus' ? 7 : 11, core: true, quick: true });
   }
 
   /* ---------- commandes simulées (générateurs JavaScript) ---------- */
