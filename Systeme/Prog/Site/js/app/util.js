@@ -34,8 +34,9 @@ UI.clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return
 
 /* ---------- coloration syntaxique du C ---------- */
 const KW = new Set(('auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Bool _Noreturn bool true false NULL').split(' '));
-const TYPES = new Set('char double float int long short signed unsigned void _Bool bool size_t ssize_t FILE uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t time_t ptrdiff_t'.split(' '));
-const CONST = new Set('NULL EOF EXIT_SUCCESS EXIT_FAILURE true false stdin stdout stderr RAND_MAX INT_MAX INT_MIN UINT_MAX CHAR_MAX LONG_MAX M_PI SEEK_SET SEEK_END SEEK_CUR'.split(' '));
+const TYPES = new Set('char double float int long short signed unsigned void _Bool bool size_t ssize_t FILE uint8_t uint16_t uint32_t uint64_t int8_t int16_t int32_t int64_t time_t ptrdiff_t pid_t mode_t off_t sigset_t siginfo_t sem_t mqd_t pthread_t pthread_attr_t pthread_mutex_t pthread_mutexattr_t pthread_cond_t pthread_barrier_t uid_t'.split(' '));
+const CONST = new Set('NULL EOF EXIT_SUCCESS EXIT_FAILURE true false stdin stdout stderr RAND_MAX INT_MAX INT_MIN UINT_MAX CHAR_MAX LONG_MAX M_PI SEEK_SET SEEK_END SEEK_CUR errno STDIN_FILENO STDOUT_FILENO STDERR_FILENO WNOHANG WUNTRACED WCONTINUED MAP_SHARED MAP_PRIVATE MAP_ANONYMOUS MAP_FAILED PROT_READ PROT_WRITE PROT_EXEC'.split(' '));
+const isConst = (w) => CONST.has(w) || /^(SIG[A-Z0-9_]{2,}|O_[A-Z]+|F_[A-Z]+|E[A-Z]{3,}|SA_[A-Z]+|S_I[A-Z]+|PTHREAD_[A-Z_]+|SEM_FAILED)$/.test(w);
 /* coloration d'un Makefile : cibles, variables, commentaires ; les tabulations sont rendues visibles */
 UI.highlightMake = function (src) {
   const esc = UI.esc;
@@ -98,7 +99,7 @@ UI.highlightC = function (src) {
       let k = j; while (k < n && (src[k] === ' ' || src[k] === '\t')) k++;
       if (TYPES.has(w)) out += span('type', w);
       else if (KW.has(w)) out += span('kw', w);
-      else if (CONST.has(w)) out += span('const', w);
+      else if (isConst(w)) out += span('const', w);
       else if (src[k] === '(') out += span('fn', w);
       else out += span('id', w);
       i = j; continue;
@@ -197,6 +198,8 @@ UI.icon = function (name) {
     bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
     spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
     terminal: 'M4 17l6-6-6-6M12 19h8',
+    list: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
+    tree: 'M12 4v5M6 20v-5h12v5M12 9v6M12 3m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 20m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0M18 20m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
     memory: 'M4 6h16v12H4zM8 6v12M12 6v12M16 6v12',
     reset: 'M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5',
     next: 'M5 12h14M13 6l6 6-6 6',
@@ -216,15 +219,10 @@ UI.icon = function (name) {
 };
 
 /* comparaison tolérante d'une sortie (espaces en fin de ligne, dernière ligne vide) */
-// sortie attendue d'un test calculée en exécutant la solution (pour les longues sorties, ex. un plateau de jeu)
+// sortie attendue d'un test calculée en exécutant la solution
 UI.solutionOutput = (ex, t) => {
-  if (!ex._solProg) {
-    const b = G.CC.build([{ name: ex.file || 'main.c', src: ex.solution }], { lm: true });
-    ex._solProg = b.ok ? b.prog : null;
-  }
-  if (!ex._solProg) return '';
-  const r = G.CC.run(ex._solProg, { valgrind: !!(t.mem || (ex.mem && t.mem !== false)), failAlloc: t.failAlloc, stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + (ex.file || 'main.c').replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
-  return r.stdout;
+  if (!ex._solProg) { const b = G.CC.build([{ name: ex.file || 'main.c', src: ex.solution }], { lm: true }); ex._solProg = b.ok ? b.prog : null; }
+  return ex._solProg ? UI.runTest(ex, ex._solProg, t, (t.scheds || ex.scheds || ['pere'])[0]).stdout : '';
 };
 UI.normOut = (s) => String(s).replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
 

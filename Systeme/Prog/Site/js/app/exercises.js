@@ -1,39 +1,36 @@
 /* Révisions Prog Système : les différents types d'exercices.
    lesson (leçon + code annoté mot par mot), qcm, predict (prédire la sortie), lines (écrire ligne par ligne),
-   code (programme complet testé, ou chasse au bug), shell (terminal : gcc, ./a.out, echo $?). */
+   code (programme complet testé, ou chasse au bug), shell (terminal : ps, kill, pstree…), gantt (ordonnancement à la main). */
 (function (G) {
 'use strict';
 const UI = G.UI, CC = G.CC;
 const h = UI.h;
 const Store = () => UI.Store;
 
-/* ---------- espace de travail : éditeur + terminal + mémoire ---------- */
+/* ---------- espace de travail : éditeur + terminaux + processus ---------- */
 class Workspace {
-  // opts : {file, code, onChange(texte, fichier), paper, runCmd, extraFiles, showMemory, onEvent, files: [fichiers modifiables]}
+  // opts : {file, code, onChange(texte, fichier), paper, runCmd, extraFiles, files: [fichiers modifiables], terms: [noms des terminaux], onEvent, tests, args, stdin, sched}
   constructor(opts) {
     this.o = opts || {};
     this.file = this.o.file || 'main.c';
-    this.fs = this.o.fs || new Map();
+    this.world = new UI.World({ sched: this.o.sched });
+    this.fs = this.world.dir;
     this.marksBy = {};
-    if (this.o.extraFiles) for (const [n, t] of Object.entries(this.o.extraFiles)) this.fs.set(n, { text: t });
-    this.ed = new UI.Editor({ value: this.o.code || '', paper: this.o.paper, minLines: 8, mode: UI.editorMode(this.file), onChange: (v) => { this.fs.set(this.file, { text: v, mtime: UI.fsTick() }); if (this.o.onChange) this.o.onChange(v, this.file); }, onRun: () => this.run() });
-    const cur = this.fs.get(this.file);
-    if (!cur || cur.text !== this.ed.value) this.fs.set(this.file, { text: this.ed.value, mtime: cur ? UI.fsTick() : 0 });
-    this.shell = new UI.Shell({ fs: this.fs, trace: true, onEvent: (ev) => this.onShell(ev) });
-    this.mem = new UI.MemView();
+    for (const [n, t] of Object.entries(this.o.extraFiles || {})) this.fs.put(n, { text: t });
+    this.ed = new UI.Editor({ value: this.o.code || '', paper: this.o.paper, minLines: 8, mode: UI.editorMode(this.file), onChange: (v) => { this.fs.put(this.file, { text: v }); if (this.o.onChange) this.o.onChange(v, this.file); }, onRun: () => this.run() });
+    if (!this.o.noFile) this.fs.put(this.file, { text: this.ed.value });
+    this.terms = [];
     this.tabs = {};
-    const tabBar = h('div.ws-tabs');
-    const panes = h('div.ws-panes');
-    const mk = (id, label, icon, el) => {
-      const b = h('button.ws-tab', { onclick: () => this.tab(id) }, UI.icon(icon), label);
-      tabBar.appendChild(b);
-      const p = h('div.ws-pane', el);
-      panes.appendChild(p);
-      this.tabs[id] = { b, p };
-    };
-    mk('term', 'Terminal', 'terminal', this.shell.el);
-    if (this.o.showMemory !== false) mk('mem', 'Mémoire pas à pas', 'memory', this.mem.el);
-    if (this.o.tests) { this.testsEl = h('div.ws-tests', h('p.mv-empty', 'Clique sur « Vérifier » pour lancer les tests.')); mk('tests', 'Tests', 'check', this.testsEl); }
+    this.tabBar = h('div.ws-tabs');
+    this.panes = h('div.ws-panes');
+    this.addBtn = h('button.ws-tab.ws-add', { title: 'Ouvrir un autre terminal (sur la même machine)', 'aria-label': 'Ouvrir un autre terminal', onclick: () => { this.tab(this.addTerm()); } }, '+');
+    this.tabBar.appendChild(this.addBtn);
+    for (const n of this.o.terms || ['Terminal']) this.addTerm(n);
+    this.tree = new UI.ProcTree(this.world);
+    this.mk('procs', 'Processus', 'tree', this.tree.el);
+    this.steps = new UI.ProcView({ get: () => this.source() });
+    if (this.o.showSteps !== false) this.mk('steps', 'Pas à pas', 'step', this.steps.el);
+    if (this.o.tests) { this.testsEl = h('div.ws-tests', h('p.mv-empty', 'Clique sur « Vérifier » pour lancer les tests.')); this.mk('tests', 'Tests', 'check', this.testsEl); }
     this.runBtn = h('button.btn.btn-primary', { onclick: () => this.run(), title: 'Compiler puis exécuter (Ctrl+Entrée)' }, UI.icon('play'), 'Exécuter');
     this.actions = h('div.ws-actions', this.runBtn);
     // plusieurs fichiers modifiables : un onglet par fichier
@@ -41,14 +38,39 @@ class Workspace {
     const names = this.o.files && this.o.files.length > 1 ? this.o.files : null;
     const fileBar = names ? h('div.ws-files', names.map((n) => (this.ftabs[n] = h('button.ws-ftab' + (n === this.file ? '.on' : ''), { onclick: () => this.open(n), title: 'Ouvrir ' + n }, n)))) : h('span.ws-file', this.file);
     this.edHead = h('div.ws-edhead', fileBar, this.actions);
-    this.el = h('div.workspace', h('div.ws-editor', this.edHead, this.ed.el), h('div.ws-bottom', tabBar, panes));
-    this.tab('term');
-    this.mem.render();
-    this.el.addEventListener('keydown', (e) => { if (this.cur === 'mem' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT') this.mem.key(e); });
+    this.el = h('div.workspace', h('div.ws-editor', this.edHead, this.ed.el), h('div.ws-bottom', this.tabBar, this.panes));
+    this.tab(this.terms[0].id);
+    this.world.on((ev) => this.onWorld(ev));
+    this.el.addEventListener('keydown', (e) => { if (this.cur === 'steps' && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) this.steps.key(e); });
+    this.world.o_detached = () => !this.el.isConnected;
+    // la machine reprend quand on revient sur la page
+    this.el.addEventListener('pointerdown', () => { if (!this.world.timer && this.world.user().length) this.world.start(); });
   }
+  mk(id, label, icon, el) {
+    const b = h('button.ws-tab', { onclick: () => this.tab(id) }, UI.icon(icon), label);
+    const p = h('div.ws-pane', el);
+    if (id.startsWith('term')) this.tabBar.insertBefore(b, this.addBtn); else this.tabBar.appendChild(b);
+    this.panes.appendChild(p);
+    this.tabs[id] = { b, p };
+  }
+  addTerm(name) {
+    const n = this.terms.length + 1, id = 'term' + n;
+    const sh = new UI.Shell(this.world, {});
+    if (n === 2 && !name && this.tabs.term1) this.tabs.term1.b.lastChild.textContent = 'Terminal 1';
+    sh.name = name || 'Terminal ' + n;
+    this.terms.push({ id, sh, name: sh.name });
+    this.mk(id, sh.name, 'terminal', sh.el);
+    p2hide(this.tabs[id]);
+    return id;
+  }
+  get shell() { const t = this.terms.find((x) => x.id === this.curTerm) || this.terms[0]; return t.sh; }
   tab(id) {
+    if (id === 'term') id = this.curTerm || 'term1';
     this.cur = id;
+    if (id.startsWith('term')) this.curTerm = id;
     for (const [k, t] of Object.entries(this.tabs)) { t.b.classList.toggle('on', k === id); t.p.style.display = k === id ? '' : 'none'; }
+    if (id === 'procs') this.tree.render();
+    if (id.startsWith('term')) this.shell.scroll();
   }
   // affiche un autre fichier dans l'éditeur
   open(name) {
@@ -60,16 +82,27 @@ class Workspace {
     this.ed.mark(this.marksBy[name] || []);
     for (const [n, b] of Object.entries(this.ftabs)) b.classList.toggle('on', n === name);
   }
+  // tous les fichiers modifiables
+  get codes() { const r = {}; for (const n of this.o.files || [this.file]) { const x = this.fs.get(n); r[n] = n === this.file ? this.ed.value : (x && x.text) || ''; } return r; }
   get code() { return this.ed.value; }
-  set code(v) { this.ed.value = v; this.fs.set(this.file, { text: v }); }
-  run() {
-    if (this.shell.prog) this.shell.interrupt();
-    this.fs.set(this.file, { text: this.ed.value });
-    const out = this.file.replace(/\.c$/, '');
-    this.tab('term');
-    this.shell.exec(this.o.runCmd || `gcc -Wall -Wextra ${this.file} -o ${out} -lm && ./${out}`);
+  set code(v) { this.ed.value = v; this.fs.put(this.file, { text: v }); }
+  source() {
+    const files = [{ name: this.file, src: this.ed.value }];
+    for (const [n, x] of this.fs) if (/\.h$/.test(n) && x.text != null && n !== this.file) files.push({ name: n, src: x.text });
+    return { files, src: this.ed.value, args: this.o.args || [], stdin: this.o.stdin || '' };
   }
-  onShell(ev) {
+  run() {
+    this.fs.put(this.file, { text: this.ed.value });
+    const out = this.file.replace(/\.c$/, '');
+    // deux programmes (alice.c, bob.c) : chacun dans son terminal
+    const i = this.o.files && this.o.files.length > 1 && this.o.terms && this.o.terms.length === this.o.files.length ? this.o.files.indexOf(this.file) : -1;
+    this.tab(i >= 0 ? this.terms[i].id : 'term');
+    this.shell.restart(typeof this.o.runCmd === 'function' ? this.o.runCmd(this.file) : this.o.runCmd || `gcc -Wall ${this.file} -o ${out} && ./${out}`);
+    this.shell.input.focus({ preventScroll: true });
+  }
+  onWorld(ev) {
+    if (ev.type === 'tick') { if (this.cur === 'procs' && Date.now() - (this.treeT || 0) > 250) { this.treeT = Date.now(); this.tree.render(); } return; }
+    if (ev.type === 'interne') this.shell.print('Erreur interne du simulateur : ' + ev.message + ' (ce n\'est pas ta faute).\n', 'term-err');
     if (ev.type === 'gcc') {
       // repères d'erreurs dans la marge, fichier par fichier
       const by = {};
@@ -83,13 +116,10 @@ class Workspace {
         b.classList.toggle('has-warn', !m.some((x) => x[1] === 'error') && m.some((x) => x[1] === 'warning'));
       }
     }
-    if (ev.type === 'run' && ev.result) {
-      this.lastRun = ev.result;
-      this.mem.show(ev.result, this.fs.get(this.file) ? this.fs.get(this.file).text : '');
-    }
     if (this.o.onEvent) this.o.onEvent(ev);
   }
 }
+const p2hide = (t) => { t.p.style.display = 'none'; };
 UI.Workspace = Workspace;
 
 /* ---------- demander à Claude (en dernier recours, après les indices) ---------- */
@@ -99,7 +129,8 @@ UI.claudeHelp = async function (box, ctx) {
   if (!sample) { box.appendChild(h('p.muted', 'L\'aide de Claude n\'est disponible que dans la version du site ouverte sur claude.ai.')); return; }
   const out = h('div.claude-answer', h('p.muted', 'Claude réfléchit…'));
   box.appendChild(out);
-  const prompt = `Tu es un tuteur de programmation C, patient et précis, pour un étudiant francophone de licence qui révise un examen sur papier (cours de C de 3e année : gcc, types, pointeurs, tableaux, chaînes, malloc, structures, fichiers, Makefile).
+  const prompt = `Tu es un tuteur de programmation système en C sous Linux, patient et précis, pour un étudiant francophone de 3e année d'école d'ingénieurs qui révise un examen sur papier (processus, fork, wait, exec, signaux, tubes, tubes nommés, mémoire partagée, sémaphores, threads).
+Le style attendu est celui du corrigé de son prof : if (fork() == 0) { … }, wait(NULL) dans le père, perror juste après l'exec, sigaction plutôt que signal, fermeture des extrémités inutiles des tubes ; il faut éviter les processus zombies et orphelins.
 Tutoie l'étudiant. Réponds en français, en 200 mots maximum, en texte simple (tu peux utiliser **gras** et \`code\`).
 Règle importante : NE DONNE PAS la solution complète ni le programme corrigé en entier. Explique ce qui ne va pas, pourquoi, et donne un indice concret pour la prochaine étape (au plus une ou deux lignes de code d'exemple). Si le code est correct, dis-le et explique pourquoi.
 
@@ -289,24 +320,28 @@ R.predict = function (ex, done) {
   const el = h('div.ex-predict');
   el.appendChild(h('div.md', { html: UI.md(ex.q || 'Qu\'affiche ce programme ? Écris exactement ce qui apparaît dans le terminal.') }));
   el.appendChild(UI.codeView(ex.code));
+  if (ex.args) el.appendChild(h('p.muted', 'Lancé avec : ', h('code', './a.out ' + ex.args.join(' '))));
+  if (ex.unordered) el.appendChild(h('p.muted', 'Plusieurs ordres sont possibles : donne toutes les lignes, dans l\'ordre que tu veux.'));
   if (ex.stdin) el.appendChild(h('p.muted', 'L\'utilisateur tape au clavier : ', h('code', ex.stdin.replace(/\n/g, '⏎ '))));
   const ta = h('textarea.predict-in', { rows: Math.max(3, (ex.rows || 4)), spellcheck: 'false', placeholder: 'Ce qui s\'affiche, ligne par ligne…' });
   el.appendChild(ta);
   const fb = h('div.ex-feedback');
-  const mem = new UI.MemView();
+  const mem = new UI.ProcView({});
   const check = () => {
     UI.clear(fb);
-    const r = CC.exec([{ name: 'main.c', src: ex.code }], { stdin: ex.stdin || '', stdinClosed: true, seed: 7, trace: true, echoInput: false, Wall: true });
+    const { r, truth } = UI.predictOut(ex);
     if (!r.run) { fb.appendChild(h('pre.code.plain', r.build.text)); return; }
-    let truth = r.run.stdout;
-    if (r.run.shell) truth += (truth && !truth.endsWith('\n') ? '\n' : '') + r.run.shell;
-    const want = UI.normOut(truth), got = UI.normOut(ta.value);
+    // ordre : ex.unordered = toutes les lignes, dans n'importe quel ordre ; ex.accept = autres sorties possibles
+    const sortL = (t) => (ex.unordered ? t.split('\n').sort().join('\n') : t);
+    const got = sortL(UI.normOut(ta.value));
+    let want = sortL(UI.normOut(truth));
+    for (const a of ex.accept || []) if (sortL(UI.normOut(a)) === got) want = got;
     const ok = want === got;
     const wl = want.split('\n'), gl = got.split('\n');
     let same = 0;
     for (let i = 0; i < wl.length; i++) if (wl[i] === gl[i]) same++;
     const score = ok ? 1 : same / Math.max(wl.length, gl.length) * 0.5;
-    fb.appendChild(h('div.fb-' + (ok ? 'ok' : 'ko'), ok ? 'Exact ! C\'est bien ce que le programme affiche.' : 'Ce n\'est pas exactement ça. Compare ligne par ligne :'));
+    fb.appendChild(h('div.fb-' + (ok ? 'ok' : 'ko'), ok ? (ex.unordered ? 'Exact ! (L\'ordre des lignes peut changer d\'une exécution à l\'autre.)' : 'Exact ! C\'est bien ce que le programme affiche.') : 'Ce n\'est pas exactement ça. Compare ligne par ligne :'));
     if (!ok) {
       const cmp = h('div.cmp');
       for (let i = 0; i < Math.max(wl.length, gl.length); i++) {
@@ -316,8 +351,9 @@ R.predict = function (ex, done) {
       fb.appendChild(cmp);
     }
     if (ex.expl) fb.appendChild(h('div.md', { html: UI.md(ex.expl) }));
-    fb.appendChild(h('details.mem-details', h('summary', 'Voir l\'exécution instruction par instruction (mémoire)'), mem.el));
-    mem.show(r.run, ex.code);
+    fb.appendChild(h('details.mem-details', h('summary', 'Voir l\'exécution instruction par instruction, processus par processus'), mem.el));
+    mem.sched = ex.sched || 'pere';
+    mem.play(r.build.prog, { stdin: ex.stdin || '', args: ex.args || [], sched: ex.sched }, ex.code);
     Store().record(ex.id, score, ex.skills || [], { kind: 'predict' });
     fb.appendChild(h('div.ex-foot', h('button.btn', { onclick: () => done(false, true) }, UI.icon('reset'), 'Recommencer'),
       UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.code) }, UI.icon('code'), 'Modifier ce code') : '',
@@ -373,7 +409,7 @@ R.lines = function (ex, done) {
       if (ex.final) area.appendChild(h('div.md', { html: UI.md(ex.final) }));
       if (ex.runnable !== false) {
         const prog = (ex.pre || '') + lines.join('\n') + '\n' + (ex.post || '');
-        const r = CC.exec([{ name: 'main.c', src: prog }], { stdin: ex.stdin || '', stdinClosed: true, seed: 3, echoInput: true, Wall: true });
+        const r = CC.exec([{ name: 'main.c', src: prog }], { stdin: ex.stdin || '', stdinClosed: true, seed: 3, echoInput: true, Wall: true, args: ex.args || [], until: ex.until });
         if (r.run) area.appendChild(h('div.md', h('p', 'Et voici ce qu\'il affiche quand on le compile et qu\'on l\'exécute :'), h('pre.code.plain.term', (r.run.terminal || '') + (r.run.shell ? r.run.shell + '\n' : ''))));
       }
       area.appendChild(h('div.ex-foot', h('button.btn', { onclick: () => done(false, true) }, UI.icon('reset'), 'Recommencer'), h('button.btn.btn-primary', { onclick: () => done(true) }, 'Continuer', UI.icon('next'))));
@@ -427,54 +463,138 @@ R.lines = function (ex, done) {
   return el;
 };
 
-/* correction d'un exercice de code : compile le code avec les fichiers fournis, lance les tests,
-   vérifie les exigences (ex.must) et les avertissements (ex.noWarnings) */
+/* sortie réelle d'un exercice « prédire » (le terminal, avec « Erreur de segmentation » etc.) */
+UI.predictOut = function (ex) {
+  const r = CC.exec([{ name: 'main.c', src: ex.code }], { stdin: ex.stdin || '', stdinClosed: true, seed: 7, echoInput: false, Wall: true, args: ex.args || [], sched: ex.sched, until: ex.until });
+  if (!r.run) return { r, truth: '' };
+  let truth = ex.withErr ? r.run.terminal : r.run.stdout;
+  if (r.run.shell) truth += (truth && !truth.endsWith('\n') ? '\n' : '') + r.run.shell;
+  return { r, truth };
+};
+
+/* lance un test. t : {args, stdin, files, until (s simulées : programme sans fin), at: [[s, 'SIGUSR1' | f]], peers: [{name, src, stdin, delay}], sched} */
+const peerProgs = new Map();
+UI.runTest = function (ex, prog, t, sched) {
+  const peers = (t.peers || []).map((q) => { if (!peerProgs.has(q.src)) { const b = CC.build([{ name: q.name.replace(/^.*\//, '') + '.c', src: q.src }], {}); if (!b.ok) console.error(b.text); peerProgs.set(q.src, b.prog); } return Object.assign({}, q, { prog: peerProgs.get(q.src) }); });
+  const at = (t.at || []).map(([s, a]) => [s, typeof a === 'function' ? a : (k, p) => k.kill(k.term, p.pid, CC.SIGNUM[a])]);
+  return CC.run(prog, { stdin: t.stdin || '', stdinClosed: t.stdinOpen !== true, args: t.args || [], progName: './' + (ex.file || 'main.c').replace(/\.c$/, ''), seed: t.seed || 11, echoInput: false, sched, until: t.until, at, peers, maxProcs: t.maxProcs, maxOut: t.maxOut,
+    maxSteps: t.maxSteps || 1.5e6, maxMs: 3000, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
+};
+const usesFork = (code) => /\b(fork|pthread_create)\s*\(/.test(code);
+const sortLines = (s) => s.split('\n').sort().join('\n');
+// propreté : ni zombie, ni orphelin, ni blocage (sauf demande contraire)
+UI.procIssues = function (ex, t, r) {
+  const l = [], clean = t.clean !== undefined ? t.clean : ex.clean !== false;
+  if (r.signal && t.sig !== r.signal.sig) l.push(`Le programme est tué par ${r.signal.sig} (${r.signal.shell}).`);
+  if (r.deadlock && !t.endless) l.push('Blocage : plus aucun processus n\'avance. ' + r.blocked.slice(0, 3).map((b) => `${b.main ? 'Le père' : 'Un fils'} (ligne ${b.waits[0] ? b.waits[0].line : '?'}) : ${b.waits[0] ? b.waits[0].desc : ''}.`).join(' '));
+  else if (r.timeout && !t.endless) l.push(r.outputLimit ? 'Le programme affiche sans s\'arrêter : boucle infinie.' : 'Le programme ne se termine pas : boucle infinie ?');
+  else if (r.why === 'time' && t.until && !t.endless) l.push('Le programme ne se termine pas.');
+  if (clean && !t.until) {
+    if (r.orphans.length) l.push(`${r.orphans.length} processus orphelin${r.orphans.length > 1 ? 's' : ''} : le père se termine avant son fils. Il manque un wait().`);
+    const never = r.zombies.filter((q) => !r.orphans.includes(q));
+    if (never.length) l.push(`${never.length} processus zombie${never.length > 1 ? 's' : ''} : un fils terminé que son père n'a pas attendu (il faut un wait() par fils).`);
+  }
+  return l;
+};
+/* correction d'un exercice de code : compile le code avec les fichiers fournis, lance les tests (avec plusieurs
+   ordonnancements s'il y a des fork), vérifie les exigences (ex.must) et les avertissements (ex.noWarnings).
+   Un test : ce que UI.runTest accepte, plus {out | outRe | outSol, unordered, code, sig, check(r) → true ou message} */
 function gradeExercise(ex, code) {
+  if (ex.multi) return gradeMulti(ex, code);
   const file = ex.file || 'main.c';
-  // les autres fichiers .c / .h fournis (main.c, module.h…) font partie du programme
-  const files = [{ name: file, src: code }].concat(Object.entries(ex.files || {}).filter(([n]) => /\.[ch]$/.test(n) && n !== file).map(([name, src]) => ({ name, src })));
-  const b = CC.build(files, { Wall: true, Wextra: true, lm: true });
+  const files = [{ name: file, src: code }].concat(Object.entries(ex.files || {}).filter(([n]) => /\.[ch]$/.test(n) && n !== file && ex.link).map(([name, src]) => ({ name, src })));
+  const b = CC.build(files, { Wall: true, Wextra: false, lm: true });
   const res = [];
   if (!b.ok) return { b, res, pass: 0, total: (ex.tests || []).length, reqFails: [], warns: [], allOk: false };
   const warns = b.diags.filter((d) => d.sev === 'warning');
   let pass = 0;
   const tests = (ex.tests || []).map((t) => t.outSol ? Object.assign({}, t, { out: UI.solutionOutput(ex, t) }) : t);
   for (const t of tests) {
-    const vg = t.mem || (ex.mem && t.mem !== false);
-    const r = CC.run(b.prog, { valgrind: !!vg, failAlloc: t.failAlloc, stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './' + file.replace(/\.c$/, ''), seed: 11, echoInput: false, tty: false, maxSteps: 3e6, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
-    const got = r.stdout;
-    let ok;
-    if (t.out !== undefined) ok = UI.normOut(got) === UI.normOut(t.out);
-    else if (t.outRe) ok = new RegExp(t.outRe).test(got);
-    else ok = true;
-    if (t.code !== undefined && r.exitCode !== t.code) ok = false;
-    if (r.signal || r.timeout) ok = false;
-    const mem = vg ? UI.Valgrind.testReport(r, b.prog) : null;
-    if (mem && !mem.ok) ok = false;
+    const scheds = t.scheds || ex.scheds || (usesFork(code) ? ['pere', 'fils', 'hasard'] : ['pere']);
+    let r = null, ok = true, issues = [], got = '';
+    for (const sc of scheds) {
+      r = UI.runTest(ex, b.prog, t, sc);
+      got = r.stdout;
+      issues = UI.procIssues(ex, t, r);
+      const un = t.unordered !== undefined ? t.unordered : ex.unordered;
+      const nm = (s) => (un ? sortLines(UI.normOut(s)) : UI.normOut(s));
+      if (t.out !== undefined && nm(got) !== nm(t.out)) ok = false;
+      if (t.outRe && !new RegExp(t.outRe).test(got)) ok = false;
+      if (t.code !== undefined && r.exitCode !== t.code) { ok = false; issues.push(`Code de retour obtenu : ${r.exitCode}, attendu : ${t.code}.`); }
+      if (t.sig && !(r.signal && r.signal.sig === t.sig)) { ok = false; issues.push(`Le programme devait être tué par ${t.sig}.`); }
+      if (r.internal) { ok = false; issues.push('Erreur interne du simulateur : ' + r.internal); }
+      if (t.check) { let c; try { c = t.check(r, code); } catch (e) { c = 'Vérification impossible : ' + e.message; } if (c !== true) { ok = false; issues.push(c || 'Le comportement n\'est pas celui demandé.'); } }
+      if (issues.length) ok = false;
+      if (!ok) { r.schedName = sc; break; }
+    }
     if (ok) pass++;
-    res.push({ t, r, ok, got, mem });
+    res.push({ t, r, ok, got, issues });
   }
-  // exigences sur le code (ex. utiliser une fonction)
-  const reqFails = [];
-  for (const m of ex.must || []) if (!new RegExp(m[0], 'm').test(code)) reqFails.push(m[1]);
+  // exigences sur le code (ex. utiliser une fonction) : [regexp, message] ; regexp précédée de « ! » : interdit
+  const reqFails = [], bare = code.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+  for (const m of ex.must || []) { const no = m[0][0] === '!'; if (new RegExp(no ? m[0].slice(1) : m[0], 'm').test(bare) === no) reqFails.push(m[1]); }
   const total = tests.length;
   const allOk = pass === total && !reqFails.length && !(ex.noWarnings && warns.length);
   return { b, res, pass, total, reqFails, warns, allOk };
 }
+/* exercice en plusieurs programmes (ex.multi : ['alice.c', 'bob.c']) : code = {fichier: texte}. Chaque programme a son terminal.
+   Un test : {main: 'alice.c', args, stdin, peers: [{file: 'bob.c', stdin, delay}], out, outRe, peerOut: {'bob.c': …}, peerRe, until, check} */
+function gradeMulti(ex, codes) {
+  const progs = {}, res = [], reqFails = [];
+  let warns = [], text = '', ok = true;
+  for (const f of ex.multi) {
+    const b = CC.build([{ name: f, src: codes[f] || '' }], { Wall: true });
+    if (b.text) text += b.text + '\n';
+    if (!b.ok) ok = false; else { progs[f] = b.prog; warns = warns.concat(b.diags.filter((d) => d.sev === 'warning')); }
+  }
+  const b = { ok, text };
+  if (!ok) return { b, res, pass: 0, total: ex.tests.length, reqFails, warns: [], allOk: false };
+  const nm = (f) => './' + f.replace(/\.c$/, '');
+  for (const t of ex.tests) {
+    const main = t.main || ex.multi[0], issues = [];
+    const at = (t.at || []).map(([s, a]) => [s, typeof a === 'function' ? a : (k, p) => k.kill(k.term, p.pid, CC.SIGNUM[a])]);
+    const r = CC.run(progs[main], { progName: nm(main), args: t.args || [], stdin: t.stdin || '', stdinClosed: t.stdinOpen !== true, seed: 11, echoInput: false, sched: 'hasard', until: t.until, at, maxSteps: 2e6, maxMs: 4000,
+      peers: (t.peers || []).map((q) => Object.assign({}, q, { name: nm(q.file), prog: progs[q.file], stdinClosed: q.stdinOpen !== true })) });
+    let good = true;
+    const bad = (m) => { good = false; if (m) issues.push(m); };
+    if (r.internal) bad('Erreur interne du simulateur : ' + r.internal);
+    if (t.endless ? false : r.deadlock || (r.why === 'time' && t.until)) bad('Blocage : ' + (r.blocked.slice(0, 3).map((x) => `${x.comm || 'un processus'} (ligne ${x.waits[0] ? x.waits[0].line : '?'}) : ${x.waits[0] ? x.waits[0].desc : ''}`).join(' ; ') || 'un des programmes ne se termine pas') + '.');
+    else if (r.timeout) bad(r.outputLimit ? 'Un programme affiche sans s\'arrêter.' : 'Un programme ne se termine pas : boucle infinie ?');
+    if (r.signal && !t.sig) bad(`${nm(main)} est tué par ${r.signal.sig}.`);
+    const outs = { [main]: r.stdout };
+    for (const q of r.peers) outs[q.name.slice(2) + '.c'] = q.stdout;
+    if (t.out !== undefined && UI.normOut(r.stdout) !== UI.normOut(t.out)) bad();
+    if (t.outRe && !new RegExp(t.outRe).test(r.stdout)) bad();
+    for (const [f, o] of Object.entries(t.peerOut || {})) if (UI.normOut(outs[f] || '') !== UI.normOut(o)) bad(`${nm(f)} n'affiche pas ce qui est attendu.`);
+    if (t.check) { let c; try { c = t.check(r, codes, outs); } catch (e) { c = 'Vérification impossible : ' + e.message; } if (c !== true) bad(c || 'Le comportement n\'est pas celui demandé.'); }
+    res.push({ t, r, ok: good, got: r.stdout, issues });
+  }
+  const bare = ex.multi.map((f) => codes[f] || '').join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+  for (const m of ex.must || []) { const no = m[0][0] === '!'; if (new RegExp(no ? m[0].slice(1) : m[0], 'm').test(bare) === no) reqFails.push(m[1]); }
+  const pass = res.filter((x) => x.ok).length, total = ex.tests.length;
+  return { b, res, pass, total, reqFails, warns, allOk: pass === total && !reqFails.length && !(ex.noWarnings && warns.length) };
+}
+const SCHED_FR = { pere: 'le père passe d\'abord après le fork', fils: 'le fils passe d\'abord après le fork', hasard: 'ordre d\'exécution au hasard' };
 UI.gradeExercise = gradeExercise;
 
 /* programme complet (ou chasse au bug) vérifié par des tests */
 R.code = function (ex, done, ctx) {
   const st = Store().state.ex[ex.id];
-  const saved = st && st.code;
+  const multi = ex.multi;
+  const start = (n) => (multi ? (ex.starter || {})[n] || '' : ex.starter || '');
+  const saved = multi ? (st && st.files && st.files[multi[0]]) : st && st.code;
   const el = h('div.ex-code');
   const left = h('div.ex-statement', h('div.md', { html: UI.md(ex.q) }));
   if (ex.example) left.appendChild(h('div.md', { html: UI.md('**Exemple d\'exécution :**\n```term\n' + ex.example + '\n```') }));
-  const file = ex.file || 'main.c';
+  const file = multi ? multi[0] : ex.file || 'main.c';
   // ex.run : commande d'exécution (ex. « ./main kayak » ou « ./main < mots.txt »), après la compilation
   // ex.runCmd : commande complète (projet en plusieurs fichiers : « gcc main.c stats.c -o notes && ./notes »)
-  const runCmd = ex.runCmd || (ex.run ? `gcc -Wall -Wextra ${file} -o ${file.replace(/\.c$/, '')} -lm && ${ex.run}` : undefined);
-  const ws = new Workspace({ file, code: saved != null ? saved : (ex.starter || ''), tests: true, extraFiles: ex.files, runCmd, onChange: (v) => Store().saveCode(ex.id, v), paper: ctx && ctx.paper });
+  const runCmd = ex.runCmd || (ex.run ? `gcc -Wall ${file} -o ${file.replace(/\.c$/, '')} && ${ex.run}` : undefined);
+  const extra = Object.assign({}, ex.files);
+  if (multi) for (const n of multi) extra[n] = st && st.files && st.files[n] != null ? st.files[n] : start(n);
+  const ws = new Workspace({ file, files: multi, code: saved != null ? saved : start(file), tests: true, extraFiles: extra, runCmd, terms: ex.terms || (multi && multi.map((n) => n[0].toUpperCase() + n.slice(1).replace(/\.c$/, ''))), args: (ex.run || '').trim().split(/\s+/).slice(1).filter((x) => !/^[<>|&]/.test(x)), stdin: ex.stdin, showSteps: !multi, onChange: (v, n) => { if (multi) Store().saveFile(ex.id, n, v); else Store().saveCode(ex.id, v); }, paper: ctx && ctx.paper });
+  const myCode = () => (multi ? ws.codes : ws.code), codeText = () => (multi ? Object.entries(ws.codes).map(([n, c]) => `/* ===== ${n} ===== */\n${c}`).join('\n') : ws.code);
+  const solView = () => (multi ? multi.map((n) => h('div', h('div.test-l', n), UI.codeView(ex.solution[n]))) : [UI.codeView(ex.solution)]);
   if (ex.run || ex.runCmd) ws.runBtn.title = 'Compiler puis lancer : ' + (ex.runCmd || ex.run) + ' (Ctrl+Entrée)';
   // mode papier : pas de couleurs, et pas d'exécution ni de mémoire avant d'avoir rendu sa copie (comme à l'examen)
   const paper = !!(ctx && ctx.paper);
@@ -483,7 +603,7 @@ R.code = function (ex, done, ctx) {
   const checkBtn = h('button.btn.btn-primary', { onclick: () => check() }, UI.icon('check'), checkLabel);
   if (paper) {
     ws.runBtn.style.display = 'none';
-    if (ws.tabs.mem) ws.tabs.mem.b.style.display = 'none';
+    if (ws.tabs.steps) ws.tabs.steps.b.style.display = 'none';
     ws.run = () => { if (!locked) Workspace.prototype.run.call(ws); };
     left.prepend(h('div.callout.callout-paper', h('div.callout-t', 'Mode papier'),
       h('p', 'Comme à l\'examen : écris tout le programme sans le compiler, relis-le, puis rends ta copie. Ensuite, tu pourras l\'exécuter et le corriger.'),
@@ -493,11 +613,11 @@ R.code = function (ex, done, ctx) {
     if (!locked) return;
     locked = false;
     ws.runBtn.style.display = '';
-    if (ws.tabs.mem) ws.tabs.mem.b.style.display = '';
+    if (ws.tabs.steps) ws.tabs.steps.b.style.display = '';
     checkLabel.textContent = 'Vérifier';
   };
   ws.actions.appendChild(checkBtn);
-  ws.actions.appendChild(h('button.btn.btn-icon', { title: 'Revenir au code de départ', onclick: () => { if (confirmBox(ws.el, 'Effacer ton code et revenir au code de départ ?', () => { ws.code = ex.starter || ''; Store().saveCode(ex.id, ws.code); })) { /* rien */ } } }, UI.icon('reset')));
+  ws.actions.appendChild(h('button.btn.btn-icon', { title: 'Revenir au code de départ', onclick: () => { if (confirmBox(ws.el, 'Effacer ton code et revenir au code de départ ?', () => { if (multi) { for (const n of multi) { ws.fs.put(n, { text: start(n) }); Store().saveFile(ex.id, n, start(n)); } ws.ed.value = start(ws.file); } else { ws.code = ex.starter || ''; Store().saveCode(ex.id, ws.code); } })) { /* rien */ } } }, UI.icon('reset')));
   // indices progressifs
   const hints = ex.hints || [];
   let shown = (st && st.hints) || 0;
@@ -508,26 +628,27 @@ R.code = function (ex, done, ctx) {
     if (shown < hints.length) hintBox.appendChild(h('button.btn', { onclick: () => { shown++; const e = Store().state.ex[ex.id] || (Store().state.ex[ex.id] = { tries: 0, best: 0, hints: 0 }); e.hints = Math.max(e.hints || 0, shown); Store().changed(); renderHints(); } }, UI.icon('bulb'), shown ? 'Indice suivant' : 'Un indice ?'));
     else {
       const cbox = h('div.claude-box');
-      cbox.appendChild(h('button.btn', { onclick: () => UI.claudeHelp(cbox, { title: ex.title, statement: ex.q, code: ws.code, feedback: lastFeedback }) }, UI.icon('spark'), 'Demander à Claude'));
+      cbox.appendChild(h('button.btn', { onclick: () => UI.claudeHelp(cbox, { title: ex.title, statement: ex.q, code: codeText(), feedback: lastFeedback }) }, UI.icon('spark'), 'Demander à Claude'));
       hintBox.appendChild(cbox);
-      if (ex.solution) hintBox.appendChild(h('details.solution', h('summary', 'Voir une solution'), UI.codeView(ex.solution), ex.solExpl ? h('div.md', { html: UI.md(ex.solExpl) }) : ''));
+      if (ex.solution) hintBox.appendChild(h('details.solution', h('summary', ex.prof ? 'Voir la solution (version du corrigé du prof)' : 'Voir une solution'), solView(), ex.solExpl ? h('div.md', { html: UI.md(ex.solExpl) }) : ''));
     }
   };
   renderHints();
   if (!(ctx && ctx.noHints)) left.appendChild(hintBox);
+  if (UI.memoBox) left.appendChild(UI.memoBox(ex.skills));
   el.appendChild(h('div.ex-split', left, ws.el));
   let lastFeedback = '';
   const check = () => {
     unlock();
     ws.tab('tests');
     UI.clear(ws.testsEl);
-    const g = gradeExercise(ex, ws.code);
+    const g = gradeExercise(ex, myCode());
     const { b, res, pass, total, reqFails, warns, allOk } = g;
     lastFeedback = b.text || '';
     if (!b.ok) {
       ws.testsEl.appendChild(h('div.fb-ko', 'Le programme ne compile pas. Lis le message de gcc ci-dessous (la première erreur est la plus importante).'));
       ws.testsEl.appendChild(h('pre.code.plain', b.text));
-      Store().record(ex.id, 0, ex.skills || [], { kind: 'code', code: ws.code, hints: shown });
+      Store().record(ex.id, 0, ex.skills || [], { kind: 'code', code: multi ? null : ws.code, hints: shown });
       return;
     }
     // tous les tests passent : l'exercice est validé ; les indices lus baissent seulement le score (la maîtrise)
@@ -540,20 +661,21 @@ R.code = function (ex, done, ctx) {
         h('summary', h('span.test-dot'), `Test ${i + 1}${x.t.name ? ' — ' + x.t.name : ''}`, x.ok ? '' : ' : échec'));
       if (x.t.stdin) row.appendChild(h('div.test-l', 'Entrée tapée : ', h('code', x.t.stdin.replace(/\n/g, '⏎ '))));
       if (x.t.args && x.t.args.length) row.appendChild(h('div.test-l', 'Arguments : ', h('code', x.t.args.join(' '))));
-      if (x.t.failAlloc) row.appendChild(h('div.test-l', 'Situation simulée : ', h('code', `l'allocation n° ${[].concat(x.t.failAlloc).join(', ')} échoue (malloc/calloc/realloc renvoie NULL)`)));
-      if (x.mem) row.appendChild(h('div.test-l', x.mem.ok ? 'valgrind : aucune erreur, aucune fuite.' : `valgrind : ${x.mem.errors ? x.mem.errors + ' erreur' + (x.mem.errors > 1 ? 's' : '') : ''}${x.mem.errors && x.mem.leaks ? ', ' : ''}${x.mem.leaks ? x.mem.leaks + ' bloc' + (x.mem.leaks > 1 ? 's' : '') + ' jamais libéré' + (x.mem.leaks > 1 ? 's' : '') : ''}${!x.mem.errors && !x.mem.leaks ? 'le programme a planté' : ''}.`));
-      row.appendChild(h('div.test-cols', h('div', h('div.test-l', 'Sortie obtenue'), h('pre.code.plain', (x.got || '') + (x.r.shell ? '\n' + x.r.shell : '') + (x.r.timeout ? '\n[arrêté : trop long, boucle infinie ?]' : ''))),
-        x.t.out !== undefined ? h('div', h('div.test-l', 'Sortie attendue'), h('pre.code.plain', x.t.out)) : ''));
-      if (x.mem && !x.mem.ok) row.appendChild(h('details.vg-rep', { open: true }, h('summary', 'Rapport valgrind --leak-check=full'), h('pre.code.plain.term-vg', x.mem.text)));
+      if (x.t.note) row.appendChild(h('div.test-l', x.t.note));
+      for (const m of x.issues) row.appendChild(h('div.fb-ko', m));
+      if (!x.ok && x.r.schedName && usesFork(codeText())) row.appendChild(h('div.test-l', `Exécution testée : ${SCHED_FR[x.r.schedName]}.`));
+      row.appendChild(h('div.test-cols', h('div', h('div.test-l', multi ? './' + (x.t.main || multi[0]).replace(/\.c$/, '') + ' affiche' : 'Sortie obtenue'), h('pre.code.plain', (x.got || '') + (x.r.shell ? '\n' + x.r.shell : '') + (x.r.timeout ? '\n[arrêté]' : '') || '(rien)')),
+        x.t.out !== undefined ? h('div', h('div.test-l', 'Sortie attendue' + ((x.t.unordered !== undefined ? x.t.unordered : ex.unordered) ? ' (ordre des lignes libre)' : '')), h('pre.code.plain', x.t.out)) : x.t.want ? h('div', h('div.test-l', 'Attendu'), h('div.md', { html: UI.md(x.t.want) })) : ''));
+      for (const q of x.r.peers || []) row.appendChild(h('div', h('div.test-l', 'Dans l\'autre terminal, ' + q.name + ' affiche'), h('pre.code.plain', q.text || '(rien)')));
       ws.testsEl.appendChild(row);
     });
-    lastFeedback = (b.text || '') + '\n' + res.map((x, i) => `Test ${i + 1} ${x.ok ? 'OK' : 'ÉCHEC'} — entrée ${JSON.stringify(x.t.stdin || '')} — obtenu ${JSON.stringify(x.got)}${x.t.out !== undefined ? ' — attendu ' + JSON.stringify(x.t.out) : ''}${x.mem && !x.mem.ok ? '\n' + x.mem.text : ''}`).join('\n') + (reqFails.length ? '\n' + reqFails.join('\n') : '');
-    Store().record(ex.id, allOk ? score : Math.min(score, 0.7), ex.skills || [], { kind: paper ? 'paper' : 'code', code: ws.code, hints: shown, validated: allOk });
+    lastFeedback = (b.text || '') + '\n' + res.map((x, i) => `Test ${i + 1} ${x.ok ? 'OK' : 'ÉCHEC'} — entrée ${JSON.stringify(x.t.stdin || '')} — obtenu ${JSON.stringify(x.got)}${x.t.out !== undefined ? ' — attendu ' + JSON.stringify(x.t.out) : ''}${x.issues.length ? ' — ' + x.issues.join(' ') : ''}`).join('\n') + (reqFails.length ? '\n' + reqFails.join('\n') : '');
+    Store().record(ex.id, allOk ? score : Math.min(score, 0.7), ex.skills || [], { kind: paper ? 'paper' : 'code', code: multi ? null : ws.code, hints: shown, validated: allOk });
     if (allOk && shown) ws.testsEl.appendChild(h('p.muted', `Exercice validé. Tu as lu ${shown} indice${shown > 1 ? 's' : ''} : ta maîtrise de la notion augmente un peu moins que sans aide, rien de plus.`));
     if (allOk) {
       const foot = h('div.ex-foot', h('button.btn.btn-primary', { onclick: () => done(true) }, 'Exercice suivant', UI.icon('next')));
       if (ex.after) ws.testsEl.appendChild(h('div.md', { html: UI.md(ex.after) }));
-      if (ex.solution) ws.testsEl.appendChild(h('details.solution', h('summary', 'Comparer avec la solution du prof / une solution type'), UI.codeView(ex.solution), ex.solExpl ? h('div.md', { html: UI.md(ex.solExpl) }) : ''));
+      if (ex.solution) ws.testsEl.appendChild(h('details.solution', h('summary', ex.prof ? 'Comparer avec la version du corrigé du prof' : 'Comparer avec une solution type'), solView(), ex.solExpl ? h('div.md', { html: UI.md(ex.solExpl) }) : ''));
       ws.testsEl.appendChild(foot);
     }
   };
@@ -561,6 +683,9 @@ R.code = function (ex, done, ctx) {
 };
 
 /* exercice dans le terminal : objectifs à atteindre en tapant des commandes */
+// commandes d'une solution : « {prog} » est le PID de prog, « @… » une action (touche, bouton, terminal)
+const ACT = { '@c': 'Ctrl+C', '@z': 'Ctrl+Z', '@d': 'Ctrl+D', '@skip': '(Avancer de 10 s)', '@run': '(bouton Exécuter)', '@+': '(bouton + : nouveau terminal)' };
+const shSol = (l) => l.map((c) => (typeof c !== 'string' ? null : ACT[c] || (/^@\d$/.test(c) ? `(dans le terminal ${c[1]})` : /^@/.test(c) ? null : c.replace(/\{[^}]*\}/g, 'PID')))).filter((x) => x).join('\n');
 R.shell = function (ex, done) {
   const el = h('div.ex-shell');
   const left = h('div.ex-statement', h('div.md', { html: UI.md(ex.q) }));
@@ -570,15 +695,15 @@ R.shell = function (ex, done) {
   const fin = h('div');
   left.appendChild(fin);
   const st = Store().state.ex[ex.id];
-  const fs = new Map();
-  for (const [n, t] of Object.entries(ex.files || {})) fs.set(n, { text: t });
-  const file = ex.edit || (ex.editFiles && ex.editFiles[0]) || Object.keys(ex.files || { 'main.c': '' })[0];
-  // plusieurs fichiers modifiables (main.c, pile.h, Makefile…) : on retrouve ce que l'étudiant avait écrit
-  if (ex.editFiles && st && st.files) for (const [n, t] of Object.entries(st.files)) if (ex.editFiles.includes(n)) fs.set(n, { text: t, mtime: 0 });
-  const ctx = { history: [] };
-  const ws = new Workspace({ file, fs, files: ex.editFiles, code: ex.editFiles ? (fs.get(file) || { text: '' }).text : st && st.code != null ? st.code : (fs.get(file) || { text: '' }).text, showMemory: false,
+  const file = ex.edit || (ex.editFiles && ex.editFiles[0]) || Object.keys(ex.files || {}).find((n) => /\.c$/.test(n)) || 'main.c';
+  const files = Object.assign({}, ex.files);
+  // plusieurs fichiers modifiables (alice.c, bob.c) : on retrouve ce que l'étudiant avait écrit
+  if (ex.editFiles && st && st.files) for (const [n, t] of Object.entries(st.files)) if (ex.editFiles.includes(n)) files[n] = t;
+  const ctx = { history: [], data: {} };
+  const ws = new Workspace({ file, extraFiles: files, files: ex.editFiles, terms: ex.terms, runCmd: ex.runCmd, noFile: !ex.files && !ex.starter, code: ex.editFiles ? files[file] || '' : st && st.code != null && !ex.noEditor ? st.code : files[file] || '', showSteps: !!ex.steps,
     onChange: (v, name) => { if (ex.editFiles) Store().saveFile(ex.id, name, v); else Store().saveCode(ex.id, v); }, onEvent: (ev) => {
-    ctx.history.push(ev);
+    if (ev.type !== 'kernel' || ev.e.type !== 'spawn') ctx.history.push(ev);
+    if (ctx.history.length > 3000) ctx.history.splice(0, 1000);
     let changed = false;
     for (const x of goals) {
       if (x.ok) continue;
@@ -595,10 +720,17 @@ R.shell = function (ex, done) {
       fin.appendChild(h('div.ex-foot', h('button.btn.btn-primary', { onclick: () => done(true) }, 'Continuer', UI.icon('next'))));
     }
   } });
+  ctx.ws = ws;
+  if (ex.hints && ex.hints.length) {
+    let shown = 0; const hb = h('div.hints');
+    const rh = () => { UI.clear(hb); ex.hints.slice(0, shown).forEach((t, i) => hb.appendChild(h('div.hint.md', { html: UI.md(`**Indice ${i + 1}/${ex.hints.length} :** ` + t) }))); if (shown < ex.hints.length) hb.appendChild(h('button.btn', { onclick: () => { shown++; rh(); } }, UI.icon('bulb'), shown ? 'Indice suivant' : 'Un indice ?')); else if (ex.sol) hb.appendChild(h('details.solution', h('summary', 'Voir les commandes'), h('pre.code.plain', shSol(ex.sol)))); };
+    rh(); left.appendChild(hb);
+  }
+  if (ex.memo !== false && UI.memoBox && (ex.editFiles || ex.edit)) left.appendChild(UI.memoBox(ex.skills));
   if (ex.noRunButton) ws.runBtn.style.display = 'none';
   if (ex.noEditor) ws.el.classList.add('ws-noeditor');
   if (ex.editFiles) ws.actions.appendChild(h('button.btn.btn-icon', { title: 'Revenir aux fichiers de départ', onclick: () => { confirmBox(ws.el, 'Effacer tes modifications et revenir aux fichiers de départ ?', () => {
-    for (const n of ex.editFiles) ws.fs.set(n, { text: (ex.files || {})[n] || '', mtime: UI.fsTick() });
+    for (const n of ex.editFiles) ws.fs.put(n, { text: (ex.files || {})[n] || '' });
     const e = Store().state.ex[ex.id];
     if (e) { delete e.files; Store().changed(); }
     ws.ed.value = ws.fs.get(ws.file).text;

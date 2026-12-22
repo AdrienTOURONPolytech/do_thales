@@ -5,7 +5,7 @@
 const UI = G.UI, CC = G.CC;
 const h = UI.h;
 const S = UI.Store;
-const OPTS = { Wall: true, Wextra: true, lm: true };
+const OPTS = { Wall: true, lm: true };
 
 const EXAMS = () => G.CONTENT_EXAMS || [];
 const examById = (id) => EXAMS().find((e) => e.id === id);
@@ -67,7 +67,7 @@ function wholeProgram(e, q, answer, test, ctx) {
   return pre + (deps ? '\n/* ---- fonctions des questions précédentes ---- */\n' + deps : '') + '\n/* ---- ta copie ---- */\n' + answer + (test && test.main ? '\n/* ---- main de test ---- */\n' + test.main : '');
 }
 
-const runOpts = (t, mem) => ({ valgrind: mem, failAlloc: t.failAlloc, stdin: t.stdin || '', stdinClosed: true, args: t.args || [], progName: './copie', seed: 11, echoInput: false, tty: false, maxSteps: 3e6 });
+const asEx = (q) => ({ file: 'copie.c', clean: q.clean, unordered: q.unordered, scheds: q.scheds });
 
 // sortie attendue calculée avec le corrigé
 const solCache = new Map();
@@ -75,7 +75,7 @@ function solOut(e, q, t) {
   const k = e.id + '/' + q.id + '/' + q.tests.indexOf(t);
   if (!solCache.has(k)) {
     const b = buildFor(e, q, q.solution, t, depSource(e, q, q.solution, null));
-    solCache.set(k, b.ok ? CC.run(b.prog, runOpts(t, false)).stdout : '(le corrigé ne compile pas)');
+    solCache.set(k, b.ok ? UI.runTest(asEx(q), b.prog, t, 'pere').stdout : '(le corrigé ne compile pas)');
   }
   return solCache.get(k);
 }
@@ -106,17 +106,23 @@ function gradeCode(e, q, answer, ctx) {
       }
       continue;
     }
-    const mem = !!(t.mem || (q.mem && t.mem !== false));
-    const r = CC.run(b.prog, runOpts(t, mem));
-    const got = r.stdout || '';
+    const ex = asEx(q), un = t.unordered !== undefined ? t.unordered : q.unordered;
+    const nm = (x) => (un ? UI.normOut(x).split('\n').sort().join('\n') : UI.normOut(x));
     const want = t.outSol ? solOut(e, q, t) : t.out;
-    let ok;
-    try { ok = want !== undefined ? UI.normOut(got) === UI.normOut(want) : t.check ? !!t.check(got, r) : true; } catch (err) { ok = false; }
-    if (t.code !== undefined && r.exitCode !== t.code) ok = false;
-    if (r.signal || r.timeout || r.internal) ok = false;
-    const vg = mem ? UI.Valgrind.testReport(r, b.prog) : null;
-    if (vg && !vg.ok) ok = false;
-    res.tests.push({ t, ok, got, want, exitCode: r.exitCode, crash: r.shell || (r.timeout ? '[arrêté : trop long, boucle infinie ?]' : ''), vg: vg && { ok: vg.ok, errors: vg.errors, leaks: vg.leaks, text: vg.ok ? '' : vg.text } });
+    let ok = true, r = null, got = '', issues = [];
+    for (const sc of t.scheds || q.scheds || (/\b(fork|pthread_create)\s*\(/.test(answer) ? ['pere', 'fils', 'hasard'] : ['pere'])) {
+      r = UI.runTest(ex, b.prog, t, sc);
+      got = r.stdout || '';
+      issues = UI.procIssues(ex, t, r);
+      if (want !== undefined && nm(got) !== nm(want)) ok = false;
+      if (t.outRe && !new RegExp(t.outRe).test(got)) ok = false;
+      if (t.code !== undefined && r.exitCode !== t.code) ok = false;
+      if (r.internal) ok = false;
+      if (t.check) { let c; try { c = t.check(r, answer); } catch (err) { c = false; } if (c !== true) { ok = false; if (c) issues.push(c); } }
+      if (issues.length) ok = false;
+      if (!ok) break;
+    }
+    res.tests.push({ t, ok, got, want, un, issues, exitCode: r.exitCode, crash: r.shell || (r.timeout ? '[arrêté : trop long, boucle infinie ?]' : ''), peers: r.peers });
   }
   // avertissements de gcc dans la copie elle-même
   const b0 = builds.values().next().value;
@@ -183,7 +189,7 @@ function leave() { if (ticker) { clearInterval(ticker); ticker = null; } }
 function listPage(main) {
   const page = h('div.page');
   page.appendChild(h('h1', 'Examens blancs'));
-  page.appendChild(h('p.lead', 'Les deux annales du dépôt, dans les conditions de l\'examen : 1 h 30, sur « papier » (pas de couleurs, pas de compilation, pas d\'indices). Quand tu rends ta copie, le simulateur la corrige avec des tests, et tu t\'auto-évalues sur les questions rédigées.'));
+  page.appendChild(h('p.lead', 'Il n\'y a pas d\'annale de ce cours dans le dépôt : ces sujets sont inventés à partir des deux TD, du corrigé du prof et du cours. Conditions d\'examen : 1 h 30, sur « papier » (pas de couleurs, pas de compilation, pas d\'indices). Quand tu rends ta copie, le simulateur la corrige avec des tests, et tu t\'auto-évalues sur les questions rédigées.'));
   for (const e of EXAMS()) {
     const st = est(e.id);
     const qs = allQ(e);
@@ -206,7 +212,7 @@ function listPage(main) {
   }
   page.appendChild(h('div.card', h('div.card-t', 'Comment c\'est corrigé'),
     h('ul.plain',
-      h('li', 'Questions de programmation : ta copie est compilée (avec l\'énoncé) et passée à des tests, sous valgrind quand la mémoire compte. Une question qui ne compile pas vaut 0, comme une copie illisible… mais tu peux ensuite corriger une petite faute de frappe et récupérer 75 % des points.'),
+      h('li', 'Questions de programmation : ta copie est compilée et exécutée avec plusieurs ordres d\'exécution (père d\'abord, fils d\'abord, au hasard) ; un zombie, un orphelin ou un blocage fait échouer le test. Une question qui ne compile pas vaut 0, comme une copie illisible… mais tu peux ensuite corriger une petite faute de frappe et récupérer 75 % des points.'),
       h('li', 'Questions « à rédiger » : tu compares ta réponse au corrigé et tu coches ce qu\'elle contient.'),
       h('li', 'Quand une question utilise les fonctions des précédentes, ce sont les tiennes si elles étaient justes, sinon celles du corrigé : une erreur n\'est comptée qu\'une fois.'),
       h('li', 'Chaque note compte dans ta maîtrise des notions concernées.'))));
@@ -251,6 +257,7 @@ function sessionPage(main, e) {
   page.appendChild(bar);
   page.appendChild(h('div.callout.callout-examen', h('div.callout-t', 'Conditions d\'examen'),
     h('div.md', { html: UI.md(`Durée : **${fmtDur(total)}**${d.timed ? ' (la copie est ramassée automatiquement à la fin)' : ''}. Écris comme sur papier : pas de couleurs, pas de compilation, pas d'indices. Tes réponses sont enregistrées au fur et à mesure.\n\n${e.consignes || ''}`) })));
+  if (UI.memoBox) { page.appendChild(UI.memoBox(null, 'Aide-mémoire des fonctions (à n\'ouvrir que si tu bloques)')); page.appendChild(h('p.muted', 'On ne sait pas si les prototypes seront donnés à l\'examen. Le prof a dit : pas de par cœur, il faut savoir manipuler. Essaie d\'abord sans.')); }
   if (!d.timed) page.querySelector('.callout').appendChild(h('p.muted', 'Mode entraînement : pas de limite de temps, mais essaie de rester dans les 1 h 30.'));
   for (const p of e.parts) {
     page.appendChild(h('h2.exam-part', p.title));
@@ -352,13 +359,14 @@ function testRows(res) {
     const row = h('details.test' + (x.ok ? '.ok' : '.ko'), !x.ok && !res.tests.slice(0, i).some((y) => !y.ok) ? { open: true } : null,
       h('summary', h('span.test-dot'), `Test ${i + 1}${x.t.name ? ' — ' + x.t.name : ''}`, x.ok ? '' : ' : échec'));
     if (x.t.stdin) row.appendChild(h('div.test-l', 'Entrée tapée : ', h('code', x.t.stdin.replace(/\n/g, '⏎ '))));
-    if (x.t.failAlloc) row.appendChild(h('div.test-l', 'Situation simulée : ', h('code', `l'allocation n° ${x.t.failAlloc} échoue (malloc/realloc renvoie NULL)`)));
+    if (x.t.note) row.appendChild(h('div.test-l', x.t.note));
+    if (x.t.args && x.t.args.length) row.appendChild(h('div.test-l', 'Arguments : ', h('code', x.t.args.join(' '))));
+    for (const m of x.issues || []) row.appendChild(h('div.fb-ko', m));
     if (x.t.code !== undefined) row.appendChild(h('div.test-l', `Code de retour attendu : ${x.t.code}, obtenu : ${x.exitCode == null ? '—' : x.exitCode}`));
-    if (x.vg) row.appendChild(h('div.test-l', x.vg.ok ? 'valgrind : aucune erreur, aucune fuite.' : `valgrind : ${x.vg.errors ? x.vg.errors + ' erreur(s)' : ''}${x.vg.errors && x.vg.leaks ? ', ' : ''}${x.vg.leaks ? x.vg.leaks + ' bloc(s) jamais libéré(s)' : ''}${!x.vg.errors && !x.vg.leaks ? 'le programme a planté' : ''}.`));
     if (x.t.main) row.appendChild(h('details.test-main', h('summary', 'Le main de test'), UI.codeView(x.t.main)));
-    row.appendChild(h('div.test-cols', h('div', h('div.test-l', 'Sortie obtenue'), h('pre.code.plain', (x.got || '') + (x.crash ? '\n' + x.crash : ''))),
-      x.want !== undefined ? h('div', h('div.test-l', 'Sortie attendue'), h('pre.code.plain', x.want)) : ''));
-    if (x.vg && !x.vg.ok) row.appendChild(h('details.vg-rep', h('summary', 'Rapport valgrind'), h('pre.code.plain.term-vg', x.vg.text)));
+    row.appendChild(h('div.test-cols', h('div', h('div.test-l', 'Sortie obtenue'), h('pre.code.plain', ((x.got || '') + (x.crash ? '\n' + x.crash : '')) || '(rien)')),
+      x.want !== undefined ? h('div', h('div.test-l', 'Sortie attendue' + (x.un ? ' (ordre des lignes libre)' : '')), h('pre.code.plain', x.want)) : x.t.want ? h('div', h('div.test-l', 'Attendu'), h('div.md', { html: UI.md(x.t.want) })) : ''));
+    for (const q of x.peers || []) row.appendChild(h('div', h('div.test-l', 'Dans l\'autre terminal, ' + q.name + ' affiche'), h('pre.code.plain', q.text || '(rien)')));
     box.appendChild(row);
   });
   return box;
@@ -385,7 +393,7 @@ function autoReport(e, q, res) {
     box.appendChild(h('div.test-l', 'Points de la grille :'));
     box.appendChild(ul);
   }
-  if (res.warns && res.warns.length) box.appendChild(h('details.solution', h('summary', `gcc -Wall -Wextra : ${res.warns.length} avertissement${res.warns.length > 1 ? 's' : ''} dans ta copie`), h('pre.code.plain', res.warns.join('\n'))));
+  if (res.warns && res.warns.length) box.appendChild(h('details.solution', h('summary', `gcc -Wall : ${res.warns.length} avertissement${res.warns.length > 1 ? 's' : ''} dans ta copie`), h('pre.code.plain', res.warns.join('\n'))));
   return box;
 }
 

@@ -802,7 +802,27 @@ CC.run = function (prog, opts) {
   try { p = k.spawn(bash, name, [name].concat(opts.args || []), { exe, pgid: 0, tty, fds: ofs.map((of, i) => [i, { of }]), opts: { aslr: opts.aslr, failAlloc: opts.failAlloc } }); } catch (e) { res.internal = e.message || String(e); res.internalStack = e.stack; res.exitCode = 1; res.stdout = res.stderr = res.terminal = ''; return res; }
   tty.fg = p.pgid;
   if (opts.spawned) opts.spawned(k, p);
-  const why = k.run({ maxOps: opts.maxSteps || 3e6, maxMs: opts.maxMs || 4000, stop: opts.stop || (() => over || !k.userProcs().length) });
+  // autres programmes lancés dans leur propre terminal (Alice et Bob), et actions extérieures datées (kill tapé ailleurs…)
+  const peers = [], acts = (opts.at || []).map(([s, f]) => [s * 1e6, () => f(k, p, peers)]);
+  for (const q of opts.peers || []) {
+    const pr = { name: q.name, chunks: [], p: null };
+    const t2 = new CC.Tty(k, { echo: false, out: (b, pp, fd) => { total += b.length; if (total > max) over = true; pr.chunks.push({ fd, bytes: b.slice() }); } });
+    for (const l of (q.stdin || '').split(/(?<=\n)/)) if (l) t2.feed(CC.strBytes(l));
+    if (q.stdinClosed !== false) t2.eof = -1;
+    peers.push(pr);
+    acts.push([(q.delay || 0) * 1e6, () => { const f3 = [0, 1, 2].map((n) => { const of = new CC.Ofd('tty', 2, { tty: t2 }); return [n, { of }]; }); pr.p = k.spawn(bash, q.name, [q.name].concat(q.args || []), { exe: { prog: q.prog }, pgid: 0, tty: t2, fds: f3 }); t2.fg = pr.p.pgid; }]);
+  }
+  acts.sort((a, b) => a[0] - b[0]);
+  const stop = opts.stop || (() => over || (!acts.length && !k.userProcs().length));
+  const base = { maxOps: opts.maxSteps || 3e6, maxMs: opts.maxMs || 4000, stop };
+  let why;
+  for (;;) {
+    const lim = acts.length ? acts[0][0] : opts.until != null ? opts.until * 1e6 : null;
+    why = k.run(Object.assign({}, base, { until: lim }));
+    if ((why === 'idle' || why === 'input') && acts.length) { k.clock = Math.max(k.clock, lim); why = 'time'; }
+    if (why === 'time' && acts.length) { acts.shift()[1](); continue; }
+    break;
+  }
   res.why = why; res.k = k; res.pid = p.pid;
   res.out = chunks;
   res.stdout = textOf(chunks, 1); res.stderr = textOf(chunks, 2); res.terminal = textOf(chunks, null);
@@ -823,9 +843,10 @@ CC.run = function (prog, opts) {
   res.deadlock = why === 'idle' && res.blocked.length > 0;
   res.orphans = all.filter((q) => q.orphan);
   // zombie : mort, et resté longtemps sans wait (ou jamais attendu par un père qui a continué à vivre)
-  res.zombies = all.filter((q) => (q.state === 'Z') || q.neverWaited || (q.reaped && q.reaped - q.end > 5e5));
+  res.zombies = all.filter((q) => (q.state === 'Z') || q.neverWaited || (q.reaped && q.reaped - q.end > 1.2e6));
   for (const q of all) { const ev = q.events || (q.rt && q.rt.events) || []; for (const e of ev) res.events.push(Object.assign({ pid: q.pid }, e)); }
   res.files = k.vfs;
+  res.peers = peers.map((q) => ({ name: q.name, pid: q.p && q.p.pid, stdout: textOf(q.chunks, 1), text: textOf(q.chunks, null), exit: q.p && q.p.exit }));
   if (!opts.keep) for (const q of all) q.rt = null;
   return res;
 };

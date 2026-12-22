@@ -2,7 +2,7 @@
 (function (G) {
 'use strict';
 const UI = G.UI;
-const KEY = 'revisions-c-progression';
+const KEY = 'revisions-progsys-progression';
 const DAY = 86400000;
 
 const Store = UI.Store = {

@@ -24,7 +24,15 @@ const WORDS = {
   size_t: 'size t', FILE: 'file', EXIT_SUCCESS: 'exit success', EXIT_FAILURE: 'exit failure', tmp: 'temp', suiv: 'suiv', val: 'val',
   CARRE: 'carré', nx: 'n x', ny: 'n y', dx: 'd x', dy: 'd y', imin: 'i min', gcc: 'g c c', libm: 'lib m', Wall: 'wall', make: 'make', valgrind: 'valgrind',
   Wextra: 'w extra', CC: 'c c', CFLAGS: 'c flags', isdigit: 'is digit', isalpha: 'is alpha', isupper: 'is upper', islower: 'is lower',
-  toupper: 'to upper', tolower: 'to lower'
+  toupper: 'to upper', tolower: 'to lower',
+  fork: 'forque', wait: 'wait', waitpid: 'wait pid', pid: 'pid', getpid: 'get pid', getppid: 'get p pid', ppid: 'p pid', pid_t: 'pid t', _exit: 'tiret bas exit',
+  exec: 'exec', execlp: 'exec l p', execvp: 'exec v p', execl: 'exec l', execv: 'exec v', execve: 'exec v e', perror: 'p error', errno: 'err no', strerror: 'str error',
+  WIFEXITED: 'w if exited', WEXITSTATUS: 'w exit status', WIFSIGNALED: 'w if signaled', WTERMSIG: 'w term sig', WNOHANG: 'w no hang', WIFSTOPPED: 'w if stopped',
+  SIGINT: 'sig int', SIGKILL: 'sig kill', SIGTERM: 'sig term', SIGCHLD: 'sig child', SIGSTOP: 'sig stop', SIGCONT: 'sig cont', SIGTSTP: 'sig t stop', SIGUSR1: 'sig user 1', SIGUSR2: 'sig user 2', SIGPIPE: 'sig pipe', SIGALRM: 'sig alarme', SIGSEGV: 'sig segv',
+  sigaction: 'sig action', sigprocmask: 'sig proc mask', sigsuspend: 'sig suspend', sigpending: 'sig pending', sa_handler: 's a handler', sa_flags: 's a flags', sa_mask: 's a mask', SA_RESTART: 's a restart',
+  fd: 'f d', mkfifo: 'm k fifo', fcntl: 'f contrôle', dup2: 'dup 2', mmap: 'm map', munmap: 'm un map', shm_open: 's h m open', ftruncate: 'f truncate', O_RDONLY: 'o read only', O_WRONLY: 'o write only', O_RDWR: 'o read write', O_NONBLOCK: 'o non block', O_CREAT: 'o create', EAGAIN: 'e again', ECHILD: 'e child', EINTR: 'e inter',
+  sem_wait: 'sem wait', sem_post: 'sem post', sem_init: 'sem init', sem_open: 'sem open', mq_open: 'm q open', mq_send: 'm q send', mq_receive: 'm q receive', pthread_create: 'p thread create', pthread_join: 'p thread join', pthread_exit: 'p thread exit', pthread_mutex_lock: 'p thread mutex lock', pthread_mutex_unlock: 'p thread mutex unlock', pthread: 'p thread',
+  FCFS: 'f c f s', SJF: 's j f', SRT: 's r t', RR: 'round robin', MLQ: 'm l q', MLFQ: 'm l f q', PCB: 'p c b', unistd: 'uni std', ps: 'p s', ls: 'l s', systemd: 'system d'
 };
 const CTYPES = new Set('int char double float void long short unsigned signed const size_t FILE bool _Bool'.split(' '));
 const PUNCT = {
@@ -220,7 +228,7 @@ function sayInline(c) {
   const hdr = /^<([\w./]+)>$/.exec(s); // <ctype.h> : « c type point h »
   if (hdr) return sayShell(hdr[1]);
   if (/^\$/.test(s) || /^[A-Z]+\s*=\s/.test(s)) return sayShell(s); // $@, $(CC), CFLAGS = -Wall
-  if (/^(gcc|make|valgrind|echo|ls|cat|\.\/)/.test(s) || /^-[A-Za-z]/.test(s) || /^[\w-]*\.(c|h|o|txt|out)$/.test(s) && !/^\w+\.\w+\(/.test(s)) return sayShell(s);
+  if (/^(gcc|kill|ps|pstree|echo|ls|cat|mkfifo|\.\/)/.test(s) || /^-[A-Za-z]/.test(s) || /^[\w-]*\.(c|h|o|txt|out)$/.test(s) && !/^\w+\.\w+\(/.test(s)) return sayShell(s);
   return sayCode(s).join(' ').replace(/\.$/, '');
 }
 /* texte (Markdown du site ou réponse de Claude) en paragraphes à dire */
@@ -535,7 +543,7 @@ function renderStart() {
     oninput: (e) => { o.rate = +e.target.value; rateVal.textContent = fmtRate(o.rate); if (cap.tts && cap.tts.setRate) cap.tts.setRate(o.rate).catch(() => {}); },
     onchange: () => S.changed() });
   const readCode = h('input', { type: 'checkbox', checked: o.readCode !== false, onchange: (e) => { o.readCode = e.target.checked; S.changed(); } });
-  const test = h('button.btn', { type: 'button', onclick: () => speak(['Bonjour ! Je suis ton examinateur de C. Par exemple : que fait l\'instruction suivante ?', ...sayCode('printf("%d\\n", x);')]) }, UI.icon('speaker'), 'Tester la voix');
+  const test = h('button.btn', { type: 'button', onclick: () => speak(['Bonjour ! Je suis ton examinateur de prog système. Par exemple : que fait l\'instruction suivante ?', ...sayCode('pid_t pid = fork();')]) }, UI.icon('speaker'), 'Tester la voix');
   ui.speak = h('div.row.oral-speak');
   const voiceRow = h('div.oral-voice', h('label.row', 'Vitesse de lecture', rate, rateVal), h('label.row', readCode, 'Lire le code des questions à voix haute (comme à l\'oral)'), h('div.row', test), ui.speak);
   root.appendChild(h('div.card', h('div.card-t', 'Voix, micro et correction'), capsBox, voiceRow, ui.note));
@@ -747,8 +755,8 @@ function dontKnow(it) {
 }
 
 /* ---------- correction par Claude ---------- */
-const CONTEXT = `Tu es examinateur à un oral de programmation en C (licence, 3e année ; l'examen final est sur papier, avec gcc sous Linux). Tu interroges un étudiant francophone et tu le tutoies.
-Sa réponse a été dite à voix haute puis transcrite automatiquement : les symboles sont souvent écrits en toutes lettres ou mal reconnus (« et commercial » pour &, « étoile » pour *, « pourcent d » pour %d, « antislash n » pour \\n, « print f » pour printf, « égal égal » pour ==, « point-virgule », homophones, ponctuation absente). Juge le fond, pas la forme ni l'orthographe. Une réponse correcte formulée autrement que la référence est juste.`;
+const CONTEXT = `Tu es examinateur à un oral de programmation système en C sous Linux (3e année d'école d'ingénieurs ; l'examen final est sur papier ; programme : processus, ordonnancement, fork, wait, exec, signaux, tubes, mémoire partagée, sémaphores, threads). Tu interroges un étudiant francophone et tu le tutoies.
+Sa réponse a été dite à voix haute puis transcrite automatiquement : les symboles sont souvent écrits en toutes lettres ou mal reconnus (« et commercial » pour &, « étoile » pour *, « pourcent d » pour %d, « antislash n » pour \\n, « print f » pour printf, « égal égal » pour ==, « forque » ou « fourche » pour fork, « wait pid » pour waitpid, « sig kill » pour SIGKILL, « f d » pour fd, « p error » pour perror, « point-virgule », homophones, ponctuation absente). Juge le fond, pas la forme ni l'orthographe. Une réponse correcte formulée autrement que la référence est juste.`;
 function questionBlock(it) {
   const q = it.q;
   return `${it.seen ? 'L\'étudiant a déjà travaillé cette notion : sois exigeant sur l\'essentiel.' : 'L\'étudiant n\'a pas encore étudié ce chapitre : il découvre la notion. Sois encourageant, valorise une intuition juste, et explique simplement dans ton retour.'}

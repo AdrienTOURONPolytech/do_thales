@@ -851,6 +851,15 @@ class Runtime {
     });
   }
   snapGlobals() { return this.statics.filter((o) => o.kind === 'global' && !o.hidden).map((o) => this.snapObj(o)); }
+  // chaîne lisible à cette adresse (pour l'affichage pas à pas), ou null
+  peekStr(a) {
+    for (const g of this.segs) if (a >= g.base && a < g.end) {
+      let r = [], i = a - g.base;
+      for (; i < g.u8.length && r.length < 40; i++) { if (!g.init[i]) return null; const c = g.u8[i]; if (!c) return CC.decodeUtf8(r); if (c < 9 || (c > 13 && c < 32)) return null; r.push(c); }
+      return r.length >= 40 ? CC.decodeUtf8(r) + '…' : null;
+    }
+    return null;
+  }
   snapObj(o) {
     const seg = o.seg;
     const i = o.base - seg.base;
@@ -868,6 +877,8 @@ class Runtime {
       }
       if (pv.length) r.ptrs = pv;
     }
+    // char * : la chaîne pointée, pour l'affichage
+    if (o.type && o.type.k === 'ptr' && o.type.to && o.type.to.isChar && r.init[0]) { const s = this.peekStr(this.rawReadPtr(seg, o.base)); if (s !== null) r.str = s; }
     return r;
   }
 

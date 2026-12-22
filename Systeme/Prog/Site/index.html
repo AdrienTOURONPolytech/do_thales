@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Révisions C</title>
-<meta name="claude:search" content="Site de révision du langage C : parcours guidé en treize chapitres, des types aux pointeurs, à malloc, aux structures et au Makefile, avec leçons, QCM et exercices de code. On écrit du C dans un éditeur sombre, un simulateur de gcc et valgrind l'exécute dans le navigateur et montre la mémoire pas à pas. Des examens blancs chronométrés sur papier, notés automatiquement, et une barre de maîtrise par compétence suivent la progression, comme un tutoriel interactif façon cours en ligne.">
+<title>Révisions Prog Système</title>
+<meta name="claude:search" content="Site de révision de programmation système sous Linux (DO3, Polytech Montpellier) : parcours guidé en douze chapitres, des processus et de l'ordonnancement à fork, wait, exec, aux signaux, aux tubes, à la mémoire partagée, aux sémaphores et aux threads. On écrit du C dans un éditeur sombre ; un petit Linux simulé l'exécute dans le navigateur, avec un vrai terminal (ps, kill, pstree) et chaque processus visible pas à pas. Examens blancs chronométrés sur papier, oral avec correction, et barre de maîtrise par notion.">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <noscript>Ce site a besoin de JavaScript pour fonctionner.</noscript>
-<!-- moteur : simulateur de C (préprocesseur, analyse, exécution, bibliothèque standard) -->
+<!-- moteur : simulateur de C (préprocesseur, analyse, exécution, bibliothèque standard) et mini-noyau Linux -->
 <script src="js/engine/core.js"></script>
 <script src="js/engine/lexer.js"></script>
 <script src="js/engine/headers.js"></script>
@@ -20,9 +20,14 @@
 <script src="js/engine/runtime.js"></script>
 <script src="js/engine/codegen.js"></script>
 <script src="js/engine/libc.js"></script>
+<script src="js/engine/kernel.js"></script>
+<script src="js/engine/posix.js"></script>
+<script src="js/engine/cmds.js"></script>
 <script src="js/engine/cc.js"></script>
 <!-- contenu du cours -->
 <script src="js/content/plan.js"></script>
+<script src="js/content/td.js"></script>
+<script src="js/content/memo.js"></script>
 <script src="js/content/ch01.js"></script>
 <script src="js/content/ch02.js"></script>
 <script src="js/content/ch03.js"></script>
@@ -35,18 +40,18 @@
 <script src="js/content/ch10.js"></script>
 <script src="js/content/ch11.js"></script>
 <script src="js/content/ch12.js"></script>
-<script src="js/content/ch13.js"></script>
 <script src="js/content/exams.js"></script>
 <script src="js/content/oral.js"></script>
 <!-- interface -->
 <script src="js/app/util.js"></script>
 <script src="js/app/editor.js"></script>
-<script src="js/app/valgrind.js"></script>
+<script src="js/app/world.js"></script>
 <script src="js/app/shell.js"></script>
-<script src="js/app/make.js"></script>
-<script src="js/app/memview.js"></script>
+<script src="js/app/procview.js"></script>
 <script src="js/app/store.js"></script>
+<script src="js/app/memo.js"></script>
 <script src="js/app/exercises.js"></script>
+<script src="js/app/gantt.js"></script>
 <script src="js/app/exam.js"></script>
 <script src="js/app/oral.js"></script>
 <script src="js/app/app.js"></script>

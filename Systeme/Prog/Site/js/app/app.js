@@ -29,7 +29,7 @@ function unlocked(ch) {
 }
 UI.unlocked = unlocked;
 
-/* mode papier progressif : les exercices de programmation passent « sur papier » à partir du chapitre 9,
+/* mode papier progressif : les exercices de programmation passent « sur papier » à partir du chapitre 6,
    et pour les notions déjà maîtrisées à 50 % ; réglable (toujours / jamais), et par exercice */
 function paperFor(ex, ch) {
   if (!['code', 'bug'].includes(ex.type)) return false;
@@ -38,7 +38,7 @@ function paperFor(ex, ch) {
   const e = S.state.ex[ex.id];
   if (e && e.paperOff) return false;
   if (mode === 'always' || ex.paper) return true;
-  if (ch && ch.num >= 9) return true;
+  if (ch && ch.num >= 6) return true;
   const sk = ex.skills || [];
   return sk.length > 0 && sk.every((id) => S.skill(id).mastery >= 0.5);
 }
@@ -47,6 +47,7 @@ UI.paperFor = paperFor;
 /* ---------- structure de la page ---------- */
 const VIEWS = [
   ['parcours', 'Parcours', 'map'],
+  ['td', 'Le TD', 'list'],
   ['fiches', 'Fiches', 'book'],
   ['revisions', 'Révisions', 'review'],
   ['bac-a-sable', 'Bac à sable', 'code'],
@@ -75,7 +76,7 @@ function renderStatus() {
   const st = els.status;
   UI.clear(st);
   const bar = h('div.st-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100).toFixed(1) + '%' } }));
-  st.appendChild(h('a.st-item.st-mastery', { href: '#progression', title: 'Ta maîtrise du C, sur tout le programme de l\'examen' }, h('span', 'Maîtrise du C'), bar, h('strong', UI.pct(g))));
+  st.appendChild(h('a.st-item.st-mastery', { href: '#progression', title: 'Ta maîtrise, sur tout le programme de l\'examen' }, h('span', 'Maîtrise'), bar, h('strong', UI.pct(g))));
   const due = Content.skills.filter((s) => S.skill(s.id).due).length;
   if (due) st.appendChild(h('a.st-item', { href: '#revisions' }, UI.icon('review'), `${due} notion${due > 1 ? 's' : ''} à réviser`));
   st.appendChild(h('div.st-sp'));
@@ -100,6 +101,8 @@ function renderSideInner(cur) {
   UI.clear(side);
   side.appendChild(h('div.side-t', 'Parcours'));
   for (const ch of Content.chapters) {
+    const gr = (G.CONTENT_GROUPS || []).find((x) => x.from === ch.num);
+    if (gr) side.appendChild(h('div.side-g', h('span', gr.title), h('span', gr.note)));
     const open = unlocked(ch);
     const p = S.chapterProgress(ch);
     const active = cur && cur.ch === ch.id;
@@ -117,7 +120,7 @@ function renderSideInner(cur) {
     }
   }
 }
-const TYPE_LABEL = { lesson: 'leçon', qcm: 'quiz', predict: 'prédire', lines: 'ligne à ligne', code: 'programme', bug: 'bug', shell: 'terminal' };
+const TYPE_LABEL = { lesson: 'leçon', qcm: 'quiz', predict: 'prédire', lines: 'ligne à ligne', code: 'programme', bug: 'bug', shell: 'terminal', gantt: 'ordonnancement' };
 
 /* ---------- vues ---------- */
 function view(route) {
@@ -125,11 +128,13 @@ function view(route) {
   if (UI.Exam) UI.Exam.leave();
   if (UI.Oral) UI.Oral.leave();
   UI.clear(main);
-  for (const a of els.act.querySelectorAll('.act')) a.classList.toggle('on', a.dataset.view === route.view || (route.view === 'c' && a.dataset.view === 'parcours') || (route.view === 'accueil' && a.dataset.view === 'parcours') || (route.view === 'examen' && a.dataset.view === 'examens') || (route.view === 'saut' && a.dataset.view === 'parcours'));
+  for (const a of els.act.querySelectorAll('.act')) a.classList.toggle('on', a.dataset.view === route.view || (route.view === 'c' && a.dataset.view === 'parcours') || (route.view === 'accueil' && a.dataset.view === 'parcours') || (route.view === 'examen' && a.dataset.view === 'examens') || (route.view === 'memo' && a.dataset.view === 'fiches') || (route.view === 'saut' && a.dataset.view === 'parcours'));
   els.app.classList.toggle('no-side', !['parcours', 'c', 'accueil'].includes(route.view));
   renderSide(route.view === 'c' ? { ch: route.a, ex: route.b } : null);
   switch (route.view) {
     case 'c': if (route.b) exercisePage(route.a, route.b); else chapterPage(route.a); break;
+    case 'td': UI.tdPage(main); break;
+    case 'memo': UI.memoPage(main); break;
     case 'fiches': fichesPage(route.a); break;
     case 'revisions': revisionsPage(); break;
     case 'bac-a-sable': sandboxPage(); break;
@@ -159,29 +164,34 @@ function homePage() {
   const nx = nextUndone();
   const started = Object.keys(S.state.ex).length > 0;
   main.appendChild(h('div.page',
-    h('h1', 'Révisions de C'),
-    h('p.lead', 'Un parcours guidé pour réviser l\'examen de C (sur papier) : on repart de zéro, ligne par ligne, puis des programmes de plus en plus longs. Le code tourne directement ici, dans un simulateur fidèle à gcc sous Linux, avec la mémoire visible pas à pas.'),
+    h('h1', 'Révisions de Prog Système'),
+    h('p.lead', 'Un parcours guidé pour réviser l\'examen de programmation système (sur papier) : processus, fork, signaux, tubes, mémoire partagée, sémaphores et threads, en suivant d\'abord tout le TD et son corrigé, puis le reste du cours. Pas de par cœur : on apprend en manipulant. Le code tourne directement ici, sur un petit Linux simulé : ps, kill, pstree, plusieurs terminaux, et chaque processus visible pas à pas.'),
     h('div.home-cards',
       h('div.card.card-main',
         h('div.card-t', started ? 'Reprendre' : 'Commencer'),
         nx ? h('p', `Chapitre ${nx.ch.num} — ${nx.ch.title}`, h('br'), h('strong', nx.x.title)) : h('p', 'Tout le contenu disponible est terminé. Les révisions t\'attendent !'),
         nx ? h('a.btn.btn-primary', { href: '#e-' + nx.x.id }, UI.icon('play'), started ? 'Continuer' : 'C\'est parti') : h('a.btn.btn-primary', { href: '#revisions' }, 'Réviser')),
       h('div.card',
-        h('div.card-t', 'Maîtrise du C'),
+        h('div.card-t', 'Maîtrise'),
         h('div.big', UI.pct(g)),
         h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100) + '%' } })),
         h('p.muted', 'Calculée sur tout le programme de l\'examen : réussite, nombre d\'exercices différents réussis, et oubli (une notion non revue depuis longtemps perd des points).')),
       h('div.card',
         h('div.card-t', 'Comment ça marche'),
         h('ul.plain',
-          h('li', 'Chaque chapitre suit un TP du prof, du plus simple au plus long.'),
+          h('li', 'Chaque chapitre suit le cours et les TD, et les solutions sont écrites comme dans le corrigé du prof.'),
           h('li', 'Les chapitres s\'ouvrent au fur et à mesure (60 % du précédent).'),
           h('li', 'Les explications sont très détaillées au début, puis de plus en plus courtes.'),
-          h('li', 'Le bouton « Exécuter » compile avec gcc et lance ton programme ; l\'onglet « Mémoire » montre la pile et le tas à chaque instruction.'),
+          h('li', 'Le bouton « Exécuter » compile avec gcc et lance ton programme ; l\'onglet « Pas à pas » montre chaque processus instruction par instruction, l\'onglet « Processus » l\'arbre en direct.'),
           h('li', 'Tu connais déjà un chapitre ? Son test de saut le valide en quelques minutes.'))),
       h('div.card',
+        h('div.card-t', 'Le TD, question par question'),
+        h('div.big', `${UI.tdProgress().ok} / ${UI.tdProgress().n}`),
+        h('p.muted', 'Toutes les questions du TD, avec l\'exercice qui y répond. C\'est presque sûr que le contrôle porte dessus.'),
+        h('a.btn', { href: '#td' }, UI.icon('list'), 'Voir le TD')),
+      h('div.card',
         h('div.card-t', 'Examens blancs'),
-        h('p.muted', 'Les deux annales, en 1 h 30 chronométrées et sur « papier », corrigées par le simulateur.'),
+        h('p.muted', 'Des sujets inventés à partir des TD et du cours (pas d\'annale dans le dépôt), en 1 h 30 chronométrées et sur « papier », corrigés par le simulateur.'),
         h('a.btn', { href: '#examens' }, UI.icon('exam'), 'Voir les examens')),
       h('div.card',
         h('div.card-t', 'Oral'),
@@ -236,7 +246,7 @@ function exercisePage(chId, exId) {
     else if (nextCh && unlocked(nextCh) && nextCh.items.length) location.hash = '#c-' + nextCh.id;
     else location.hash = '#c-' + ch.id;
   };
-  const wide = ['code', 'bug', 'shell'].includes(ex.type);
+  const wide = ['code', 'bug', 'shell', 'gantt'].includes(ex.type);
   const page = h('div.page' + (wide ? '.page-wide' : ''));
   page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), ` / ${idx + 1} sur ${ch.items.length}`));
   page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type)));
@@ -260,8 +270,9 @@ function fichesPage(chId) {
   const page = h('div.page');
   if (!chId) {
     page.appendChild(h('h1', 'Fiches de révision'));
-    page.appendChild(h('p.lead', 'Une fiche par chapitre : l\'essentiel à savoir par cœur pour l\'examen sur papier.'));
+    page.appendChild(h('p.lead', 'Une fiche par chapitre : l\'essentiel à relire avant l\'examen sur papier.'));
     const list = h('div.ch-list');
+    list.appendChild(h('a.ch-item', { href: '#memo' }, h('span.ch-n', UI.icon('book')), h('span.ch-title', 'Aide-mémoire : toutes les fonctions (prototype, en-tête, retour)'), h('span.side-type', 'fonctions')));
     for (const ch of Content.chapters) {
       const f = Content.fiches[ch.id];
       list.appendChild(h('a.ch-item' + (f ? '' : '.locked'), { href: f ? '#fiche-' + ch.id : null }, h('span.ch-n', String(ch.num)), h('span.ch-title', ch.title), h('span.side-type', f ? '' : 'bientôt')));
@@ -293,24 +304,38 @@ function revisionsPage() {
   main.appendChild(page);
 }
 
-let sandboxWs = null;
-/* ouvre un code (d'une leçon, d'un exercice « prédire ») dans le bac à sable */
+/* ---------- bac à sable : un programme, ou deux (alice.c et bob.c, chacun dans son terminal) ---------- */
+const SB1 = '#include <stdio.h>\n#include <unistd.h>\n#include <sys/types.h>\n#include <sys/wait.h>\n\nint main()\n{\n    if (fork() == 0)\n    {\n        printf("Fils : %d\\n", getpid());\n        return 0;\n    }\n    printf("Pere : %d\\n", getpid());\n    wait(NULL);\n    return 0;\n}\n';
+const HEAD2 = '#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\n#include <fcntl.h>\n#include <sys/types.h>\n#include <sys/stat.h>\n\nint main()\n{\n    mkfifo("/tmp/tube", 0644);\n';
+const SB2 = { 'alice.c': HEAD2 + '    int fd = open("/tmp/tube", O_WRONLY);\n    char *message = "Salut Bob !";\n    write(fd, message, strlen(message)+1);\n    close(fd);\n    return 0;\n}\n', 'bob.c': HEAD2 + '    int fd = open("/tmp/tube", O_RDONLY);\n    char message[128];\n    read(fd, message, 128);\n    printf("%s\\n", message);\n    close(fd);\n    return 0;\n}\n' };
+const sandbox = { one: null, two: null };
+/* ouvre un code (d'une leçon, d'un exercice « prédire ») dans le bac à sable ; un objet {fichier: code} ouvre deux programmes */
 UI.openSandbox = function (code) {
-  S.state.sandbox = code;
+  if (typeof code === 'object') { S.state.sandbox2 = Object.assign({}, code); S.state.sandboxTwo = true; sandbox.two = null; } else { S.state.sandbox = code; S.state.sandboxTwo = false; if (sandbox.one) sandbox.one.code = code; }
   S.changed();
-  if (sandboxWs) sandboxWs.code = code;
   location.hash = '#bac-a-sable';
 };
+let sbTimer = null;
+const sbSave = () => { clearTimeout(sbTimer); sbTimer = setTimeout(() => S.changed(), 1500); };
 function sandboxPage() {
   const main = els.main;
   const page = h('div.page.page-wide');
   page.appendChild(h('h1', 'Bac à sable'));
-  page.appendChild(h('p.lead', 'Écris n\'importe quel programme C, compile-le, exécute-le et regarde sa mémoire. Le terminal accepte aussi gcc, ./prog, echo $?, ls, cat, valgrind…'));
-  if (!sandboxWs) {
-    sandboxWs = new UI.Workspace({ file: 'main.c', code: S.state.sandbox || '#include <stdio.h>\n\nint main(void)\n{\n    printf("Bonjour !\\n");\n    return 0;\n}\n', onChange: (v) => { S.state.sandbox = v; clearTimeout(sandboxPage.t); sandboxPage.t = setTimeout(() => S.changed(), 1500); } });
+  page.appendChild(h('p.lead', 'Écris n\'importe quel programme, lance-le, ouvre d\'autres terminaux avec « + », regarde les processus avec ps ou pstree -p, envoie des signaux avec kill. Tape help dans le terminal pour la liste des commandes.'));
+  const two = !!S.state.sandboxTwo;
+  const pick = (v) => { S.state.sandboxTwo = v; S.changed(); UI.route(); };
+  page.appendChild(h('div.row', h('button.btn.btn-small' + (two ? '' : '.on'), { 'aria-pressed': !two, onclick: () => pick(false) }, 'Un programme'), h('button.btn.btn-small' + (two ? '.on' : ''), { 'aria-pressed': two, onclick: () => pick(true) }, 'Deux programmes (alice.c et bob.c)')));
+  if (two && !sandbox.two) {
+    const f = S.state.sandbox2 || (S.state.sandbox2 = Object.assign({}, SB2)), names = Object.keys(f);
+    sandbox.two = new UI.Workspace({ file: names[0], files: names, code: f[names[0]], extraFiles: f, showSteps: false, terms: names.map((n) => n[0].toUpperCase() + n.slice(1).replace(/\.c$/, '')), onChange: (v, n) => { S.state.sandbox2[n] = v; sbSave(); } });
   }
-  page.appendChild(sandboxWs.el);
+  if (!two && !sandbox.one) sandbox.one = new UI.Workspace({ file: 'main.c', code: S.state.sandbox || SB1, onChange: (v) => { S.state.sandbox = v; sbSave(); } });
+  const ws = two ? sandbox.two : sandbox.one;
+  page.appendChild(ws.el);
+  if (two) page.appendChild(h('p.muted', 'Clique sur un fichier puis sur « Exécuter » : alice.c se lance dans le terminal « Alice », bob.c dans le terminal « Bob ». Lance les deux pour qu\'ils communiquent.'));
+  page.appendChild(UI.memoBox());
   main.appendChild(page);
+  ws.world.start();
 }
 
 function progressPage() {
@@ -318,7 +343,7 @@ function progressPage() {
   const page = h('div.page');
   const g = S.global();
   page.appendChild(h('h1', 'Progression'));
-  page.appendChild(h('div.card', h('div.card-t', 'Maîtrise globale du C'), h('div.big', UI.pct(g)), h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100) + '%' } })),
+  page.appendChild(h('div.card', h('div.card-t', 'Maîtrise globale'), h('div.big', UI.pct(g)), h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100) + '%' } })),
     h('p.muted', 'Pour chaque notion : maîtrise = réussite × couverture × (0,6 + 0,4 × mémorisation). La réussite favorise tes derniers essais ; la couverture compte les exercices différents réussis ; la mémorisation baisse avec le temps et remonte quand tu révises. La maîtrise globale est la moyenne des notions, pondérée par leur importance à l\'examen.')));
   let lastCh = null;
   const tbl = h('div.skills');
@@ -346,7 +371,7 @@ function settingsPage() {
   const allOpen = h('input', { type: 'checkbox', checked: !!S.state.settings.allOpen, onchange: (e) => { S.state.settings.allOpen = e.target.checked; S.changed(); } });
   page.appendChild(h('div.card', h('div.card-t', 'Chapitres'), h('label.row', allOpen, 'Ouvrir tous les chapitres sans attendre (si tu connais déjà le début)')));
   const paperSel = h('select.sel', { onchange: (e) => { S.state.settings.paper = e.target.value; S.changed(); } },
-    [['auto', 'Progressif (conseillé) : à partir du chapitre 9, et pour les notions que tu maîtrises'], ['always', 'Toujours'], ['never', 'Jamais']].map(([v, t]) => h('option', { value: v, selected: (S.state.settings.paper || 'auto') === v }, t)));
+    [['auto', 'Progressif (conseillé) : à partir du chapitre 6, et pour les notions que tu maîtrises'], ['always', 'Toujours'], ['never', 'Jamais']].map(([v, t]) => h('option', { value: v, selected: (S.state.settings.paper || 'auto') === v }, t)));
   page.appendChild(h('div.card', h('div.card-t', 'Mode papier'), h('p.muted', 'L\'examen est sur papier : pas de couleurs, pas de compilation. En mode papier, un exercice de programmation se rend comme une copie, avant de pouvoir l\'exécuter.'), paperSel));
   const ta = h('textarea.export', { rows: 4, spellcheck: 'false', placeholder: 'Colle ici une sauvegarde pour la restaurer' });
   const msg = h('p.muted');
