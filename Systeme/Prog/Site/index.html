@@ -3,29 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Systèmes — Prog — Révisions</title>
-<link rel="stylesheet" href="../../../assets/style.css">
+<title>Révisions Systèmes</title>
+<meta name="claude:search" content="Site de révision pour un examen de systèmes sur papier, en deux parties. Introduction Système : entiers en complément à deux, flottants IEEE 754, ASCII et UTF-8, hexadécimal, sections de la mémoire, compilation, assembleur RISC-V, architecture. Programmation Système : processus, fork, wait, exec, signaux, tubes, ordonnancement, mémoire partagée, sémaphores, threads. Calculs corrigés étape par étape, énoncés au hasard, C et RISC-V exécutés dans la page, petit Linux simulé avec terminal, examens blancs chronométrés, oral corrigé, fiches, aide-mémoire et maîtrise par notion.">
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header>
-  <a class="back" href="../../../index.html">← Toutes les matières</a>
-  <h1>Systèmes — Prog</h1>
-  <p class="subtitle">Programmation système : processus, fichiers, signaux</p>
-  <nav><a href="#cours">Fiches de cours</a> <a href="#exercices">Exercices (TD/TP)</a> <a href="#annales">Annales</a></nav>
-</header>
-<main>
-  <section id="cours">
-    <h2>Fiches de cours</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>Systemes/Prog/Cours/</code>.</p>
-  </section>
-  <section id="exercices">
-    <h2>Exercices (TD/TP)</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>Systemes/Prog/TD-TP/</code>.</p>
-  </section>
-  <section id="annales">
-    <h2>Annales</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>Systemes/Prog/Annales/</code>.</p>
-  </section>
-</main>
+<noscript>Ce site a besoin de JavaScript pour fonctionner.</noscript>
+<!-- moteur : simulateur de C (préprocesseur, analyse, exécution, bibliothèque standard), mini-noyau Linux, assembleur RISC-V et calculs binaires -->
+<script src="js/engine/core.js"></script>
+<script src="js/engine/lexer.js"></script>
+<script src="js/engine/headers.js"></script>
+<script src="js/engine/names.js"></script>
+<script src="js/engine/parser.js"></script>
+<script src="js/engine/expr.js"></script>
+<script src="js/engine/fmt.js"></script>
+<script src="js/engine/runtime.js"></script>
+<script src="js/engine/codegen.js"></script>
+<script src="js/engine/libc.js"></script>
+<script src="js/engine/kernel.js"></script>
+<script src="js/engine/posix.js"></script>
+<script src="js/engine/cmds.js"></script>
+<script src="js/engine/cc.js"></script>
+<script src="js/engine/elf.js"></script>
+<script src="js/engine/num.js"></script>
+<script src="js/engine/riscv.js"></script>
+<!-- contenu du cours -->
+<script src="js/content/plan.js"></script>
+<script src="js/content/td.js"></script>
+<script src="js/content/memo.js"></script>
+<script src="js/content/td-intro.js"></script>
+<script src="js/content/memo-intro.js"></script>
+<script src="js/content/figs.js"></script>
+<script src="js/content/in01.js"></script>
+<script src="js/content/in02.js"></script>
+<script src="js/content/in03.js"></script>
+<script src="js/content/in04.js"></script>
+<script src="js/content/in05.js"></script>
+<script src="js/content/in06.js"></script>
+<script src="js/content/in07.js"></script>
+<script src="js/content/in08.js"></script>
+<script src="js/content/ch01.js"></script>
+<script src="js/content/ch02.js"></script>
+<script src="js/content/ch03.js"></script>
+<script src="js/content/ch04.js"></script>
+<script src="js/content/ch05.js"></script>
+<script src="js/content/ch06.js"></script>
+<script src="js/content/ch07.js"></script>
+<script src="js/content/ch08.js"></script>
+<script src="js/content/ch09.js"></script>
+<script src="js/content/ch10.js"></script>
+<script src="js/content/ch11.js"></script>
+<script src="js/content/ch12.js"></script>
+<script src="js/content/exams.js"></script>
+<script src="js/content/exams-intro.js"></script>
+<script src="js/content/oral.js"></script>
+<script src="js/content/oral-intro.js"></script>
+<!-- interface -->
+<script src="js/app/util.js"></script>
+<script src="js/app/editor.js"></script>
+<script src="js/app/world.js"></script>
+<script src="js/app/shell.js"></script>
+<script src="js/app/procview.js"></script>
+<script src="js/app/store.js"></script>
+<script src="js/app/memo.js"></script>
+<script src="js/app/exercises.js"></script>
+<script src="js/app/gantt.js"></script>
+<script src="js/app/calc.js"></script>
+<script src="js/app/asm.js"></script>
+<script src="js/app/exam.js"></script>
+<script src="js/app/oral.js"></script>
+<script src="js/app/app.js"></script>
 </body>
 </html>
