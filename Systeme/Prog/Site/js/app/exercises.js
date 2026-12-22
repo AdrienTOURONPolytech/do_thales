@@ -1,6 +1,8 @@
-/* Révisions Prog Système : les différents types d'exercices.
+/* Révisions Systèmes : les différents types d'exercices.
    lesson (leçon + code annoté mot par mot), qcm, predict (prédire la sortie), lines (écrire ligne par ligne),
-   code (programme complet testé, ou chasse au bug), shell (terminal : ps, kill, pstree…), gantt (ordonnancement à la main). */
+   code (programme complet testé, ou chasse au bug), shell (terminal : ps, kill, pstree…).
+   Ailleurs : gantt (ordonnancement à la main), calc (conversions), asm (programme RISC-V).
+   ex.lang : 'asm' pour un code en assembleur (leçon, quiz, prédire, ligne à ligne). */
 (function (G) {
 'use strict';
 const UI = G.UI, CC = G.CC;
@@ -9,7 +11,7 @@ const Store = () => UI.Store;
 
 /* ---------- espace de travail : éditeur + terminaux + processus ---------- */
 class Workspace {
-  // opts : {file, code, onChange(texte, fichier), paper, runCmd, extraFiles, files: [fichiers modifiables], terms: [noms des terminaux], onEvent, tests, args, stdin, sched}
+  // opts : {file, code, onChange(texte, fichier), paper, runCmd, extraFiles, files: [fichiers modifiables], terms: [noms des terminaux], onEvent, tests, args, stdin, sched, simple: un seul programme, sans l'onglet « Processus »}
   constructor(opts) {
     this.o = opts || {};
     this.file = this.o.file || 'main.c';
@@ -27,7 +29,7 @@ class Workspace {
     this.tabBar.appendChild(this.addBtn);
     for (const n of this.o.terms || ['Terminal']) this.addTerm(n);
     this.tree = new UI.ProcTree(this.world);
-    this.mk('procs', 'Processus', 'tree', this.tree.el);
+    if (!this.o.simple) this.mk('procs', 'Processus', 'tree', this.tree.el);
     this.steps = new UI.ProcView({ get: () => this.source() });
     if (this.o.showSteps !== false) this.mk('steps', 'Pas à pas', 'step', this.steps.el);
     if (this.o.tests) { this.testsEl = h('div.ws-tests', h('p.mv-empty', 'Clique sur « Vérifier » pour lancer les tests.')); this.mk('tests', 'Tests', 'check', this.testsEl); }
@@ -132,15 +134,25 @@ class Workspace {
 const p2hide = (t) => { t.p.style.display = 'none'; };
 UI.Workspace = Workspace;
 
+// un exercice de la partie Introduction (représentation des données, C, mémoire, assembleur)
+UI.isIntro = (id) => !!(UI.Content && UI.Content.chapters.some((c) => c.part === 'intro' && c.items.some((x) => x.id === id)));
+
 /* ---------- demander à Claude (en dernier recours, après les indices) ---------- */
+const HELP_ROLE = {
+  prog: `Tu es un tuteur de programmation système en C sous Linux, patient et précis, pour quelqu'un en 3e année d'école d'ingénieurs qui révise un examen sur papier (processus, fork, wait, exec, signaux, tubes, tubes nommés, mémoire partagée, sémaphores, threads).
+Le style attendu est celui du corrigé de son prof : if (fork() == 0) { … }, wait(NULL) dans le père, perror juste après l'exec, sigaction plutôt que signal, fermeture des extrémités inutiles des tubes ; il faut éviter les processus zombies et orphelins.`,
+  intro: `Tu es un tuteur d'introduction aux systèmes, patient et précis, pour quelqu'un en 3e année d'école d'ingénieurs qui révise un examen sur papier (binaire, complément à deux, flottants IEEE 754, ASCII et UTF-8, hexadécimal, sections d'un programme C, compilation).
+Le style attendu est celui du corrigé de son prof : un affichage en binaire bit par bit avec (x >> n) & 1 dans une boucle sur sizeof(int)*8, memcpy vers un int pour lire les bits d'un float, une boucle while (s[i] != 0) pour parcourir une chaîne.`,
+  asm: `Tu es un tuteur d'assembleur RISC-V 32 bits, patient et précis, pour quelqu'un en 3e année d'école d'ingénieurs qui révise un examen sur papier.
+Le code tourne dans le simulateur Jupiter : point d'entrée __start déclaré avec .globl, sections .rodata, .data, .bss, .text ; appels système avec ecall, numéro du service dans a0 et argument dans a1 (1 : afficher l'entier contenu dans a1 ; 4 : afficher la chaîne dont l'adresse est dans a1 ; 5 : lire un entier, résultat dans a0 ; 8 : lire une chaîne, adresse du tampon dans a1 et sa taille dans a2 ; 10 : terminer ; 11 : afficher un caractère). Ne parle pas de la convention de Linux ou de RARS (numéro dans a7) : elle ne s'applique pas ici.`
+};
 UI.claudeHelp = async function (box, ctx) {
   let sample = null;
   try { sample = G.claude && G.claude.use ? await G.claude.use('sample') : null; } catch (e) { sample = null; }
   if (!sample) { box.appendChild(h('p.muted', 'L\'aide de Claude n\'est disponible que dans la version du site ouverte sur claude.ai.')); return; }
   const out = h('div.claude-answer', h('p.muted', 'Claude réfléchit…'));
   box.appendChild(out);
-  const prompt = `Tu es un tuteur de programmation système en C sous Linux, patient et précis, pour quelqu'un en 3e année d'école d'ingénieurs qui révise un examen sur papier (processus, fork, wait, exec, signaux, tubes, tubes nommés, mémoire partagée, sémaphores, threads).
-Le style attendu est celui du corrigé de son prof : if (fork() == 0) { … }, wait(NULL) dans le père, perror juste après l'exec, sigaction plutôt que signal, fermeture des extrémités inutiles des tubes ; il faut éviter les processus zombies et orphelins.
+  const prompt = `${ctx.lang === 'asm' ? HELP_ROLE.asm : UI.isIntro(ctx.id) ? HELP_ROLE.intro : HELP_ROLE.prog}
 Tutoie la personne, sans accord au masculin ni au féminin (tu ne connais pas son genre). Réponds en français, en 200 mots maximum, en texte simple (tu peux utiliser **gras** et \`code\`).
 Règle importante : NE DONNE PAS la solution complète ni le programme corrigé en entier. Explique ce qui ne va pas, pourquoi, et donne un indice concret pour la prochaine étape (au plus une ou deux lignes de code d'exemple). Si le code est correct, dis-le et explique pourquoi.
 
@@ -149,11 +161,11 @@ Exercice : ${ctx.title}
 ${ctx.statement}
 
 Code actuel :
-\`\`\`c
+\`\`\`${ctx.lang || 'c'}
 ${ctx.code || '(vide)'}
 \`\`\`
 
-Messages du compilateur et résultats des tests :
+Messages ${ctx.lang === 'asm' ? 'de l\'assembleur' : 'du compilateur'} et résultats des tests :
 ${ctx.feedback || '(aucun)'}
 
 Question posée : ${ctx.question || 'Je n\'y arrive pas, peux-tu m\'aider ?'}`;
@@ -191,7 +203,9 @@ UI.canonLine = canon;
    compte pas dans le score. Une erreur de sens (%d au lieu de %f, = au lieu de ==, & oublié,
    malloc au lieu de calloc…) compte toujours. */
 const C_WORDS = ['auto', 'break', 'case', 'char', 'const', 'continue', 'default', 'double', 'else', 'enum', 'extern', 'float', 'goto', 'long', 'register', 'return', 'short', 'signed', 'sizeof', 'static', 'struct', 'switch', 'typedef', 'union', 'unsigned', 'void', 'volatile', 'while', 'include', 'define', 'ifdef', 'ifndef', 'endif', 'main', 'NULL', 'EOF', 'FILE', 'EXIT_SUCCESS', 'EXIT_FAILURE'];
-const lineMatches = (st, v) => (st.expect || []).some((e) => canon(e) === canon(v)) || !!(st.re && new RegExp(st.re).test(v.trim()));
+// en assembleur : commentaires après #, espaces libres, et les noms de registres x10 / a0 se valent
+const canonAsm = (s) => UI.asmBare(s).trim().split(/("(?:\\.|[^"\\])*")/).map((t, i) => (i % 2 ? t : t.replace(/\s+/g, ' ').replace(/ ?([,:()]) ?/g, '$1').replace(/\bx(\d+)\b/g, (m, n) => G.RV.ABI[n] || m).replace(/\bfp\b/g, 's0'))).join('').replace(/\s+"/g, ' "');
+const lineMatches = (st, v, asm) => { const cn = asm ? canonAsm : canon; return (st.expect || []).some((e) => cn(e) === cn(v)) || !!(st.re && new RegExp(st.re).test(v.trim())); };
 // distance entre deux mots, une inversion de deux lettres voisines comptant pour 1
 function typoDist(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -206,11 +220,11 @@ function typoDist(a, b) {
 }
 // renvoie {missing: c} ou {got, want, caseOnly} si v n'est qu'à une petite erreur d'une ligne attendue, sinon null ;
 // known : mots qui existent vraiment (fonctions, mots-clés, noms du programme) : en écrire un autre n'est pas une faute de frappe
-function smallSlip(st, v, known) {
-  for (const c of [';', ')', '"', '}', ']', '\'']) {
-    for (let i = v.length; i >= 0; i--) if (lineMatches(st, v.slice(0, i) + c + v.slice(i))) return { missing: c };
+function smallSlip(st, v, known, asm) {
+  for (const c of asm ? [',', ':', ')', '"', '\''] : [';', ')', '"', '}', ']', '\'']) {
+    for (let i = v.length; i >= 0; i--) if (lineMatches(st, v.slice(0, i) + c + v.slice(i), asm)) return { missing: c };
   }
-  const words = (s) => canon(s).match(/[A-Za-z_]\w*|\d+|\S/g) || [];
+  const words = (s) => (asm ? canonAsm : canon)(s).match(/[A-Za-z_]\w*|\d+|\S/g) || [];
   const tv = words(v);
   for (const e of st.expect || []) {
     const te = words(e);
@@ -225,8 +239,9 @@ function smallSlip(st, v, known) {
   }
   return null;
 }
-function slipText(s) {
-  if (s.got) return s.caseOnly ? `Attention aux majuscules et minuscules dans « ${s.got} » : le C les distingue.` : `Faute de frappe : relis l'orthographe de « ${s.got} ».`;
+function slipText(s, asm) {
+  if (asm && s.missing) return { ',': 'Il manque une virgule entre deux opérandes.', ':': 'Il manque les deux-points : un label se termine par « : » là où on le définit.', ')': 'Il manque une parenthèse fermante.', '"': 'Il manque un guillemet " : une chaîne commence ET se termine par ".', '\'': 'Il manque une apostrophe : un caractère s\'écrit entre deux apostrophes.' }[s.missing];
+  if (s.got) return s.caseOnly ? `Attention aux majuscules et minuscules dans « ${s.got} »${asm ? '' : ' : le C les distingue'}.` : `Faute de frappe : relis l'orthographe de « ${s.got} ».`;
   return {
     ';': 'Il manque quelque chose à la fin : en C, une instruction se termine par un point-virgule « ; ».',
     ')': 'Il manque une parenthèse fermante : chaque « ( » doit avoir son « ) ».',
@@ -242,27 +257,27 @@ UI.smallSlip = smallSlip;
 const R = UI.Ex = {};
 
 // le code qu'ouvre « Essayer dans le bac à sable » : un programme, ou plusieurs fichiers
-function wholeCode(code) {
+function wholeCode(code, lang) {
   const files = Object.entries(typeof code === 'string' ? { 'main.c': code } : code);
-  return files.map(([name, src]) => [files.length > 1 ? h('div.test-l', name) : null, UI.codeView(src.replace(/\s+$/, ''))]);
+  return files.map(([name, src]) => [files.length > 1 ? h('div.test-l', name) : null, UI.codeView(src.replace(/\s+$/, ''), { lang })]);
 }
 
 R.lesson = function (ex, done) {
   const el = h('div.ex-lesson');
   el.appendChild(h('div.md', { html: UI.md(ex.body || '') }));
-  if (ex.annot) el.appendChild(annotated(ex.annot, ex.annotMode));
-  if (ex.tryCode && ex.showCode) el.appendChild(h('div.lesson-code', wholeCode(ex.tryCode)));
+  if (ex.annot) el.appendChild(annotated(ex.annot, ex.annotMode || ex.lang));
+  if (ex.tryCode && ex.showCode) el.appendChild(h('div.lesson-code', wholeCode(ex.tryCode, ex.lang)));
   if (ex.after) el.appendChild(h('div.md', { html: UI.md(ex.after) }));
-  if (ex.tryCode && !ex.showCode) el.appendChild(h('details.solution', h('summary', 'Voir le programme complet'), wholeCode(ex.tryCode)));
+  if (ex.tryCode && !ex.showCode) el.appendChild(h('details.solution', h('summary', 'Voir le programme complet'), wholeCode(ex.tryCode, ex.lang)));
   el.appendChild(h('div.ex-foot',
-    ex.tryCode && UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.tryCode) }, UI.icon('code'), 'Essayer ce code dans le bac à sable') : '',
+    ex.tryCode && UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.tryCode, ex.lang) }, UI.icon('code'), 'Essayer ce code dans le bac à sable') : '',
     h('button.btn.btn-primary', { onclick: () => { Store().record(ex.id, 1, ex.skills || [], { kind: 'lesson' }); done(true); } }, UI.icon('check'), 'J\'ai compris, on continue')));
   return el;
 };
 
 /* code annoté : chaque ligne se déplie, chaque mot est expliqué */
 function annotated(annot, mode) {
-  const hl = mode === 'make' ? UI.highlightMake : UI.highlightC;
+  const hl = (s) => UI.highlight(s, mode);
   const box = h('div.annot');
   const detail = h('div.annot-detail');
   const lines = [];
@@ -298,7 +313,7 @@ UI.annotated = annotated;
 R.qcm = function (ex, done) {
   const el = h('div.ex-qcm');
   el.appendChild(h('div.md', { html: UI.md(ex.q) }));
-  if (ex.code) el.appendChild(UI.codeView(ex.code));
+  if (ex.code) el.appendChild(UI.codeView(ex.code, { lang: ex.lang }));
   const multi = ex.choices.filter((c) => c.ok).length > 1;
   if (multi) el.appendChild(h('p.muted', 'Plusieurs réponses possibles.'));
   const picks = new Set();
@@ -337,14 +352,15 @@ R.qcm = function (ex, done) {
 R.predict = function (ex, done) {
   const el = h('div.ex-predict');
   el.appendChild(h('div.md', { html: UI.md(ex.q || 'Qu\'affiche ce programme ? Écris exactement ce qui apparaît dans le terminal.') }));
-  el.appendChild(UI.codeView(ex.code));
+  const asm = ex.lang === 'asm';
+  el.appendChild(UI.codeView(ex.code, { lang: ex.lang }));
   if (ex.args) el.appendChild(h('p.muted', 'Lancé avec : ', h('code', './a.out ' + ex.args.join(' '))));
   if (ex.unordered) el.appendChild(h('p.muted', 'Plusieurs ordres sont possibles : donne toutes les lignes, dans l\'ordre que tu veux.'));
   if (ex.stdin) el.appendChild(h('p.muted', 'L\'utilisateur tape au clavier : ', h('code', ex.stdin.replace(/\n/g, '⏎ '))));
   const ta = h('textarea.predict-in', { rows: Math.max(3, (ex.rows || 4)), spellcheck: 'false', placeholder: 'Ce qui s\'affiche, ligne par ligne…' });
   el.appendChild(ta);
   const fb = h('div.ex-feedback');
-  const mem = new UI.ProcView({});
+  const mem = asm ? new UI.AsmSteps({}) : new UI.ProcView({});
   const check = () => {
     UI.clear(fb);
     const { r, truth } = UI.predictOut(ex);
@@ -369,12 +385,12 @@ R.predict = function (ex, done) {
       fb.appendChild(cmp);
     }
     if (ex.expl) fb.appendChild(h('div.md', { html: UI.md(ex.expl) }));
-    fb.appendChild(h('details.mem-details', h('summary', 'Voir l\'exécution instruction par instruction, processus par processus'), mem.el));
-    mem.sched = ex.sched || 'pere';
-    mem.play(r.build.prog, { stdin: ex.stdin || '', args: ex.args || [], sched: ex.sched }, ex.code);
+    fb.appendChild(h('details.mem-details', h('summary', 'Voir l\'exécution instruction par instruction' + (usesFork(ex.code) ? ', processus par processus' : '')), mem.el));
+    if (asm) mem.play(ex.code, UI.lines(ex.stdin));
+    else { mem.sched = ex.sched || 'pere'; mem.play(r.build.prog, { stdin: ex.stdin || '', args: ex.args || [], sched: ex.sched }, ex.code); }
     Store().record(ex.id, score, ex.skills || [], { kind: 'predict' });
     fb.appendChild(h('div.ex-foot', h('button.btn', { onclick: () => done(false, true) }, UI.icon('reset'), 'Recommencer'),
-      UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.code) }, UI.icon('code'), 'Modifier ce code') : '',
+      UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.code, ex.lang) }, UI.icon('code'), 'Modifier ce code') : '',
       h('button.btn.btn-primary', { onclick: () => done(ok) }, 'Continuer', UI.icon('next'))));
   };
   el.appendChild(h('div.ex-foot', h('button.btn.btn-primary', { onclick: check }, 'Vérifier ma réponse')));
@@ -394,12 +410,13 @@ R.lines = function (ex, done) {
   const lines = [];
   // mots qui existent vraiment (fonctions de la bibliothèque, mots-clés, noms du programme) :
   // en écrire un autre à la place du mot attendu est une erreur de sens, pas une faute de frappe
-  const known = new Set(C_WORDS.concat(Object.keys(CC.LIB_INDEX || {})));
+  const asm = ex.lang === 'asm';
+  const known = new Set(asm ? Object.keys(G.RV.OPS).concat([...G.RV.REG.keys()]) : C_WORDS.concat(Object.keys(CC.LIB_INDEX || {})));
   for (const s of [ex.pre || '', ex.post || ''].concat(ex.steps.map((x) => (x.expect || [])[0] || x.show || ''))) for (const w of s.match(/[A-Za-z_]\w*/g) || []) known.add(w);
   // ex.pre / ex.post : code fourni avant et après les lignes à écrire (par exemple les #include et le main)
   const given = { pre: false, post: false };
   const givenBox = (k, label, code) => {
-    const d = h('details.lines-given', given[k] ? { open: true } : null, h('summary', label), UI.codeView(code.replace(/\n$/, '')));
+    const d = h('details.lines-given', given[k] ? { open: true } : null, h('summary', label), UI.codeView(code.replace(/\n$/, ''), { lang: ex.lang }));
     d.addEventListener('toggle', () => { given[k] = d.open; });
     return d;
   };
@@ -407,7 +424,7 @@ R.lines = function (ex, done) {
     UI.clear(written);
     if (ex.pre) written.appendChild(givenBox('pre', 'Début du programme (fourni)', ex.pre));
     if (!lines.length) written.appendChild(h('p.muted', ex.pre ? 'Tes lignes apparaîtront ici, à la suite du code fourni.' : 'Ton programme apparaîtra ici, ligne après ligne.'));
-    else written.appendChild(UI.codeView(lines.join('\n')));
+    else written.appendChild(UI.codeView(lines.join('\n'), { lang: ex.lang }));
     if (ex.post) written.appendChild(givenBox('post', 'Suite du programme (fournie)', ex.post));
   };
   const step = () => {
@@ -427,8 +444,9 @@ R.lines = function (ex, done) {
       if (ex.final) area.appendChild(h('div.md', { html: UI.md(ex.final) }));
       if (ex.runnable !== false) {
         const prog = (ex.pre || '') + lines.join('\n') + '\n' + (ex.post || '');
-        const r = CC.exec([{ name: 'main.c', src: prog }], { stdin: ex.stdin || '', stdinClosed: true, seed: 3, echoInput: true, Wall: true, args: ex.args || [], until: ex.until });
-        if (r.run) area.appendChild(h('div.md', h('p', 'Et voici ce qu\'il affiche quand on le compile et qu\'on l\'exécute :'), h('pre.code.plain.term', (r.run.terminal || '') + (r.run.shell ? r.run.shell + '\n' : ''))));
+        const r = asm ? null : CC.exec([{ name: 'main.c', src: prog }], { stdin: ex.stdin || '', stdinClosed: true, seed: 3, echoInput: true, Wall: true, args: ex.args || [], until: ex.until });
+        if (asm) area.appendChild(h('div.md', h('p', `Et voici ce qu'il affiche quand on l'exécute${ex.stdin ? ` (on tape : ${ex.stdin.replace(/\n/g, ', ')})` : ''} :`), h('pre.code.plain.term', G.RV.exec(prog, { input: UI.lines(ex.stdin) }).out)));
+        else if (r.run) area.appendChild(h('div.md', h('p', 'Et voici ce qu\'il affiche quand on le compile et qu\'on l\'exécute :'), h('pre.code.plain.term', (r.run.terminal || '') + (r.run.shell ? r.run.shell + '\n' : ''))));
       }
       area.appendChild(h('div.ex-foot', h('button.btn', { onclick: () => done(false, true) }, UI.icon('reset'), 'Recommencer'), h('button.btn.btn-primary', { onclick: () => done(true) }, 'Continuer', UI.icon('next'))));
       return;
@@ -442,7 +460,7 @@ R.lines = function (ex, done) {
     const hintBox = h('div.lines-hint');
     const validate = () => {
       const v = inp.value;
-      const ok = lineMatches(st, v);
+      const ok = lineMatches(st, v, asm);
       UI.clear(fb);
       if (ok) {
         lines.push((st.indent || '') + (st.show ? st.show : v.trim()));
@@ -455,12 +473,13 @@ R.lines = function (ex, done) {
         return;
       }
       stepErr++;
-      const slip = v.trim() ? smallSlip(st, v, known) : null;
+      const slip = v.trim() ? smallSlip(st, v, known, asm) : null;
       if (slip) slips++; else errors++;
       let msg = 'Pas encore. ';
       for (const m of st.mistakes || []) if (new RegExp(m[0]).test(v)) { msg = m[1]; break; }
       if (msg === 'Pas encore. ') {
-        if (slip) msg = slipText(slip);
+        if (slip) msg = slipText(slip, asm);
+        else if (asm) msg += /;\s*$/.test(v) ? 'Pas de point-virgule en assembleur : une instruction par ligne.' : 'Relis la consigne : bonne instruction, bons registres, dans le bon ordre (la destination d\'abord) ?';
         else if (st.expect && st.expect[0] && /;\s*$/.test(st.expect[0]) && !/;\s*$/.test(v)) msg = 'Il manque quelque chose à la fin : en C, une instruction se termine par un point-virgule « ; ».';
         else if ((v.match(/\(/g) || []).length !== (v.match(/\)/g) || []).length) msg = 'Les parenthèses ne sont pas équilibrées : chaque « ( » doit avoir son « ) ».';
         else if ((v.match(/"/g) || []).length % 2) msg = 'Il manque un guillemet " : une chaîne de caractères commence ET se termine par ".';
@@ -481,8 +500,12 @@ R.lines = function (ex, done) {
   return el;
 };
 
+// les lignes tapées au clavier, en liste
+UI.lines = (s) => (s ? String(s).replace(/\n$/, '').split('\n') : []);
+
 /* sortie réelle d'un exercice « prédire » (le terminal, avec « Erreur de segmentation » etc.) */
 UI.predictOut = function (ex) {
+  if (ex.lang === 'asm') { const a = G.RV.exec(ex.code, { input: UI.lines(ex.stdin) }); return { r: { run: a.ok, build: a.build }, truth: a.out + (a.err ? '\n' + a.err.msg : '') }; }
   const r = CC.exec([{ name: 'main.c', src: ex.code }], { stdin: ex.stdin || '', stdinClosed: true, seed: 7, echoInput: false, Wall: true, args: ex.args || [], sched: ex.sched, until: ex.until });
   if (!r.run) return { r, truth: '' };
   let truth = ex.withErr ? r.run.terminal : r.run.stdout;
@@ -643,7 +666,7 @@ R.code = function (ex, done, ctx) {
   const runCmd = ex.runCmd || (ex.run ? `gcc -Wall ${file} -o ${file.replace(/\.c$/, '')} && ${ex.run}` : undefined);
   const extra = Object.assign({}, ex.files);
   if (multi) for (const n of multi) extra[n] = st && st.files && st.files[n] != null ? st.files[n] : start(n);
-  const ws = new Workspace({ file, files: multi, code: saved != null ? saved : start(file), tests: true, extraFiles: extra, runCmd, terms: ex.terms || (multi && multi.map((n) => n[0].toUpperCase() + n.slice(1).replace(/\.c$/, ''))), args: (ex.run || '').trim().split(/\s+/).slice(1).filter((x) => !/^[<>|&]/.test(x)), stdin: ex.stdin, showSteps: !multi, onChange: (v, n) => { if (multi) Store().saveFile(ex.id, n, v); else Store().saveCode(ex.id, v); }, paper: ctx && ctx.paper });
+  const ws = new Workspace({ file, files: multi, code: saved != null ? saved : start(file), tests: true, extraFiles: extra, runCmd, terms: ex.terms || (multi && multi.map((n) => n[0].toUpperCase() + n.slice(1).replace(/\.c$/, ''))), args: (ex.run || '').trim().split(/\s+/).slice(1).filter((x) => !/^[<>|&]/.test(x)), stdin: ex.stdin, showSteps: !multi, simple: UI.isIntro(ex.id), onChange: (v, n) => { if (multi) Store().saveFile(ex.id, n, v); else Store().saveCode(ex.id, v); }, paper: ctx && ctx.paper });
   const myCode = () => (multi ? ws.codes : ws.code), codeText = () => (multi ? Object.entries(ws.codes).map(([n, c]) => `/* ===== ${n} ===== */\n${c}`).join('\n') : ws.code);
   const solView = () => (multi ? multi.map((n) => h('div', h('div.test-l', n), UI.codeView(ex.solution[n]))) : [UI.codeView(ex.solution)]);
   if (ex.run || ex.runCmd) ws.runBtn.title = 'Compiler puis lancer : ' + (ex.runCmd || ex.run) + ' (Ctrl+Entrée)';
@@ -679,7 +702,7 @@ R.code = function (ex, done, ctx) {
     if (shown < hints.length) hintBox.appendChild(h('button.btn', { onclick: () => { shown++; const e = Store().state.ex[ex.id] || (Store().state.ex[ex.id] = { tries: 0, best: 0, hints: 0 }); e.hints = Math.max(e.hints || 0, shown); Store().changed(); renderHints(); } }, UI.icon('bulb'), shown ? 'Indice suivant' : 'Un indice ?'));
     else {
       const cbox = h('div.claude-box');
-      cbox.appendChild(h('button.btn', { onclick: () => UI.claudeHelp(cbox, { title: ex.title, statement: ex.q, code: codeText(), feedback: lastFeedback }) }, UI.icon('spark'), 'Demander à Claude'));
+      cbox.appendChild(h('button.btn', { onclick: () => UI.claudeHelp(cbox, { id: ex.id, title: ex.title, statement: ex.q, code: codeText(), feedback: lastFeedback }) }, UI.icon('spark'), 'Demander à Claude'));
       hintBox.appendChild(cbox);
       if (ex.solution) hintBox.appendChild(h('details.solution', h('summary', ex.prof ? 'Voir la solution (version du corrigé du prof)' : 'Voir une solution'), solView(), ex.solExpl ? h('div.md', { html: UI.md(ex.solExpl) }) : ''));
     }
@@ -752,7 +775,7 @@ R.shell = function (ex, done) {
   // plusieurs fichiers modifiables (alice.c, bob.c) : on retrouve ce que l'étudiant avait écrit
   if (ex.editFiles && st && st.files) for (const [n, t] of Object.entries(st.files)) if (ex.editFiles.includes(n)) files[n] = t;
   const ctx = { history: [], data: {} };
-  const ws = new Workspace({ file, extraFiles: files, files: ex.editFiles, terms: ex.terms, runCmd: ex.runCmd, noFile: !ex.files && !ex.starter, code: ex.editFiles ? files[file] || '' : st && st.code != null && !ex.noEditor ? st.code : files[file] || '', showSteps: !!ex.steps,
+  const ws = new Workspace({ file, extraFiles: files, files: ex.editFiles, terms: ex.terms, runCmd: ex.runCmd, noFile: !ex.files && !ex.starter, simple: UI.isIntro(ex.id), code: ex.editFiles ? files[file] || '' : st && st.code != null && !ex.noEditor ? st.code : files[file] || '', showSteps: !!ex.steps,
     onChange: (v, name) => { if (ex.editFiles) Store().saveFile(ex.id, name, v); else Store().saveCode(ex.id, v); }, onEvent: (ev) => {
     if (ev.type !== 'kernel' || ev.e.type !== 'spawn') ctx.history.push(ev);
     if (ctx.history.length > 3000) ctx.history.splice(0, 1000);

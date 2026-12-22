@@ -1,5 +1,5 @@
-/* Révisions Prog Système : examens blancs (sujet chronométré, sur « papier »), correction automatique et auto-évaluation,
-   puis test de saut d'un chapitre. */
+/* Révisions Systèmes : examens blancs (sujet chronométré, sur « papier »), correction automatique et auto-évaluation,
+   puis test de saut d'un chapitre. Sortes de questions : code (C), asm (RISC-V), calc (conversions), text (à rédiger). */
 (function (G) {
 'use strict';
 const UI = G.UI, CC = G.CC;
@@ -139,10 +139,31 @@ function gradeCode(e, q, answer, ctx) {
   return res;
 }
 
+// programme en assembleur : tests, puis la même grille de méthode que pour le C
+function gradeAsmQ(q, answer) {
+  const src = UI.asmBare(answer || ''), res = { kind: 'asm', tests: [], crit: [], frac: 0 };
+  if (!src.trim() || src.trim() === UI.asmBare(q.starter || '').trim()) { res.empty = true; return res; }
+  const g = UI.gradeAsm(q, answer);
+  if (!g.b.ok) { res.asmErrors = g.b.errors; return res; }
+  res.asm = g.res;
+  const any = g.pass > 0;
+  for (const c of q.crit || []) { const m = new RegExp(c.re, 'm').test(src); res.crit.push({ c, ok: (any || c.alone) && (c.not ? !m : m) }); }
+  const tw = q.tests.reduce((s, t) => s + (t.w || 1), 0), cw = (q.crit || []).reduce((s, c) => s + c.w, 0);
+  res.frac = (g.res.reduce((s, x) => s + (x.ok ? x.t.w || 1 : 0), 0) + res.crit.reduce((s, x) => s + (x.ok ? x.c.w : 0), 0)) / (tw + cw);
+  return res;
+}
+// calculs : une réponse par ligne, toutes comptent autant (sauf item.w)
+function gradeCalc(q, answer) {
+  const a = Array.isArray(answer) ? answer : [], rows = q.items.map((x, i) => (UI.calcEmpty(a[i]) ? { x, v: '', ok: false, empty: true } : Object.assign({ x, v: a[i] }, G.NUM.check(x, a[i]))));
+  const w = (r) => r.x.w || 1;
+  return { kind: 'calc', rows, empty: rows.every((r) => r.empty), frac: rows.reduce((s, r) => s + (r.ok ? w(r) : 0), 0) / rows.reduce((s, r) => s + w(r), 0) };
+}
+const gradeQ = (e, q, answer, ctx) => (q.kind === 'asm' ? gradeAsmQ(q, answer) : q.kind === 'calc' ? gradeCalc(q, answer) : gradeCode(e, q, answer, ctx));
+
 // toutes les questions, dans l'ordre (les dépendances d'abord)
 function gradeAll(e, answers) {
   const ctx = { results: {}, answers };
-  for (const q of allQ(e)) if (q.kind === 'code') ctx.results[q.id] = gradeCode(e, q, answers[q.id], ctx);
+  for (const q of allQ(e)) if (q.kind !== 'text') ctx.results[q.id] = gradeQ(e, q, answers[q.id], ctx);
   return ctx.results;
 }
 
@@ -188,11 +209,14 @@ const detailCache = new Map(); // tentative → résultats détaillés (recalcul
 function leave() { if (ticker) { clearInterval(ticker); ticker = null; } }
 
 /* ---------- liste des examens ---------- */
+const SCOPES = [['mix', 'Les deux matières'], ['intro', 'Introduction Système'], ['prog', 'Programmation Système']];
 function listPage(main) {
   const page = h('div.page');
   page.appendChild(h('h1', 'Examens blancs'));
-  page.appendChild(h('p.lead', 'Il n\'y a pas d\'annale de ce cours dans le dépôt : ces sujets sont inventés à partir des deux TD, du corrigé du prof et du cours. Conditions d\'examen : 1 h 30, sur « papier » (pas de couleurs, pas de compilation, pas d\'indices). Quand tu rends ta copie, le simulateur la corrige avec des tests, et tu t\'auto-évalues sur les questions rédigées.'));
-  for (const e of EXAMS()) {
+  page.appendChild(h('p.lead', 'Il n\'y a pas d\'annale de ces cours dans le dépôt : ces sujets sont inventés à partir des TD, des corrigés du prof et du cours. Conditions d\'examen : 1 h 30, sur « papier » (pas de couleurs, pas de compilation, pas d\'indices). Quand tu rends ta copie, elle est corrigée tout de suite : tests pour les programmes, étapes détaillées pour les calculs.'));
+  let scope = null;
+  for (const e of EXAMS().slice().sort((x, y) => SCOPES.findIndex((z) => z[0] === (x.scope || 'prog')) - SCOPES.findIndex((z) => z[0] === (y.scope || 'prog')))) {
+    if ((e.scope || 'prog') !== scope) { scope = e.scope || 'prog'; page.appendChild(h('h2.exam-part', SCOPES.find((z) => z[0] === scope)[1])); }
     const st = est(e.id);
     const qs = allQ(e);
     const best = st.attempts.length ? Math.max(...st.attempts.map((a) => score(e, a).total)) : null;
@@ -215,6 +239,7 @@ function listPage(main) {
   page.appendChild(h('div.card', h('div.card-t', 'Comment c\'est corrigé'),
     h('ul.plain',
       h('li', 'Questions de programmation : ta copie est compilée et exécutée avec plusieurs ordres d\'exécution (père d\'abord, fils d\'abord, au hasard) ; un zombie, un orphelin ou un blocage fait échouer le test. Des points de méthode récompensent les bonnes idées (les bons appels, au bon endroit) même si le programme n\'est pas tout à fait juste. Une question qui ne compile pas vaut 0, comme une copie illisible… mais tu peux ensuite corriger une petite faute de frappe et récupérer 75 % des points.'),
+      h('li', 'Calculs (binaire, IEEE 754, UTF-8…) : chaque réponse compte ; la correction montre toutes les étapes. Assembleur : ton programme est exécuté et testé, comme pour le C.'),
       h('li', 'Questions « à rédiger » : tu compares ta réponse au corrigé et tu coches ce qu\'elle contient.'),
       h('li', 'Quand une question utilise les fonctions des précédentes, ce sont les tiennes si elles étaient justes, sinon celles du corrigé : une erreur n\'est comptée qu\'une fois.'),
       h('li', 'Chaque note compte dans ta maîtrise des notions concernées.'))));
@@ -224,7 +249,7 @@ function listPage(main) {
 function start(e, timed) {
   const st = est(e.id);
   st.draft = { start: Date.now(), timed, answers: {} };
-  for (const q of allQ(e)) if (q.kind === 'code') st.draft.answers[q.id] = q.starter || '';
+  for (const q of allQ(e)) if (q.kind === 'code' || q.kind === 'asm') st.draft.answers[q.id] = q.starter || '';
   S.changed();
   if (location.hash === '#examen-' + e.id) UI.route(); else location.hash = '#examen-' + e.id;
 }
@@ -240,7 +265,7 @@ function sessionPage(main, e) {
   const timerEl = h('span.exam-timer');
   const doneEl = h('span.muted');
   const qs = allQ(e);
-  const answered = () => qs.filter((q) => { const a = d.answers[q.id]; return a && stripComments(a).trim() && stripComments(a).trim() !== stripComments(q.starter || '').trim(); }).length;
+  const answered = () => qs.filter((q) => { const a = d.answers[q.id]; if (q.kind === 'calc') return (a || []).some((v) => !UI.calcEmpty(v)); return a && stripComments(a).trim() && stripComments(a).trim() !== stripComments(q.starter || '').trim(); }).length;
   const upd = () => {
     if (d.timed) {
       const l = left();
@@ -267,8 +292,11 @@ function sessionPage(main, e) {
       const box = h('div.exam-q', { id: 'q-' + q.id });
       box.appendChild(h('div.exam-qh', h('span', `Exercice ${q.num}`), h('span.badge', `${fmtPts(q.pts)} pt${q.pts >= 2 ? 's' : ''}${q.bonus ? ' de bonus' : ''}`)));
       box.appendChild(h('div.md', { html: UI.md(q.q) }));
-      if (q.kind === 'code') {
-        const ed = new UI.Editor({ value: d.answers[q.id] != null ? d.answers[q.id] : (q.starter || ''), paper: true, minLines: q.mode === 'program' ? 10 : 8, mode: 'c', onChange: (v) => { d.answers[q.id] = v; save(); upd(); } });
+      if (q.kind === 'calc') {
+        const a = d.answers[q.id] || (d.answers[q.id] = []);
+        q.items.forEach((x, i) => box.appendChild(h('div.cx-item', q.items.length > 1 ? h('span.cx-num', String(i + 1)) : '', h('div.cx-body', h('div.md.cx-ask', { html: UI.md(x.ask) }), UI.calcField(x, { value: a[i], onInput: (v) => { a[i] = v; save(); upd(); } }).el))));
+      } else if (q.kind === 'code' || q.kind === 'asm') {
+        const ed = new UI.Editor({ value: d.answers[q.id] != null ? d.answers[q.id] : (q.starter || ''), paper: true, minLines: q.mode === 'program' || q.kind === 'asm' ? 10 : 8, mode: q.kind === 'asm' ? 'asm' : 'c', onChange: (v) => { d.answers[q.id] = v; save(); upd(); } });
         box.appendChild(h('div.exam-ans', ed.el));
       } else {
         const ta = h('textarea.exam-text', { rows: 4, spellcheck: 'true', placeholder: 'Ta réponse (une ou deux phrases)' });
@@ -309,7 +337,7 @@ function submit(e, timeUp) {
     delete st.draft;
     detailCache.set(att, results);
     // une question laissée vide ne dit rien de la maîtrise : seules les réponses comptent
-    for (const q of allQ(e)) if (q.kind === 'code' && !results[q.id].empty) S.record(`exam-${e.id}-${q.id}`, auto[q.id], q.skills || [], { kind: 'exam' });
+    for (const q of allQ(e)) if (results[q.id] && !results[q.id].empty) S.record(`exam-${e.id}-${q.id}`, auto[q.id], q.skills || [], { kind: 'exam' });
     S.changed();
     if (location.hash === '#examen-' + e.id) UI.route(); else location.hash = '#examen-' + e.id;
   }, 30);
@@ -376,6 +404,7 @@ function testRows(res) {
 function autoReport(e, q, res) {
   const box = h('div');
   if (res.empty) { box.appendChild(h('div.fb-ko', 'Pas de réponse.')); return box; }
+  if (res.asmErrors) { box.appendChild(h('div.fb-ko', 'Ton programme ne s\'assemble pas : la question vaut 0.')); box.appendChild(h('div.asm-errs', res.asmErrors.map((x) => h('div.term-err', { html: (x.line ? `ligne ${x.line} : ` : '') + UI.md(x.msg).replace(/^<p>|<\/p>\n?$/g, '') })))); return box; }
   if (res.missing) { box.appendChild(h('div.fb-ko.md', { html: UI.md(`Ta copie ne définit pas ${res.missing.map((n) => '`' + n + '`').join(' ni ')} : le nom de la fonction est imposé par l'énoncé.`) })); return box; }
   if (res.buildText) {
     box.appendChild(h('div.fb-ko', res.tests.every((x) => x.noBuild) ? 'Ta copie ne compile pas : la question vaut 0.' : 'Une partie des tests ne compile pas avec ta copie.'));
@@ -387,6 +416,11 @@ function autoReport(e, q, res) {
     const pass = res.tests.filter((x) => x.ok).length;
     box.appendChild(h('div.fb-' + (pass === res.tests.length ? 'ok' : 'ko'), `${pass} test${pass > 1 ? 's' : ''} sur ${res.tests.length} réussi${pass > 1 ? 's' : ''}.`));
     box.appendChild(testRows(res));
+  }
+  if (res.asm) {
+    const pass = res.asm.filter((x) => x.ok).length;
+    box.appendChild(h('div.fb-' + (pass === res.asm.length ? 'ok' : 'ko'), `${pass} test${pass > 1 ? 's' : ''} sur ${res.asm.length} réussi${pass > 1 ? 's' : ''}.`));
+    box.appendChild(h('div.ws-tests', UI.asmTests(res.asm)));
   }
   if (res.crit.length) {
     const ul = h('ul.exam-crit');
@@ -431,16 +465,22 @@ function questionCorrection(e, q, att, results, refresh) {
     } }, (att.self || {})[q.id] ? 'Mettre à jour' : 'Valider mon auto-évaluation'), msg));
     return det;
   }
-  const res = results[q.id] || { tests: [], crit: [] };
+  const res = results[q.id] || { tests: [], crit: [] }, asm = q.kind === 'asm', lang = asm ? 'asm' : undefined;
+  if (q.kind === 'calc') {
+    for (const r of res.rows) det.appendChild(h('div.cx-item', h('div.cx-body', h('div.md.cx-ask', { html: UI.md(r.x.ask) }),
+      h('div.' + (r.ok ? 'fb-ok' : 'fb-ko') + '.md', { html: UI.md(r.empty ? 'Pas de réponse.' : `${r.ok ? '✓' : '✗'} Ta réponse : ${r.x.kind === 'choice' || r.x.kind === 'text' ? UI.esc(UI.calcShow(r.v)) : '`' + UI.calcShow(r.v).replace(/`/g, '') + '`'}. ${r.ok ? r.note || '' : r.msg || ''}`) }),
+      h('details.solution', r.ok ? null : { open: true }, h('summary', 'La correction, étape par étape'), UI.calcSteps(r.x)))));
+    return det;
+  }
   det.appendChild(h('div.test-l', 'Ta copie'));
-  det.appendChild(ans.trim() ? UI.codeView(ans) : h('p.muted', '(vide)'));
+  det.appendChild(ans.trim() ? UI.codeView(ans, { lang }) : h('p.muted', '(vide)'));
   det.appendChild(autoReport(e, q, res));
   // corriger une faute de frappe (si la copie ne compilait pas)
-  if (!res.empty && (res.missing || (res.buildText && res.tests.every((x) => x.noBuild)))) {
+  if (!res.empty && (res.missing || res.asmErrors || (res.buildText && res.tests.every((x) => x.noBuild)))) {
     const fx = (att.fixes || {})[q.id];
     const fbox = h('details.solution', h('summary', fx ? `Faute corrigée : ${fmtPts(fx.frac * q.pts)} point(s) récupéré(s)` : 'Ce n\'était qu\'une faute de frappe ? Corrige-la (75 % des points)'));
     fbox.appendChild(h('p.muted', `Sur une vraie copie, le correcteur aurait peut-être lu ce que tu voulais écrire. Corrige ici une petite faute (au plus ${FIX_MAX} caractères changés) : les tests sont relancés et tu récupères 75 % des points obtenus.`));
-    const ed = new UI.Editor({ value: fx ? fx.answer : ans, minLines: 6, mode: 'c' });
+    const ed = new UI.Editor({ value: fx ? fx.answer : ans, minLines: 6, mode: lang || 'c' });
     const out = h('div');
     fbox.appendChild(ed.el);
     fbox.appendChild(h('div.row', h('button.btn.btn-primary', { onclick: () => {
@@ -449,7 +489,7 @@ function questionCorrection(e, q, att, results, refresh) {
       const dist = editDistance(ans, nv, FIX_MAX);
       if (dist > FIX_MAX) { out.appendChild(h('div.fb-ko', `Trop de changements (plus de ${FIX_MAX} caractères) : ce n'est plus une faute de frappe. Pour t'entraîner, ouvre-la dans le bac à sable.`)); return; }
       const ctx = { results, answers: att.answers };
-      const r2 = gradeCode(e, q, nv, ctx);
+      const r2 = gradeQ(e, q, nv, ctx);
       out.appendChild(autoReport(e, q, r2));
       const fr = Math.round(r2.frac * FIX_FACTOR * 1000) / 1000;
       if (fr > ((att.fixes || {})[q.id] || { frac: 0 }).frac) { att.fixes = att.fixes || {}; att.fixes[q.id] = { answer: nv, frac: fr }; S.changed(); }
@@ -459,8 +499,9 @@ function questionCorrection(e, q, att, results, refresh) {
     fbox.appendChild(out);
     det.appendChild(fbox);
   }
-  det.appendChild(h('details.solution', h('summary', 'Le corrigé'), UI.codeView(q.solution), q.solExpl ? h('div.md', { html: UI.md(q.solExpl) }) : ''));
-  if (!res.empty) {
+  det.appendChild(h('details.solution', h('summary', 'Le corrigé'), UI.codeView(q.solution, { lang }), q.solExpl ? h('div.md', { html: UI.md(q.solExpl) }) : ''));
+  if (!res.empty && asm) det.appendChild(h('div.row', h('button.btn', { onclick: () => UI.openSandbox((att.fixes || {})[q.id] ? att.fixes[q.id].answer : ans, 'asm') }, UI.icon('code'), 'Ouvrir ma réponse dans le bac à sable')));
+  else if (!res.empty) {
     const t0 = q.tests.find((t) => t.main) || q.tests[0];
     det.appendChild(h('div.row', h('button.btn', { onclick: () => UI.openSandbox(wholeProgram(e, q, (att.fixes || {})[q.id] ? att.fixes[q.id].answer : ans, t0, { results, answers: att.answers })) }, UI.icon('code'), 'Ouvrir ma réponse dans le bac à sable')));
   }
@@ -486,8 +527,8 @@ function examPage(main, arg) {
 
 /* ---------- test de saut d'un chapitre ---------- */
 function skipItems(ch) {
-  const quick = ch.items.filter((x) => x.type === 'qcm' || x.type === 'predict');
-  const code = ch.items.filter((x) => x.type === 'code' || x.type === 'bug');
+  const quick = ch.items.filter((x) => ['qcm', 'predict', 'calc'].includes(x.type));
+  const code = ch.items.filter((x) => ['code', 'bug', 'asm'].includes(x.type));
   const pick = (arr, k) => { if (arr.length <= k) return arr.slice(); const out = []; for (let i = 0; i < k; i++) out.push(arr[Math.floor((i + 0.5) * arr.length / k)]); return out; };
   const items = pick(quick, 4).concat(code.length ? (code.length > 2 ? [code[Math.floor(code.length / 2)], code[code.length - 1]] : code) : []);
   return items.slice(0, 6);
@@ -500,8 +541,8 @@ function skipPage(main, chId) {
   const page = h('div.page.page-wide');
   if (!ch || !ch.items.length) { page.appendChild(h('h1', 'Chapitre introuvable')); main.appendChild(page); return; }
   const items = skipItems(ch);
-  page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), ' / test de saut'));
-  page.appendChild(h('h1', `Test de saut : chapitre ${ch.num}`));
+  page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `${UI.chName(ch)} — ${ch.title}`), ' / test de saut'));
+  page.appendChild(h('h1', `Test de saut : ${UI.chName(ch)}`));
   const holder = h('div');
   page.appendChild(holder);
   main.appendChild(page);
@@ -529,12 +570,12 @@ function skipPage(main, chId) {
     const avg = scores.reduce((s, x) => s + (x || 0), 0) / items.length;
     const passed = avg >= 0.8;
     if (passed) { S.state.chapters[ch.id] = Object.assign({}, S.state.chapters[ch.id], { skipped: true, t: Date.now() }); S.changed(); }
-    const next = C.chapters[C.chapters.indexOf(ch) + 1];
+    const next = C.of(ch.part)[ch.num];
     holder.appendChild(h('div.card',
       h('div.big', UI.pct(avg)),
-      passed ? h('div.fb-ok', `Chapitre ${ch.num} validé : le chapitre suivant est ouvert.`) : h('div.fb-ko', 'Pas tout à fait (il faut 80 %). Le parcours du chapitre te fera revoir ce qui manque, sans perdre de temps sur ce que tu sais déjà.'),
+      passed ? h('div.fb-ok', `${UI.chName(ch)} validé${next ? ' : le chapitre suivant est ouvert' : ''}.`) : h('div.fb-ko', 'Pas tout à fait (il faut 80 %). Le parcours du chapitre te fera revoir ce qui manque, sans perdre de temps sur ce que tu sais déjà.'),
       h('ul.plain', items.map((x, i) => h('li', `${UI.pct(scores[i] || 0)} — ${x.title}`))),
-      h('div.row', passed && next ? h('a.btn.btn-primary', { href: '#c-' + next.id }, `Chapitre ${next.num}`, UI.icon('next')) : h('a.btn.btn-primary', { href: '#c-' + ch.id }, 'Retour au chapitre'),
+      h('div.row', passed && next ? h('a.btn.btn-primary', { href: '#c-' + next.id }, UI.chName(next), UI.icon('next')) : h('a.btn.btn-primary', { href: '#c-' + ch.id }, 'Retour au chapitre'),
         h('button.btn', { onclick: () => { scores.length = 0; intro(); } }, UI.icon('reset'), 'Refaire le test'))));
   };
   intro();

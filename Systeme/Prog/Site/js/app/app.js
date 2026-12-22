@@ -1,4 +1,4 @@
-/* Révisions Prog Système : l'application (navigation, vues, barre de progression). */
+/* Révisions Systèmes : l'application (navigation, vues, barre de progression). */
 (function (G) {
 'use strict';
 const UI = G.UI;
@@ -7,6 +7,7 @@ const S = UI.Store;
 
 /* ---------- contenu ---------- */
 const Content = UI.Content = {
+  parts: G.CONTENT_PARTS || [],
   chapters: G.CONTENT_CHAPTERS || [],
   skills: G.CONTENT_SKILLS || [],
   fiches: G.CONTENT_FICHES || {},
@@ -14,14 +15,24 @@ const Content = UI.Content = {
   item(chId, id) { const c = this.ch(chId); return c ? c.items.find((x) => x.id === id) : null; },
   all() { const out = []; for (const c of this.chapters) for (const x of c.items) out.push(Object.assign({ ch: c }, x)); return out; },
   exercisesForSkill(sk) { return this.all().filter((x) => x.type !== 'lesson' && (x.skills || []).includes(sk)); },
-  skill(id) { return this.skills.find((s) => s.id === id); }
+  skill(id) { return this.skills.find((s) => s.id === id); },
+  of(part) { return this.chapters.filter((c) => c.part === part); }
+};
+// « Intro 3 », « Prog 3 » : chaque partie a sa numérotation
+UI.chName = (ch) => `${Content.parts.find((p) => p.id === ch.part).short} ${ch.num}`;
+// partie montrée dans le menu : celle qu'on a choisie, sinon celle du dernier exercice travaillé
+const partOn = () => {
+  if (S.state.part) return S.state.part;
+  let best = null, t = 0;
+  for (const c of Content.chapters) for (const x of c.items) { const e = S.state.ex[x.id]; if (e && e.t > t) { t = e.t; best = c.part; } }
+  return best || Content.parts[0].id;
 };
 
-/* un chapitre est ouvert si le précédent est assez avancé (ou passé avec le test de saut) */
+/* un chapitre est ouvert si le précédent de la même partie est assez avancé (ou passé avec le test de saut) */
 function unlocked(ch) {
-  const i = Content.chapters.indexOf(ch);
+  const l = Content.of(ch.part), i = l.indexOf(ch);
   if (i <= 0) return true;
-  const prev = Content.chapters[i - 1];
+  const prev = l[i - 1];
   if (!prev.items.length) return unlocked(prev);
   if (S.state.chapters[prev.id] && S.state.chapters[prev.id].skipped) return true;
   if (S.state.chapters[ch.id] && S.state.chapters[ch.id].skipped) return true;
@@ -29,16 +40,16 @@ function unlocked(ch) {
 }
 UI.unlocked = unlocked;
 
-/* mode papier progressif : les exercices de programmation passent « sur papier » à partir du chapitre 6,
-   et pour les notions déjà maîtrisées à 50 % ; réglable (toujours / jamais), et par exercice */
+/* mode papier progressif : les exercices de programmation passent « sur papier » à partir de Prog 6
+   (Intro : dès le deuxième programme du même genre, avec ex.paper), et pour les notions déjà maîtrisées à 50 % ; réglable (toujours / jamais), et par exercice */
 function paperFor(ex, ch) {
-  if (!['code', 'bug'].includes(ex.type)) return false;
+  if (!['code', 'bug', 'asm'].includes(ex.type)) return false;
   const mode = S.state.settings.paper || 'auto';
   if (mode === 'never') return false;
   const e = S.state.ex[ex.id];
   if (e && e.paperOff) return false;
   if (mode === 'always' || ex.paper) return true;
-  if (ch && ch.num >= 6) return true;
+  if (ch && ch.part === 'prog' && ch.num >= 6) return true;
   const sk = ex.skills || [];
   return sk.length > 0 && sk.every((id) => S.skill(id).mastery >= 0.5);
 }
@@ -104,11 +115,12 @@ function renderSide(cur) {
   if (els.side) els.side.scrollTop = keep;
 }
 function renderSideInner(cur) {
-  const side = els.side;
+  const side = els.side, cc = cur && Content.ch(cur.ch), on = cc ? cc.part : partOn(), part = Content.parts.find((p) => p.id === on);
   UI.clear(side);
-  side.appendChild(h('div.side-t', 'Parcours'));
-  for (const ch of Content.chapters) {
-    const gr = (G.CONTENT_GROUPS || []).find((x) => x.from === ch.num);
+  side.appendChild(h('div.side-parts', { role: 'group', 'aria-label': 'Partie du parcours' }, Content.parts.map((p) => h('button.side-part' + (p.id === on ? '.on' : ''), { type: 'button', 'aria-pressed': p.id === on, title: p.title, onclick: () => { S.state.part = p.id; S.changed(); if (cc && cc.part !== p.id) location.hash = '#parcours'; else renderSide(cur); } }, p.short, h('span.side-p', UI.pct(S.global(p.id)))))));
+  side.appendChild(h('div.side-t', part.title));
+  for (const ch of Content.of(on)) {
+    const gr = part.groups.find((x) => x.from === ch.num);
     if (gr) side.appendChild(h('div.side-g', h('span', gr.title), h('span', gr.note)));
     const open = unlocked(ch);
     const p = S.chapterProgress(ch);
@@ -127,7 +139,7 @@ function renderSideInner(cur) {
     }
   }
 }
-const TYPE_LABEL = { lesson: 'leçon', qcm: 'quiz', predict: 'prédire', lines: 'ligne à ligne', code: 'programme', bug: 'bug', shell: 'terminal', gantt: 'ordonnancement' };
+const TYPE_LABEL = { lesson: 'leçon', qcm: 'quiz', predict: 'prédire', lines: 'ligne à ligne', code: 'programme', bug: 'bug', shell: 'terminal', gantt: 'ordonnancement', calc: 'calcul', asm: 'assembleur' };
 
 /* ---------- vues ---------- */
 function view(route) {
@@ -158,8 +170,8 @@ function view(route) {
   window.scrollTo(0, 0);
 }
 
-function nextUndone() {
-  for (const ch of Content.chapters) {
+function nextUndone(part) {
+  for (const ch of Content.of(part)) {
     if (!unlocked(ch)) break;
     for (const x of ch.items) if (S.exStatus(x.id) !== 'done') return { ch, x };
   }
@@ -169,26 +181,30 @@ function nextUndone() {
 function homePage() {
   const main = els.main;
   const g = S.global();
-  const nx = nextUndone();
-  const started = Object.keys(S.state.ex).length > 0;
+  // une carte par partie : où on en est, et la suite
+  const partCard = (p) => {
+    const nx = nextUndone(p.id), m = S.global(p.id), started = Content.of(p.id).some((c) => c.items.some((x) => S.state.ex[x.id]));
+    return h('div.card.card-main',
+      h('div.card-t', p.title),
+      nx ? h('p', `${UI.chName(nx.ch)} — ${nx.ch.title}`, h('br'), h('strong', nx.x.title)) : h('p', 'Tout le parcours est terminé. Les révisions t\'attendent !'),
+      h('div.home-m', h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, m * 100) + '%' } })), h('span', `maîtrise ${UI.pct(m)}`)),
+      nx ? h('a.btn.btn-primary', { href: '#e-' + nx.x.id, onclick: () => { S.state.part = p.id; S.changed(); } }, UI.icon('play'), started ? 'Continuer' : 'Commencer') : h('a.btn.btn-primary', { href: '#revisions' }, 'Réviser'));
+  };
   main.appendChild(h('div.page',
-    h('h1', 'Révisions de Prog Système'),
-    h('p.lead', 'Un parcours guidé pour réviser l\'examen de programmation système (sur papier) : processus, fork, signaux, tubes, mémoire partagée, sémaphores et threads, en suivant d\'abord tout le TD et son corrigé, puis le reste du cours. Pas de par cœur : on apprend en manipulant. Le code tourne directement ici, sur un petit Linux simulé : ps, kill, pstree, plusieurs terminaux, et chaque processus visible pas à pas.'),
+    h('h1', 'Révisions de Systèmes'),
+    h('p.lead', 'Un parcours guidé pour réviser l\'examen sur papier, en deux parties : Introduction Système (binaire, flottants, caractères, mémoire, assembleur RISC-V) et Programmation Système (processus, fork, signaux, tubes, sémaphores, threads). Dans chaque partie, on suit d\'abord tout le TD et son corrigé, puis le reste du cours. Pas de par cœur : on apprend en manipulant. Les calculs sont corrigés étape par étape, et le C comme l\'assembleur tournent directement ici.'),
     h('div.home-cards',
-      h('div.card.card-main',
-        h('div.card-t', started ? 'Reprendre' : 'Commencer'),
-        nx ? h('p', `Chapitre ${nx.ch.num} — ${nx.ch.title}`, h('br'), h('strong', nx.x.title)) : h('p', 'Tout le contenu disponible est terminé. Les révisions t\'attendent !'),
-        nx ? h('a.btn.btn-primary', { href: '#e-' + nx.x.id }, UI.icon('play'), started ? 'Continuer' : 'C\'est parti') : h('a.btn.btn-primary', { href: '#revisions' }, 'Réviser')),
+      Content.parts.map(partCard),
       h('div.card',
-        h('div.card-t', 'Maîtrise'),
+        h('div.card-t', 'Maîtrise globale'),
         h('div.big', UI.pct(g)),
-        h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100) + '%' } })),
-        h('p.muted', 'Calculée sur tout le programme de l\'examen : réussite, nombre d\'exercices différents réussis, et oubli (une notion non revue depuis longtemps perd des points).')),
+        h('p.muted', 'Moyenne des deux parties : réussite, nombre d\'exercices différents réussis, et oubli (une notion non revue depuis longtemps perd des points).'),
+        h('a.btn', { href: '#progression' }, UI.icon('chart'), 'Voir le détail')),
       h('div.card',
         h('div.card-t', 'Le TD, question par question'),
         h('div.big', `${UI.tdProgress().ok} / ${UI.tdProgress().n}`),
-        h('p.muted', 'Toutes les questions du TD, avec l\'exercice qui y répond. C\'est presque sûr que le contrôle porte dessus.'),
-        h('a.btn', { href: '#td' }, UI.icon('list'), 'Voir le TD')),
+        h('p.muted', 'Toutes les questions des deux TD, avec l\'exercice qui y répond. C\'est presque sûr que le contrôle porte dessus.'),
+        h('a.btn', { href: '#td' }, UI.icon('list'), 'Voir les TD')),
       h('div.card',
         h('div.card-t', 'Examens blancs'),
         h('p.muted', 'Des sujets inventés à partir des TD et du cours (pas d\'annale dans le dépôt), en 1 h 30 chronométrées et sur « papier », corrigés par le simulateur.'),
@@ -199,13 +215,14 @@ function homePage() {
         h('a.btn', { href: '#oral' }, UI.icon('mic'), 'Passer un oral')),
       h('div.card',
         h('div.card-t', 'Aide-mémoire'),
-        h('p.muted', 'Les prototypes, les en-têtes et les valeurs de retour de toutes les fonctions du cours. Il est aussi à côté de chaque exercice.'),
+        h('p.muted', 'Conversions, IEEE 754, sections, instructions RISC-V, et toutes les fonctions du cours avec leur prototype. Il est aussi à côté de chaque exercice.'),
         h('a.btn', { href: '#memo' }, UI.icon('book'), 'Ouvrir l\'aide-mémoire')),
       h('div.card.card-wide',
         h('div.card-t', 'Comment ça marche'),
         h('ul.plain',
-          h('li', 'Chaque chapitre suit le cours et les TD, et les solutions sont écrites comme dans le corrigé du prof.'),
-          h('li', 'Les chapitres s\'ouvrent au fur et à mesure (60 % du précédent).'),
+          h('li', 'Chaque chapitre suit le cours et les TD, et les solutions sont écrites comme dans le corrigé du prof (sauf pour les parties 2 et 3 du TD d\'Intro, qui n\'ont pas de corrigé dans le dépôt).'),
+          h('li', 'Les chapitres s\'ouvrent au fur et à mesure (60 % du précédent), séparément dans chaque partie : tu peux avancer sur les deux en parallèle.'),
+          h('li', 'Pour les calculs, fais-les sur une feuille puis tape ta réponse : la correction montre toutes les étapes, et de nouveaux énoncés sont tirés au hasard.'),
           h('li', 'Les explications sont très détaillées au début, puis de plus en plus courtes.'),
           h('li', 'Le bouton « Exécuter » compile avec gcc et lance ton programme ; l\'onglet « Pas à pas » montre chaque processus instruction par instruction, l\'onglet « Processus » l\'arbre en direct.'),
           h('li', 'Tu connais déjà un chapitre ? Son test de saut le valide en quelques minutes.')))
@@ -217,7 +234,7 @@ function chapterPage(chId) {
   const main = els.main;
   if (!ch) { main.appendChild(h('div.page', h('h1', 'Chapitre introuvable'))); return; }
   const page = h('div.page');
-  page.appendChild(h('div.crumb', h('a', { href: '#parcours' }, 'Parcours'), ' / ', `Chapitre ${ch.num}`));
+  page.appendChild(h('div.crumb', h('a', { href: '#parcours' }, 'Parcours'), ' / ', UI.chName(ch)));
   page.appendChild(h('h1', ch.title));
   if (ch.intro) page.appendChild(h('div.md', { html: UI.md(ch.intro) }));
   if (!unlocked(ch)) {
@@ -252,16 +269,16 @@ function exercisePage(chId, exId) {
   if (!unlocked(ch)) { location.hash = '#c-' + chId; return; }
   const idx = ch.items.indexOf(ex);
   const prev = ch.items[idx - 1], next = ch.items[idx + 1];
-  const nextCh = Content.chapters[Content.chapters.indexOf(ch) + 1];
+  const nextCh = Content.of(ch.part)[ch.num]; // le suivant dans la même partie
   const goNext = () => {
     if (next) location.hash = '#e-' + next.id;
     else if (nextCh && unlocked(nextCh) && nextCh.items.length) location.hash = '#c-' + nextCh.id;
     else location.hash = '#c-' + ch.id;
   };
-  const wide = ['code', 'bug', 'shell', 'gantt'].includes(ex.type);
+  const wide = ['code', 'bug', 'shell', 'gantt', 'asm'].includes(ex.type);
   const page = h('div.page' + (wide ? '.page-wide' : ''));
-  page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), ` / ${idx + 1} sur ${ch.items.length}`));
-  page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type), ['code', 'bug', 'lines'].includes(ex.type) ? UI.Memo.chip() : ''));
+  page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `${UI.chName(ch)} — ${ch.title}`), ` / ${idx + 1} sur ${ch.items.length}`));
+  page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type), ['code', 'bug', 'lines', 'calc', 'asm'].includes(ex.type) ? UI.Memo.chip() : ''));
   const holder = h('div');
   const render = () => {
     UI.clear(holder);
@@ -284,15 +301,17 @@ function fichesPage(chId) {
     page.appendChild(h('h1', 'Fiches de révision'));
     page.appendChild(h('p.lead', 'Une fiche par chapitre : l\'essentiel à relire avant l\'examen sur papier.'));
     const list = h('div.ch-list');
-    list.appendChild(h('a.ch-item', { href: '#memo' }, h('span.ch-n', UI.icon('book')), h('span.ch-title', 'Aide-mémoire : toutes les fonctions (prototype, en-tête, retour)'), h('span.side-type', 'fonctions')));
+    list.appendChild(h('a.ch-item', { href: '#memo' }, h('span.ch-n', UI.icon('book')), h('span.ch-title', 'Aide-mémoire : tables de conversion, IEEE 754, RISC-V, et toutes les fonctions du cours'), h('span.side-type', 'tables')));
+    let part = null;
     for (const ch of Content.chapters) {
+      if (ch.part !== part) { part = ch.part; list.appendChild(h('div.side-g', h('span', Content.parts.find((p) => p.id === part).title))); }
       const f = Content.fiches[ch.id];
       list.appendChild(h('a.ch-item' + (f ? '' : '.locked'), { href: f ? '#fiche-' + ch.id : null }, h('span.ch-n', String(ch.num)), h('span.ch-title', ch.title), h('span.side-type', f ? '' : 'bientôt')));
     }
     page.appendChild(list);
   } else {
     const ch = Content.ch(chId);
-    page.appendChild(h('div.crumb', h('a', { href: '#fiches' }, 'Fiches'), ' / ', `Chapitre ${ch ? ch.num : ''}`));
+    page.appendChild(h('div.crumb', h('a', { href: '#fiches' }, 'Fiches'), ' / ', ch ? UI.chName(ch) : ''));
     page.appendChild(h('h1', ch ? ch.title : ''));
     page.appendChild(h('div.md.fiche', { html: UI.md(Content.fiches[chId] || 'Fiche à venir.') }));
   }
@@ -320,21 +339,36 @@ function revisionsPage() {
 const SB1 = '#include <stdio.h>\n#include <unistd.h>\n#include <sys/types.h>\n#include <sys/wait.h>\n\nint main()\n{\n    if (fork() == 0)\n    {\n        printf("Fils : %d\\n", getpid());\n        return 0;\n    }\n    printf("Pere : %d\\n", getpid());\n    wait(NULL);\n    return 0;\n}\n';
 const HEAD2 = '#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\n#include <fcntl.h>\n#include <sys/types.h>\n#include <sys/stat.h>\n\nint main()\n{\n    mkfifo("/tmp/tube", 0644);\n';
 const SB2 = { 'alice.c': HEAD2 + '    int fd = open("/tmp/tube", O_WRONLY);\n    char *message = "Salut Bob !";\n    write(fd, message, strlen(message)+1);\n    close(fd);\n    return 0;\n}\n', 'bob.c': HEAD2 + '    int fd = open("/tmp/tube", O_RDONLY);\n    char message[128];\n    read(fd, message, 128);\n    printf("%s\\n", message);\n    close(fd);\n    return 0;\n}\n' };
-const sandbox = { one: null, two: null };
+const SBA = '.globl __start\n\n.rodata\n    msg: .string "La somme vaut "\n\n.text\n__start:\n    li t0, 7\n    li t1, 8\n    add t2, t0, t1\n\n    li a0, 4\n    la a1, msg\n    ecall\n\n    li a0, 1\n    mv a1, t2\n    ecall\n\n    li a0, 10\n    ecall\n';
+const sandbox = { one: null, two: null, asm: null };
+const SBMODES = [['one', 'Un programme C'], ['two', 'Deux programmes (alice.c et bob.c)'], ['asm', 'Assembleur RISC-V'], ['calc', 'Calculs au hasard']];
 /* ouvre un code (d'une leçon, d'un exercice « prédire ») dans le bac à sable ; un objet {fichier: code} ouvre deux programmes */
-UI.openSandbox = function (code) {
-  if (typeof code === 'object') { S.state.sandbox2 = Object.assign({}, code); S.state.sandboxTwo = true; sandbox.two = null; } else { S.state.sandbox = code; S.state.sandboxTwo = false; if (sandbox.one) sandbox.one.code = code; }
+UI.openSandbox = function (code, lang) {
+  if (lang === 'asm') { S.state.sandboxAsm = code; S.state.sandboxMode = 'asm'; if (sandbox.asm) sandbox.asm.code = code; }
+  else if (typeof code === 'object') { S.state.sandbox2 = Object.assign({}, code); S.state.sandboxMode = 'two'; sandbox.two = null; } else { S.state.sandbox = code; S.state.sandboxMode = 'one'; if (sandbox.one) sandbox.one.code = code; }
   S.changed();
   location.hash = '#bac-a-sable';
 };
+const SBLEAD = {
+  one: 'Écris n\'importe quel programme, lance-le, ouvre d\'autres terminaux avec « + », regarde les processus avec ps ou pstree -p, envoie des signaux avec kill. Tape help dans le terminal pour la liste des commandes.',
+  asm: 'Écris un programme pour RISC-V, lance-le, puis suis-le ligne par ligne dans l\'onglet « Pas à pas » : registres et mémoire. Mêmes appels système que dans Jupiter (numéro dans a0, argument dans a1).',
+  calc: 'Des énoncés tirés au hasard, autant que tu veux. Fais le calcul sur une feuille, tape ta réponse, et compare avec la correction détaillée. Ces essais ne changent pas ta maîtrise.'
+};
 function sandboxPage() {
   const main = els.main;
-  const page = h('div.page.page-wide');
+  const mode = S.state.sandboxMode || (S.state.sandboxTwo ? 'two' : 'one');
+  const page = h('div.page' + (mode === 'calc' ? '' : '.page-wide'));
   page.appendChild(h('h1', 'Bac à sable'));
-  page.appendChild(h('p.lead', 'Écris n\'importe quel programme, lance-le, ouvre d\'autres terminaux avec « + », regarde les processus avec ps ou pstree -p, envoie des signaux avec kill. Tape help dans le terminal pour la liste des commandes.'));
-  const two = !!S.state.sandboxTwo;
-  const pick = (v) => { S.state.sandboxTwo = v; S.changed(); UI.route(); };
-  page.appendChild(h('div.row', h('button.btn.btn-small' + (two ? '' : '.on'), { 'aria-pressed': !two, onclick: () => pick(false) }, 'Un programme'), h('button.btn.btn-small' + (two ? '.on' : ''), { 'aria-pressed': two, onclick: () => pick(true) }, 'Deux programmes (alice.c et bob.c)')));
+  page.appendChild(h('p.lead', SBLEAD[mode] || SBLEAD.one));
+  page.appendChild(h('div.row', SBMODES.map(([id, t]) => h('button.btn.btn-small' + (mode === id ? '.on' : ''), { 'aria-pressed': mode === id, onclick: () => { S.state.sandboxMode = id; S.changed(); UI.route(); } }, t))));
+  main.appendChild(page);
+  if (mode === 'calc') { page.appendChild(UI.calcTrain()); return; }
+  if (mode === 'asm') {
+    if (!sandbox.asm) sandbox.asm = new UI.AsmBox({ code: S.state.sandboxAsm || SBA, onChange: (v) => { S.state.sandboxAsm = v; S.soon(); } });
+    page.appendChild(sandbox.asm.el);
+    return;
+  }
+  const two = mode === 'two';
   if (two && !sandbox.two) {
     const f = S.state.sandbox2 || (S.state.sandbox2 = Object.assign({}, SB2)), names = Object.keys(f);
     sandbox.two = new UI.Workspace({ file: names[0], files: names, code: f[names[0]], extraFiles: f, showSteps: false, terms: names.map((n) => n[0].toUpperCase() + n.slice(1).replace(/\.c$/, '')), onChange: (v, n) => { S.state.sandbox2[n] = v; S.soon(); } });
@@ -343,7 +377,6 @@ function sandboxPage() {
   const ws = two ? sandbox.two : sandbox.one;
   page.appendChild(ws.el);
   if (two) page.appendChild(h('p.muted', 'Clique sur un fichier puis sur « Exécuter » : alice.c se lance dans le terminal « Alice », bob.c dans le terminal « Bob ». Lance les deux pour qu\'ils communiquent.'));
-  main.appendChild(page);
   ws.world.start();
 }
 
@@ -353,12 +386,13 @@ function progressPage() {
   const g = S.global();
   page.appendChild(h('h1', 'Progression'));
   page.appendChild(h('div.card', h('div.card-t', 'Maîtrise globale'), h('div.big', UI.pct(g)), h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100) + '%' } })),
-    h('p.muted', 'Pour chaque notion : maîtrise = réussite × couverture × (0,6 + 0,4 × mémorisation). La réussite favorise tes derniers essais ; la couverture compte les exercices différents réussis ; la mémorisation baisse avec le temps et remonte quand tu révises. La maîtrise globale est la moyenne des notions, pondérée par leur importance à l\'examen.')));
+    h('p', Content.parts.map((p) => `${p.title} : ${UI.pct(S.global(p.id))}`).join(' · ')),
+    h('p.muted', 'Pour chaque notion : maîtrise = réussite × couverture × (0,6 + 0,4 × mémorisation). La réussite favorise tes derniers essais ; la couverture compte les exercices différents réussis ; la mémorisation baisse avec le temps et remonte quand tu révises. La maîtrise d\'une partie est la moyenne de ses notions, pondérée par leur importance dans le TD ; la maîtrise globale est la moyenne des deux parties.')));
   let lastCh = null;
   const tbl = h('div.skills');
   for (const sk of Content.skills) {
     const ch = Content.ch(sk.ch);
-    if (sk.ch !== lastCh) { lastCh = sk.ch; tbl.appendChild(h('div.sk-ch', ch ? `Chapitre ${ch.num} — ${ch.title}` : '')); }
+    if (sk.ch !== lastCh) { lastCh = sk.ch; tbl.appendChild(h('div.sk-ch', ch ? `${UI.chName(ch)} — ${ch.title}` : '')); }
     const m = S.skill(sk.id);
     tbl.appendChild(h('div.sk-row',
       h('span.sk-name', sk.name, h('span.sk-w', ` ×${sk.w}`)),
@@ -380,7 +414,7 @@ function settingsPage() {
   const allOpen = h('input', { type: 'checkbox', checked: !!S.state.settings.allOpen, onchange: (e) => { S.state.settings.allOpen = e.target.checked; S.changed(); } });
   page.appendChild(h('div.card', h('div.card-t', 'Chapitres'), h('label.row', allOpen, 'Ouvrir tous les chapitres sans attendre (si tu connais déjà le début)')));
   const paperSel = h('select.sel', { onchange: (e) => { S.state.settings.paper = e.target.value; S.changed(); } },
-    [['auto', 'Progressif (conseillé) : à partir du chapitre 6, et pour les notions que tu maîtrises'], ['always', 'Toujours'], ['never', 'Jamais']].map(([v, t]) => h('option', { value: v, selected: (S.state.settings.paper || 'auto') === v }, t)));
+    [['auto', 'Progressif (conseillé) : en fin de parcours, et pour les notions que tu maîtrises'], ['always', 'Toujours'], ['never', 'Jamais']].map(([v, t]) => h('option', { value: v, selected: (S.state.settings.paper || 'auto') === v }, t)));
   page.appendChild(h('div.card', h('div.card-t', 'Mode papier'), h('p.muted', 'L\'examen est sur papier : pas de couleurs, pas de compilation. En mode papier, un exercice de programmation se rend comme une copie, avant de pouvoir l\'exécuter.'), paperSel));
   const ta = h('textarea.export', { rows: 4, spellcheck: 'false', placeholder: 'Colle ici une sauvegarde pour la restaurer' });
   const msg = h('p.muted');

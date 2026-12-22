@@ -1,4 +1,4 @@
-/* Révisions Prog Système : l'aide-mémoire des fonctions (page, et panneau à côté des exercices et des examens)
+/* Révisions Systèmes : l'aide-mémoire (conversions, RISC-V, fonctions du cours ; page, et panneau à côté des exercices et des examens)
    et la page « Le TD », qui relie chaque question du prof aux exercices du site. */
 (function (G) {
 'use strict';
@@ -11,7 +11,7 @@ function table(m, bare) {
   const box = h('div.memo-t', bare ? null : { id: 'memo-' + m.id });
   if (!bare) box.appendChild(h('h3', m.title));
   if (m.inc) box.appendChild(h('div.memo-inc', m.inc.map((x) => h('code', `#include <${x}>`))));
-  for (const r of m.rows) box.appendChild(h('div.memo-row', h('code.memo-p', { html: UI.highlightC(r[0]) }), h('div.memo-d', { html: inline(r[1]) })));
+  for (const r of m.rows) box.appendChild(h('div.memo-row', h('code.memo-p', { html: UI.highlight(r[0], m.lang) }), h('div.memo-d', { html: inline(r[1]) })));
   if (m.note) box.appendChild(h('div.md', { html: UI.md(m.note) }));
   return box;
 }
@@ -101,14 +101,14 @@ function open(on) {
 }
 function mount() {
   if (els) return;
-  const search = h('input.mp-search', { type: 'search', placeholder: 'Chercher : waitpid, O_RDONLY, zombie…', 'aria-label': 'Chercher dans l\'aide-mémoire', spellcheck: 'false', autocomplete: 'off', oninput: filter });
+  const search = h('input.mp-search', { type: 'search', placeholder: 'Chercher : waitpid, zombie, exposant, ecall…', 'aria-label': 'Chercher dans l\'aide-mémoire', spellcheck: 'false', autocomplete: 'off', oninput: filter });
   const list = h('div'), none = h('p.muted', { hidden: true }, 'Rien trouvé dans l\'aide-mémoire. Essaie un autre mot, ou regarde les fiches.');
   const mode = h('button.mp-mode', { type: 'button', onclick: () => { settings().memoMode = settings().memoMode === 'float' ? 'dock' : 'float'; UI.Store.changed(); place(); } });
   const body = h('div.mp-body', search, none, list);
-  const panel = h('section.mp-panel', { hidden: true, 'aria-label': 'Aide-mémoire des fonctions', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } } },
+  const panel = h('section.mp-panel', { hidden: true, 'aria-label': 'Aide-mémoire', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); open(false); } } },
     h('div.mp-head', { onpointerdown: drag }, h('span.mp-title', 'Aide-mémoire'), mode,
       h('button.mp-x', { type: 'button', title: 'Fermer (Échap)', 'aria-label': 'Fermer l\'aide-mémoire', onclick: () => open(false) }, '×')), body);
-  const bubble = h('button.mp-bubble', { type: 'button', hidden: true, title: 'Prototypes, en-têtes et valeurs de retour, sans quitter la page', 'aria-label': 'Ouvrir l\'aide-mémoire', onclick: () => open(true) }, h('span.mp-b-ic', UI.icon('book')), h('span.mp-b-l', 'Aide-mémoire'));
+  const bubble = h('button.mp-bubble', { type: 'button', hidden: true, title: 'Prototypes, tables et rappels, sans quitter la page', 'aria-label': 'Ouvrir l\'aide-mémoire', onclick: () => open(true) }, h('span.mp-b-ic', UI.icon('book')), h('span.mp-b-l', 'Aide-mémoire'));
   document.body.appendChild(panel);
   document.body.appendChild(bubble);
   els = { panel, bubble, search, list, none, mode, body, groups: [], key: null };
@@ -121,23 +121,23 @@ function context(route) {
   if (visible) { const ex = route.view === 'c' && UI.Content.item(route.a, route.b); fill(ex ? ex.skills : []); }
   sync();
 }
-const chip = (label) => h('button.mp-chip', { type: 'button', title: 'Prototypes, en-têtes et valeurs de retour, sans quitter la page', onclick: () => open(true) }, UI.icon('book'), label || 'Aide-mémoire');
+const chip = (label) => h('button.mp-chip', { type: 'button', title: 'Prototypes, tables et rappels, sans quitter la page', onclick: () => open(true) }, UI.icon('book'), label || 'Aide-mémoire');
 UI.Memo = { mount, context, open, chip };
 
 UI.memoPage = function (main) {
   const page = h('div.page');
   page.appendChild(h('div.crumb', h('a', { href: '#fiches' }, 'Fiches'), ' / Aide-mémoire'));
-  page.appendChild(h('h1', 'Aide-mémoire des fonctions'));
-  page.appendChild(h('p.lead', 'Prototypes, en-têtes et valeurs de retour. Le prof l\'a dit : pas de par cœur, il faut savoir manipuler. Sers-t\'en librement pendant les exercices (il s\'ouvre aussi à côté de chaque exercice, avec le bouton en bas à droite) ; à force, tu n\'en auras plus besoin.'));
+  page.appendChild(h('h1', 'Aide-mémoire'));
+  page.appendChild(h('p.lead', 'Tables de conversion, format IEEE 754, sections, RISC-V, puis les prototypes, en-têtes et valeurs de retour des fonctions de Prog. Le prof l\'a dit : pas de par cœur, il faut savoir manipuler. Sers-t\'en librement pendant les exercices (il s\'ouvre aussi à côté de chaque exercice, avec le bouton en bas à droite) ; à force, tu n\'en auras plus besoin.'));
   page.appendChild(h('div.memo-nav', MEMO().map((m) => h('button.btn.btn-small', { onclick: () => { const t = document.getElementById('memo-' + m.id); if (t) t.scrollIntoView({ behavior: 'smooth' }); } }, m.title))));
   for (const m of MEMO()) page.appendChild(table(m));
   main.appendChild(page);
 };
 
-/* ---------- Le TD, question par question ---------- */
-UI.tdProgress = function () {
+/* ---------- Les TD, question par question ---------- */
+UI.tdProgress = function (part) {
   let n = 0, ok = 0;
-  for (const p of G.CONTENT_TD || []) for (const q of p.qs) { n++; if (q.ex.every((id) => UI.Store.exStatus(id) === 'done')) ok++; }
+  for (const p of G.CONTENT_TD || []) if (!part || p.part === part) for (const q of p.qs) { n++; if (q.ex.every((id) => UI.Store.exStatus(id) === 'done')) ok++; }
   return { n, ok };
 };
 UI.tdPage = function (main) {
@@ -145,15 +145,18 @@ UI.tdPage = function (main) {
   for (const c of C.chapters) for (const x of c.items) all.set(x.id, [c, x]);
   const page = h('div.page');
   const pr = UI.tdProgress();
-  page.appendChild(h('h1', 'Le TD, question par question'));
-  page.appendChild(h('p.lead', 'Toutes les questions des deux parties du TD, dans l\'ordre du sujet, avec l\'exercice du site qui y répond. C\'est presque sûr que le contrôle porte sur tout le TD : l\'objectif est d\'avoir tout en vert, sans regarder les indices.'));
-  page.appendChild(h('div.card', h('div.big', `${pr.ok} / ${pr.n}`), h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, 100 * pr.ok / Math.max(1, pr.n)) + '%' } })), h('p.muted', 'questions du TD réussies')));
+  page.appendChild(h('h1', 'Les TD, question par question'));
+  page.appendChild(h('p.lead', 'Toutes les questions des deux TD, dans l\'ordre des sujets, avec l\'exercice du site qui y répond. C\'est presque sûr que le contrôle porte sur tout : l\'objectif est d\'avoir tout en vert, sans regarder les indices.'));
+  page.appendChild(h('div.card', h('div.big', `${pr.ok} / ${pr.n}`), h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, 100 * pr.ok / Math.max(1, pr.n)) + '%' } })), h('p.muted', C.parts.map((p) => { const x = UI.tdProgress(p.id); return `${p.title} : ${x.ok} / ${x.n}`; }).join(' · '))));
   if (C.chapters.some((c) => !UI.unlocked(c))) {
     page.appendChild(h('div.card', h('p.muted', 'Les exercices avec un cadenas sont dans des chapitres pas encore ouverts : ils s\'ouvrent au fil du parcours. Tu veux aller directement au TD ?'),
       h('button.btn', { onclick: () => { UI.Store.state.settings.allOpen = true; UI.Store.changed(); UI.route(); } }, UI.icon('unlock'), 'Ouvrir tous les chapitres')));
   }
+  let part = null;
   for (const p of G.CONTENT_TD || []) {
-    page.appendChild(h('h2', p.title));
+    if (p.part !== part) { part = p.part; page.appendChild(h('h2.td-part', 'TD ' + { intro: 'd\'Introduction Système', prog: 'de Programmation Système' }[part])); }
+    page.appendChild(h('h3', p.title));
+    if (p.note) page.appendChild(h('div.md.muted', { html: UI.md(p.note) }));
     p.qs.forEach((q, i) => {
       const row = h('div.td-q', h('span.td-n', String(i + 1)));
       const body = h('div', h('div.md', { html: UI.md(q.t) }));
@@ -162,7 +165,7 @@ UI.tdPage = function (main) {
         const e = all.get(id);
         if (!e) { links.appendChild(h('span.muted', id)); continue; }
         const open = UI.unlocked(e[0]);
-        links.appendChild(h('a.td-ex' + (open ? '' : '.locked'), { href: '#e-' + id, title: open ? '' : `Chapitre ${e[0].num} pas encore ouvert : passe le test de saut, ou ouvre tous les chapitres dans les réglages` }, h('span.side-st.st-' + (UI.Store.exStatus(id) || 'none')), `${e[0].num}. ${e[1].title}`, open ? '' : UI.icon('lock')));
+        links.appendChild(h('a.td-ex' + (open ? '' : '.locked'), { href: '#e-' + id, title: open ? '' : `${UI.chName(e[0])} pas encore ouvert : passe le test de saut, ou ouvre tous les chapitres dans les réglages` }, h('span.side-st.st-' + (UI.Store.exStatus(id) || 'none')), `${UI.chName(e[0])} · ${e[1].title}`, open ? '' : UI.icon('lock')));
       }
       body.appendChild(links);
       row.appendChild(body);

@@ -1,4 +1,4 @@
-/* Révisions Prog Système : mode Oral. Un examinateur pose 10 questions à voix haute (tts) ; on répond en parlant (dictation)
+/* Révisions Systèmes : mode Oral. Un examinateur pose 10 questions à voix haute (tts) ; on répond en parlant (dictation)
    ou en tapant ; Claude corrige (sample) et relance si la réponse est incomplète ; un bilan termine la séance.
    Sans ces capacités (hors de Claude, téléphone, navigateur sans micro) : texte à l'écran, réponse tapée, auto-évaluation. */
 (function (G) {
@@ -10,7 +10,7 @@ const N_QUESTIONS = 10;
 const N_NEW = 5;
 
 /* =====================================================================
-   Lecture à voix haute du C : chaque symbole est dit en toutes lettres
+   Lecture à voix haute du C, de l'assembleur et du binaire : chaque symbole est dit en toutes lettres
    ===================================================================== */
 const WORDS = {
   printf: 'print f', scanf: 'scan f', fprintf: 'f print f', sprintf: 's print f', sscanf: 's scan f', fscanf: 'f scan f',
@@ -36,6 +36,7 @@ const WORDS = {
   STDIN_FILENO: 'std in file no', STDOUT_FILENO: 'std out file no', STDERR_FILENO: 'std err file no', F_GETFL: 'f get f l', F_SETFL: 'f set f l', fflush: 'f flush', unlink: 'un link',
   WUNTRACED: 'w untraced', SIGQUIT: 'sig quit', SIGBUS: 'sig bus', SIG_IGN: 'sig ignore', SIG_DFL: 'sig default', MAP_SHARED: 'map shared', MAP_PRIVATE: 'map private', MAP_ANONYMOUS: 'map anonymous',
   sem_t: 'sem t', pthread_t: 'p thread t', pthread_mutex_t: 'p thread mutex t', pthread_cond_wait: 'p thread cond wait', pthread_cond_signal: 'p thread cond signal', pthread_barrier_init: 'p thread barrier init', pthread_barrier_wait: 'p thread barrier wait',
+  memcpy: 'mem copy', rodata: 'r o data', bss: 'b s s', godbolt: 'god bolt', printIntBinary: 'print int binary', printFloatBinary: 'print float binary', printCharBinary: 'print char binary', printStringBinary: 'print string binary',
   pthread_detach: 'p thread detach', shm_unlink: 's h m un link', sem_unlink: 'sem un link', sem_close: 'sem close', mq_close: 'm q close', mq_unlink: 'm q un link'
 };
 const CTYPES = new Set('int char double float void long short unsigned signed const size_t FILE bool _Bool'.split(' '));
@@ -182,11 +183,35 @@ function sayCode(code, lang) {
   if (lang === 'make') {
     return code.split('\n').filter((l) => l.trim()).map((l) => (/^\t/.test(l) ? 'tabulation, ' : '') + sayShell(l.trim()) + '.');
   }
+  if (lang === 'asm') return sayAsm(code);
   const toks = tokens(code);
   const lines = [];
   toks.forEach((t, k) => { const w = sayTok(toks, k); if (w) (lines[t.line] = lines[t.line] || []).push(w); });
   return lines.filter(Boolean).map((l) => l.join(' ') + '.');
 }
+/* assembleur : les mnémoniques courts et les registres sont épelés (« l i, a zéro, 7 ») */
+const ASM = { li: 'l i', la: 'l a', mv: 'm v', lw: 'l w', lh: 'l h', lb: 'l b', lbu: 'l b u', lhu: 'l h u', sw: 's w', sh: 's h', sb: 's b', add: 'add', addi: 'add i', sub: 'sub', mul: 'mul', div: 'div', rem: 'rem', j: 'j', jal: 'j a l', jalr: 'j a l r', call: 'call', ret: 'ret', ecall: 'e call', nop: 'nop', and: 'and', andi: 'and i', or: 'or', ori: 'or i', xor: 'xor', xori: 'xor i', slli: 's l l i', srli: 's r l i', srai: 's r a i' };
+const REG = /^(zero|ra|sp|gp|tp|fp|[ast]\d{1,2}|x\d{1,2})$/;
+const sayReg = (r) => (r === 'zero' ? 'zéro' : r.replace(/^(ra|sp|gp|tp|fp)$/, (m) => m.split('').join(' ')).replace(/^([astx])(\d+)$/, (m, l, n) => `${l} ${n === '0' ? 'zéro' : n}`));
+function sayAsm(code) {
+  const word = (w) => (REG.test(w) ? sayReg(w) : ASM[w] || (/^b(eq|ne|lt|gt|le|ge)(u|z|zu)?$/.test(w) ? w.split('').join(' ') : /^\d/.test(w) ? sayNum(w) : sayId(w)));
+  return code.split('\n').map((l) => {
+    const out = [];
+    l = l.replace(/#(?=(?:[^"]*"[^"]*")*[^"]*$).*$/, '').trim();
+    const lab = /^([\w.$]+)\s*:/.exec(l);
+    if (lab) { out.push('label ' + sayId(lab[1])); l = l.slice(lab[0].length).trim(); }
+    for (const m of l.matchAll(/"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\]))'|(-?\d\w*)\((\w+)\)|([.\w-]+)|([(),])/g)) {
+      if (m[1] !== undefined) out.push(sayString(m[1])); else if (m[2] !== undefined) out.push(sayChar(m[2]));
+      else if (m[3] !== undefined) out.push(`${m[3]} de ${sayReg(m[4])}`); // 4(sp)
+      else if (m[5]) out.push(m[5][0] === '.' ? 'point ' + word(m[5].slice(1)) : m[5][0] === '-' ? 'moins ' + word(m[5].slice(1)) : word(m[5]));
+      else if (m[6] === ',') out.push(',');
+    }
+    return out.join(' ').replace(/ ,/g, ',');
+  }).filter(Boolean).map((l) => l + '.');
+}
+// des bits : dits par paquets de quatre (« un zéro un un, zéro zéro un »)
+const sayBits = (b) => b.trim().split(/\s+/).map((g) => g.replace(/(?!^)(?=(?:[01]{4})+$)/g, ' ').split(' ').map((q) => q.replace(/0/g, 'zéro ').replace(/1/g, 'un ').trim()).join(', ')).join(' ; ');
+
 /* commande du terminal ou ligne de Makefile */
 function sayShell(s) {
   return s.split(/\s+/).filter(Boolean).map((w) => {
@@ -226,6 +251,10 @@ function sayMsg(s) {
 /* code en ligne dans un texte (entre accents graves) */
 function sayInline(c) {
   const s = c.trim();
+  if (/^[01][01 ]{2,}$/.test(s) && s !== '100' && s !== '110') return sayBits(s);
+  if (/^[0-9A-F]{2,8}$/.test(s) && /[A-F]/.test(s)) return s.split('').join(' '); // hexadécimal
+  if (REG.test(s)) return sayReg(s);
+  if (/^(li|la|mv|lw|sw|lb|sb|beq|bne|blt|bgt|ble|bge|jalr?|addi?|sub|call|ecall|ret)( .*)?$/.test(s) && !/[;(]\w*[;)]*$/.test(s.replace(/\d*\(\w+\)/, ''))) return sayAsm(s).join(' ').replace(/\.$/, '');
   if (SPEC_RE.test(s) && SPEC_RE.exec(s)[0] === s) return saySpec(s);
   if (/^\\.$/.test(s)) return ESC[s[1]] || 'antislash ' + s[1];
   const SYM = { '/': 'slash', '*': 'étoile', '&': 'et commercial', '-': 'tiret' };
@@ -236,7 +265,7 @@ function sayInline(c) {
   if (/^\$/.test(s) || /^[A-Z]+\s*=\s/.test(s)) return sayShell(s); // $@, $(CC), CFLAGS = -Wall
   if (/^[A-ZÀ-Ý][\wÀ-ÿ' ]* [!?]$/.test(s)) return s; // un message affiché : « Non ! »
   if (/^\/[\w./]+$/.test(s)) return sayShell(s).replace(/,/g, ''); // un chemin : /tmp/tube
-  if (/^(\.\/|(gcc|kill|ps|pstree|echo|ls|cat|mkfifo|rm|ulimit|yes|wc|chmod|head|sleep|date|fg|bg)(\s|$))/.test(s) && !/\(/.test(s) || /^-[A-Za-z]/.test(s) || /^[\w-]*\.(c|h|o|txt|out)$/.test(s) && !/^\w+\.\w+\(/.test(s)) return sayShell(s);
+  if (/^(\.\/|(gcc|kill|ps|pstree|echo|ls|cat|mkfifo|rm|ulimit|yes|wc|chmod|head|sleep|date|fg|bg|size)(\s|$))/.test(s) && !/\(/.test(s) || /^-[A-Za-z]/.test(s) || /^[\w-]*\.(c|h|o|txt|out)$/.test(s) && !/^\w+\.\w+\(/.test(s)) return sayShell(s);
   return sayCode(s).join(' ').replace(/\.$/, '');
 }
 /* texte (Markdown du site ou réponse de Claude) en paragraphes à dire */
@@ -254,7 +283,7 @@ function sayText(md) {
       i++;
       while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
       if (lang === 'term') continue; // une sortie de terminal ne se lit pas
-      for (const s of sayCode(code.join('\n'), lang === 'make' ? 'make' : 'c')) out.push(s);
+      for (const s of sayCode(code.join('\n'), lang === 'make' || lang === 'asm' ? lang : 'c')) out.push(s);
       continue;
     }
     if (!l.trim()) { flush(); continue; }
@@ -419,8 +448,10 @@ function refresh() {
 /* =====================================================================
    Choix des questions
    ===================================================================== */
-const bank = () => G.CONTENT_ORAL || [];
+const allQ = () => G.CONTENT_ORAL || [];
 function chapterOf(q) { return UI.Content.ch(q.ch); }
+// les questions de la matière choisie (les deux par défaut)
+const bank = () => allQ().filter((q) => !O().part || chapterOf(q).part === O().part);
 // une question est « déjà vue » si toutes ses notions ont été travaillées sur le site (ou son chapitre passé par le test de saut)
 function isSeen(q) {
   const c = S.state.chapters[q.ch];
@@ -452,9 +483,9 @@ function recencyFactor(q) {
 function chooseQuestions() {
   const all = bank();
   const seen = all.filter(isSeen), fresh = all.filter((q) => !isSeen(q));
-  const order = UI.Content.chapters.map((c) => c.id);
-  // chapitres pas encore vus, dans l'ordre du parcours : les plus proches d'abord
-  const freshCh = [...new Set(fresh.map((q) => q.ch))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  // chapitres pas encore vus, dans l'ordre des deux parcours : les plus proches d'abord
+  const num = (id) => UI.Content.ch(id).num;
+  const freshCh = [...new Set(fresh.map((q) => q.ch))].sort((a, b) => num(a) - num(b));
   const wSeen = (q) => {
     const m = q.skills.reduce((a, id) => a + S.skill(id).mastery, 0) / q.skills.length;
     return (1.2 - m) * recencyFactor(q) * (q.level === 3 ? 0.8 : 1);
@@ -533,9 +564,11 @@ function renderStart() {
   kNew = Math.min(N_QUESTIONS - kSeen, nFresh);
   root.appendChild(h('h1', 'Oral'));
   root.appendChild(h('p.lead', 'Un examinateur te pose 10 questions à voix haute. Tu réponds en parlant, comme à un oral (ou en tapant). Claude corrige ta réponse, te relance si elle est incomplète, puis te fait un bilan.'));
+  const parts = h('div.row', [['', 'Les deux matières']].concat(UI.Content.parts.map((p) => [p.id, p.title])).map(([id, t]) => h('button.btn.btn-small' + ((o.part || '') === id ? '.on' : ''), { type: 'button', 'aria-pressed': (o.part || '') === id, onclick: () => { o.part = id; S.changed(); renderStart(); } }, t)));
   const start = h('button.btn.btn-primary.oral-start', { type: 'button', onclick: () => startSession() }, UI.icon('mic'), sess && !sess.done ? 'Nouvelle séance' : 'Commencer la séance');
   root.appendChild(h('div.card.card-main',
     h('div.card-t', 'Ta séance'),
+    parts,
     h('ul.plain',
       kSeen ? h('li', `${kSeen} question${kSeen > 1 ? 's' : ''} sur des notions que tu as déjà travaillées : une bonne réponse renforce un peu ta maîtrise (moins qu'un exercice), une erreur la baisse un peu.`)
         : h('li', 'Tu n\'as pas encore travaillé de notion sur le site : toutes les questions seront des découvertes. Elles n\'auront pas d\'effet sur ta maîtrise.'),
@@ -551,7 +584,7 @@ function renderStart() {
     oninput: (e) => { o.rate = +e.target.value; rateVal.textContent = fmtRate(o.rate); if (cap.tts && cap.tts.setRate) cap.tts.setRate(o.rate).catch(() => {}); },
     onchange: () => S.changed() });
   const readCode = h('input', { type: 'checkbox', checked: o.readCode !== false, onchange: (e) => { o.readCode = e.target.checked; S.changed(); } });
-  const test = h('button.btn', { type: 'button', onclick: () => speak(['Bonjour ! Je suis ton examinateur de prog système. Par exemple : que fait l\'instruction suivante ?', ...sayCode('pid_t pid = fork();')]) }, UI.icon('speaker'), 'Tester la voix');
+  const test = h('button.btn', { type: 'button', onclick: () => speak(['Bonjour ! Je suis ton examinateur de systèmes. Par exemple : que fait l\'instruction suivante ?', ...sayCode('pid_t pid = fork();')]) }, UI.icon('speaker'), 'Tester la voix');
   ui.speak = h('div.row.oral-speak');
   const voiceRow = h('div.oral-voice', h('label.row', 'Vitesse de lecture', rate, rateVal), h('label.row', readCode, 'Lire le code des questions à voix haute (comme à l\'oral)'), h('div.row', test), ui.speak);
   root.appendChild(h('div.card', h('div.card-t', 'Voix, micro et correction'), capsBox, voiceRow, ui.note));
@@ -598,7 +631,7 @@ function speakQuestion(first) {
 /* ---------- une question ---------- */
 const LEVEL = { 1: 'notion de base', 2: 'compréhension', 3: 'piège classique' };
 function codeEl(q) {
-  return h('pre.code.oral-code', { html: q.lang === 'make' ? UI.highlightMake(q.code) : UI.highlightC(q.code) });
+  return h('pre.code.oral-code', { html: UI.highlight(q.code, q.lang) });
 }
 const capSig = () => [canSpeak(), canDictate(), canGrade()].join();
 let lastShown = null;
@@ -614,7 +647,7 @@ function renderItem() {
   root.appendChild(h('div.oral-bar',
     h('strong', `Question ${sess.i + 1} sur ${sess.items.length}`),
     h('span.badge' + (it.seen ? '.b-ok' : '.b-new'), it.seen ? 'Déjà vu' : 'Nouveau'),
-    h('span.muted.oral-ch', ch ? `Chapitre ${ch.num} — ${ch.title}` : ''),
+    h('span.muted.oral-ch', ch ? `${UI.chName(ch)} — ${ch.title}` : ''),
     h('span.exam-sp'),
     ui.speak,
     h('button.btn.btn-small', { type: 'button', onclick: () => { if (!endBtnBox.firstChild) UI.confirmBox(endBtnBox, 'Arrêter la séance et voir le bilan des questions déjà corrigées ?', () => endSession(true)); } }, 'Arrêter la séance'),
@@ -763,7 +796,7 @@ function dontKnow(it) {
 }
 
 /* ---------- correction par Claude ---------- */
-const CONTEXT = `Tu es examinateur à un oral de programmation système en C sous Linux (3e année d'école d'ingénieurs ; l'examen final est sur papier ; programme : processus, ordonnancement, fork, wait, exec, signaux, tubes, mémoire partagée, sémaphores, threads). Tu interroges quelqu'un qui prépare cet examen, en français, en tutoyant. Tu ne connais pas son genre : évite les accords au masculin ou au féminin quand tu lui parles.
+const CONTEXT = (part) => `${part === 'intro' ? `Tu es examinateur à un oral d'introduction aux systèmes (3e année d'école d'ingénieurs ; l'examen final est sur papier ; programme : binaire, complément à deux, flottants IEEE 754, ASCII et UTF-8, hexadécimal, sections mémoire d'un programme C, compilation, assembleur RISC-V dans le simulateur Jupiter, où ecall prend le numéro du service dans a0 et l'argument dans a1, architecture d'un ordinateur, rôle du système d'exploitation).` : `Tu es examinateur à un oral de programmation système en C sous Linux (3e année d'école d'ingénieurs ; l'examen final est sur papier ; programme : processus, ordonnancement, fork, wait, exec, signaux, tubes, mémoire partagée, sémaphores, threads).`} Tu interroges quelqu'un qui prépare cet examen, en français, en tutoyant. Tu ne connais pas son genre : évite les accords au masculin ou au féminin quand tu lui parles.
 Sa réponse a été dite à voix haute puis transcrite automatiquement : les symboles sont souvent écrits en toutes lettres ou mal reconnus (« et commercial » pour &, « étoile » pour *, « pourcent d » pour %d, « antislash n » pour \\n, « print f » pour printf, « égal égal » pour ==, « forque » ou « fourche » pour fork, « wait pid » pour waitpid, « sig kill » pour SIGKILL, « f d » pour fd, « p error » pour perror, « point-virgule », homophones, ponctuation absente). Juge le fond, pas la forme ni l'orthographe. Une réponse correcte formulée autrement que la référence est juste.`;
 function questionBlock(it) {
   const q = it.q;
@@ -771,7 +804,7 @@ function questionBlock(it) {
 
 Question posée :
 ${q.q}
-${q.code ? '\nCode donné avec la question :\n```' + (q.lang === 'make' ? 'make' : 'c') + '\n' + q.code + '\n```\n' : ''}
+${q.code ? '\nCode donné avec la question :\n```' + (q.lang || 'c') + '\n' + q.code + '\n```\n' : ''}
 Réponse de référence :
 ${q.answer}
 
@@ -779,7 +812,7 @@ Points attendus :
 ${q.points.map((p) => '- ' + p).join('\n')}`;
 }
 function promptMain(it) {
-  return `${CONTEXT}
+  return `${CONTEXT((chapterOf(it.q) || {}).part)}
 
 ${questionBlock(it)}
 
@@ -794,7 +827,7 @@ Réponse donnée (transcription) :
 - feedback : 2 à 4 phrases en français, qui s'adressent directement à la personne et seront aussi lues à voix haute : ce qui est juste, puis ce qui manque ou ce qui est faux. S'il y a une relance, ne donne pas encore la réponse au point sur lequel elle porte. S'il n'y en a pas, termine par la bonne réponse en bref. Pas de titre ni de liste ; un mot de code peut être mis entre accents graves.`;
 }
 function promptRel(it) {
-  return `${CONTEXT}
+  return `${CONTEXT((chapterOf(it.q) || {}).part)}
 
 ${questionBlock(it)}
 
@@ -965,17 +998,17 @@ function renderBilan() {
         x.fb ? h('div.md.oral-fb', { html: UI.md(x.fb) }) : null,
         x.rel && !x.rel.skipped && x.rel.fb ? h('div.oral-rel', h('div.oral-l', 'Relance : ' + x.rel.q), h('div.md.oral-fb', { html: UI.md(x.rel.fb) })) : null,
         refBox(x.q, false, true),
-        ch ? h('p', h('a', { href: '#c-' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), UI.Content.fiches[ch.id] ? h('span', ' · ', h('a', { href: '#fiche-' + ch.id }, 'fiche de révision')) : null) : null);
+        ch ? h('p', h('a', { href: '#c-' + ch.id }, `${UI.chName(ch)} — ${ch.title}`), UI.Content.fiches[ch.id] ? h('span', ' · ', h('a', { href: '#fiche-' + ch.id }, 'fiche de révision')) : null) : null);
       list.appendChild(det);
     });
     root.appendChild(list);
     const weak = [...new Set(seen.filter((x) => score(x) < 0.6).map((x) => chapterOf(x.q)).filter(Boolean))];
     if (weak.length) {
       root.appendChild(h('div.card', h('div.card-t', 'À revoir en priorité'),
-        h('ul.plain', weak.map((c) => h('li', h('a', { href: UI.Content.fiches[c.id] ? '#fiche-' + c.id : '#c-' + c.id }, `Chapitre ${c.num} — ${c.title}`))))));
+        h('ul.plain', weak.map((c) => h('li', h('a', { href: UI.Content.fiches[c.id] ? '#fiche-' + c.id : '#c-' + c.id }, `${UI.chName(c)} — ${c.title}`))))));
     }
     const ahead = [...new Set(fresh.map((x) => chapterOf(x.q)).filter(Boolean))].sort((a, b) => a.num - b.num);
-    if (ahead.length) root.appendChild(h('p.muted', 'Les nouveautés de cette séance seront travaillées en détail dans : ' + ahead.map((c) => `chapitre ${c.num} (${c.title.toLowerCase()})`).join(', ') + '.'));
+    if (ahead.length) root.appendChild(h('p.muted', 'Les nouveautés de cette séance seront travaillées en détail dans : ' + ahead.map((c) => `${UI.chName(c)} (${c.title})`).join(', ') + '.'));
   }
   root.appendChild(h('div.row',
     h('button.btn.btn-primary', { type: 'button', onclick: () => startSession() }, UI.icon('mic'), 'Nouvelle séance'),

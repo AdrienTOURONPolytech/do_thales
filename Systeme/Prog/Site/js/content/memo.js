@@ -1,4 +1,4 @@
-/* Révisions Prog Système : aide-mémoire (prototype, en-têtes, valeur de retour). */
+/* Révisions Systèmes : aide-mémoire de Prog (prototype, en-têtes, valeur de retour) ; celui d'Intro est dans memo-intro.js. */
 (function (G) {
 'use strict';
 G.CONTENT_MEMO = [

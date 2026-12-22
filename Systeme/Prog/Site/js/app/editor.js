@@ -1,16 +1,17 @@
-/* Révisions Prog Système : éditeur de code (coloration + numéros de ligne, rien d'automatique : comme sur papier).
+/* Révisions Systèmes : éditeur de code (coloration + numéros de ligne, rien d'automatique : comme sur papier).
    Une zone de texte transparente posée sur un bloc coloré. Tab insère 4 espaces. */
 (function (G) {
 'use strict';
 const UI = G.UI;
 const h = UI.h;
 
+const LABEL = { c: 'Code C', asm: 'Code assembleur RISC-V', make: 'Makefile', text: 'Texte' };
 class Editor {
-  // opts : {value, onChange, readOnly, paper (pas de coloration), minLines, onRun, mode: 'c' | 'make' | 'text'}
+  // opts : {value, onChange, readOnly, paper (pas de coloration), minLines, onRun, mode: 'c' | 'asm' | 'make' | 'text'}
   constructor(opts) {
     this.o = opts || {};
     this.marks = new Map(); // ligne → 'error' | 'warning' | 'current'
-    this.ta = h('textarea.ed-ta', { spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Code C' });
+    this.ta = h('textarea.ed-ta', { spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': LABEL[this.o.mode] || LABEL.c });
     this.ta.value = this.o.value || '';
     if (this.o.readOnly) this.ta.readOnly = true;
     this.pre = h('pre.ed-hl', { 'aria-hidden': 'true' });
@@ -50,7 +51,7 @@ class Editor {
   render() {
     const v = this.ta.value;
     const mode = this.o.mode || 'c';
-    this.pre.innerHTML = (this.o.paper || mode === 'text' ? UI.esc(v) : mode === 'make' ? UI.highlightMake(v) : UI.highlightC(v)) + '\n';
+    this.pre.innerHTML = UI.highlight(v, this.o.paper ? 'text' : mode) + '\n';
     const n = Math.max(v.split('\n').length, this.o.minLines || 1);
     let g = '';
     for (let i = 1; i <= n; i++) {
@@ -72,16 +73,16 @@ class Editor {
     this.ta.selectionStart = this.ta.selectionEnd = pos + (lines[line - 1] || '').length;
   }
   focus() { this.ta.focus(); }
-  setMode(m) { this.o.mode = m; this.ta.setAttribute('aria-label', m === 'make' ? 'Makefile' : m === 'text' ? 'Texte' : 'Code C'); this.render(); }
+  setMode(m) { this.o.mode = m; this.ta.setAttribute('aria-label', LABEL[m] || LABEL.c); this.render(); }
 }
 // mode d'édition d'après le nom du fichier
-UI.editorMode = (name) => (/^(GNU)?[Mm]akefile$|\.mk$/.test(name) ? 'make' : /\.[ch]$/.test(name) ? 'c' : 'text');
+UI.editorMode = (name) => (/^(GNU)?[Mm]akefile$|\.mk$/.test(name) ? 'make' : /\.[ch]$/.test(name) ? 'c' : /\.[sS]$/.test(name) ? 'asm' : 'text');
 UI.Editor = Editor;
 
-/* code en lecture seule, coloré, avec numéros de ligne et ligne surlignée */
+/* code en lecture seule, coloré, avec numéros de ligne et ligne surlignée. opts : {hl: ligne, lang: 'asm'…} */
 UI.codeView = function (src, opts) {
   opts = opts || {};
-  const lines = UI.highlightC(src).split('\n');
+  const lines = UI.highlight(src, opts.lang).split('\n');
   const box = h('div.codeview');
   lines.forEach((l, i) => {
     const row = h('div.cv-line' + (opts.hl === i + 1 ? '.cv-hl' : ''), h('span.cv-n', String(i + 1)), h('span.cv-c', { html: l || ' ' }));

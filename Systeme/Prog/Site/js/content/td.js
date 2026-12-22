@@ -1,8 +1,8 @@
-/* Révisions Prog Système : les questions du TD, dans l'ordre du sujet, et les exercices du site qui y répondent. */
+/* Révisions Systèmes : les questions des deux TD, dans l'ordre des sujets, et les exercices du site qui y répondent. */
 (function (G) {
 'use strict';
 G.CONTENT_TD = [
-  { title: '1. Création de processus', qs: [
+  { part: 'prog', title: '1. Création de processus', qs: [
     { t: 'Deux `fork()` puis un `printf` : combien de `Bonjour` ? Et avec un `fork` de plus ?', ex: ['fork-predict-bonjour', 'fork-qcm-trois'] },
     { t: 'Quel est le risque de multiplier les appels à `fork` ?', ex: ['fork-qcm-risque'] },
     { t: '`ulimit -u` : exécuter la commande et interpréter le résultat.', ex: ['fork-shell-ulimit'] },
@@ -21,7 +21,7 @@ G.CONTENT_TD = [
     { t: 'Un programme et ses paramètres donnés en argument sont exécutés dans un fils (`./a.out ls -al`).', ex: ['exec-code-args'] },
     { t: 'La même chose avec une liste de programmes (`./a.out 2 ls -al 1 pstree`).', ex: ['exec-code-liste'] }
   ] },
-  { title: '2.1 Signaux', qs: [
+  { part: 'prog', title: '2.1 Signaux', qs: [
     { t: 'Terminer les processus avec `kill` et `SIGKILL` (en récupérant le pid avec `ps` ou `top`).', ex: ['proc-shell-tp', 'sig-shell-kill'] },
     { t: 'Le père attend un fils qui dort, et signale s\'il meurt d\'un signal.', ex: ['sig-code-tue'] },
     { t: 'Le père additionne sans fin, mais intercepte `SIGCHLD` avec `sigaction` quand son fils meurt.', ex: ['sig-code-sigchld'] },
@@ -30,7 +30,7 @@ G.CONTENT_TD = [
     { t: 'Le programme crée un fils et lui envoie ce signal ; le fils le gère.', ex: ['sig-code-fils'] },
     { t: 'Le fils gère ce signal différemment du père.', ex: ['sig-code-diff'] }
   ] },
-  { title: '2.2 Tubes anonymes et nommés', qs: [
+  { part: 'prog', title: '2.2 Tubes anonymes et nommés', qs: [
     { t: 'Père et fils : communiquer une unique chaîne de caractères.', ex: ['pipe-code-une'] },
     { t: 'Adapter pour envoyer une infinité de chaînes.', ex: ['pipe-code-infini'] },
     { t: 'Communiquer dans les deux sens avec un double-tube.', ex: ['pipe-code-double'] },

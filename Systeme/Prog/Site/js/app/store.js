@@ -193,10 +193,13 @@ const Store = UI.Store = {
     const mastery = accuracy * coverage * (0.6 + 0.4 * retention);
     return { mastery, accuracy, coverage, retention, due: (k.okEx || []).length > 0 && retention < 0.55, seen: true, half: k.half, last: k.last };
   },
-  global() {
-    const skills = UI.Content ? UI.Content.skills : [];
+  // maîtrise d'une partie (moyenne des notions, pondérée) ; sans partie : les deux TD comptent autant
+  global(part) {
+    const C = UI.Content;
+    if (!C) return 0;
+    if (!part) return C.parts.reduce((s, p) => s + this.global(p.id), 0) / C.parts.length;
     let num = 0, den = 0;
-    for (const s of skills) { num += s.w * this.skill(s.id).mastery; den += s.w; }
+    for (const s of C.skills) if (C.ch(s.ch).part === part) { num += s.w * this.skill(s.id).mastery; den += s.w; }
     return den ? num / den : 0;
   },
   chapterProgress(ch) {

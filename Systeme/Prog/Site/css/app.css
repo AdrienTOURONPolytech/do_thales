@@ -592,3 +592,69 @@ p .mp-chip { vertical-align: middle; }
 }
 @media (max-width: 520px) { .mp-bubble { padding: 0 5px; } .mp-b-l { display: none; } }
 @media print { .mp-bubble, .mp-panel { display: none !important; } }
+
+/* ---------- deux parties : Intro et Prog ---------- */
+.side-parts { display: flex; gap: 6px; padding: 12px 12px 0; }
+.side-part { flex: 1; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; background: var(--bg); color: var(--fg2); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.side-part:hover { background: var(--bg3); color: var(--fg); }
+.side-part.on { background: var(--bg4); color: var(--white); border-color: var(--accent); }
+.home-m { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 12.5px; color: var(--fg2); }
+.home-m .st-bar { flex: 1; margin: 0; }
+.td-part { margin-top: 28px; }
+
+/* ---------- texte : exposants, figures ---------- */
+.md sup, .md sub { font-size: 0.72em; line-height: 0; }
+.md figure { margin: 14px 0; }
+.md figure svg { display: block; width: 100%; max-width: 620px; height: auto; color: var(--fg); }
+.md figcaption { font-size: 12.5px; color: var(--fg2); margin-top: 6px; }
+
+/* ---------- exercices de calcul ---------- */
+.cx-item { display: flex; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.cx-num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--bg4); color: var(--white); display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px; }
+.cx-body { flex: 1; min-width: 0; }
+.cx-ask p { margin: 0 0 8px; }
+.cx-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.cx-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.cx-one { display: flex; align-items: center; gap: 10px; flex: 0 1 380px; min-width: 0; }
+.cx-in { width: 100%; min-width: 0; box-sizing: border-box; background: #0c0c0c; color: #e0e0e0; border: 1px solid #4a4a4f; border-radius: 4px; font-family: var(--mono); font-size: 15px; padding: 7px 10px; }
+.cx-in:focus { outline: none; border-color: var(--accent); }
+.cx-in::placeholder { font-family: var(--ui, inherit); font-size: 13px; color: var(--fg3); }
+.cx-in:read-only { opacity: 0.85; }
+.cx-n { font-size: 12px; color: var(--fg3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cx-n.over { color: var(--warn); }
+.cx-ieee { display: flex; flex-wrap: wrap; gap: 8px; }
+.cx-f { display: grid; gap: 4px; max-width: 100%; }
+.cx-f .cx-in { max-width: 100%; }
+.cx-fl { font-size: 12px; color: var(--fg2); }
+.cx-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cx-opt.on { background: var(--bg4); color: var(--white); border-color: var(--accent); }
+.ok .cx-in, .cx-opts.ok .cx-opt.on { border-color: var(--ok); }
+.ko .cx-in, .cx-opts.ko .cx-opt.on { border-color: var(--ko); }
+.cx-fb .md p { margin: 0; }
+.cx-steps { overflow-x: auto; }
+.cx-fam { margin: 10px 0; }
+.cx-famt { font-size: 12.5px; font-weight: 600; color: var(--fg2); }
+.cx-fam .row { margin: 6px 0; }
+.cx-train .cx-item { border-top: 1px solid var(--line); margin-top: 14px; }
+
+/* ---------- assembleur : registres et mémoire ---------- */
+.term-line[hidden] { display: none; }
+.asm-errs { font-family: var(--mono); font-size: 13px; background: #0c0c0c; border-radius: 4px; padding: 8px 10px; margin: 8px 0; }
+.asm-errs code { background: none; padding: 0; }
+.asm-box .mv-title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.asm-all { background: none; border: 0; padding: 2px 0; color: var(--accent); font: inherit; font-weight: 400; cursor: pointer; }
+.asm-regs { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.asm-reg, .asm-var { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; font-family: var(--mono); font-size: 12.5px; }
+.asm-reg { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; align-content: start; }
+.asm-reg .mv-val { text-align: right; }
+.asm-reg.on, .asm-var.on { border-color: var(--accent); background: #10304a; }
+.asm-old { grid-column: 1 / -1; text-align: right; font-size: 11px; color: var(--fg3); }
+.asm-reg.on .asm-old, .asm-reg.on .mv-note, .asm-var.on .mv-note { color: var(--fg2); }
+.asm-var { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; margin-bottom: 6px; align-items: baseline; }
+.asm-var .mv-note { grid-column: 1 / -1; }
+.asm-next { box-shadow: inset 3px 0 0 var(--accent); }
+.asm-ask { background: #3a331a; border: 1px solid #6a5d2d; border-radius: 4px; padding: 8px 12px; margin: 8px 0; color: #e6cd73; font-size: 13.5px; }
+.asm-ask .lines-in { width: auto; flex: 1; min-width: 0; padding: 6px 10px; }
+@media (max-width: 800px) { .cx-item { gap: 8px; } .cx-one { flex-basis: 100%; } .cx-f { flex: 1 1 100%; } .cx-f .cx-in { width: 100% !important; font-size: 14px; } .cx-f:first-child, .cx-f:nth-child(2) { flex: 0 0 auto; } .cx-f:first-child .cx-in { width: 52px !important; } .cx-f:nth-child(2) .cx-in { width: 118px !important; } }
+/* sur un téléphone, un schéma garde une taille lisible et défile dans son cadre */
+@media (max-width: 640px) { .md figure { overflow-x: auto; } .md figure svg { width: 560px; max-width: none; } }

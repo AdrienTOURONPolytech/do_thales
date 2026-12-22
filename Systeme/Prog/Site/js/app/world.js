@@ -5,6 +5,7 @@
 const UI = G.UI, CC = G.CC;
 const TP = CC.HOME + '/tp';
 
+const exeSize = (x) => { try { return CC.elfSizes(x.prog, { debug: x.debug }).file; } catch (e) { console.error(e); return 16000; } };
 /* dossier de travail vu comme un dictionnaire nom → {text} | {exe, prog} | {obj, unit} */
 class Dir {
   constructor(k, path) { this.k = k; this.path = path; }
@@ -21,7 +22,7 @@ class Dir {
   set(name, x) { return this.put(name, x); }
   put(name, x) {
     const v = this.k.vfs, path = this.p(name), old = v.get(path);
-    if (x.exe) v.put(path, { exe: { prog: x.prog }, mode: 0o755, size: 15968 + (x.prog.siteCount % 7) * 8 });
+    if (x.exe) v.put(path, { exe: { prog: x.prog }, mode: 0o755, size: exeSize(x) });
     else if (x.obj) v.put(path, { obj: true, unit: x.unit, model: x.model, data: '\u007fELF' });
     else if (old && old.type === 'file' && !old.exe && !old.obj) { old.data = CC.strBytes(x.text); old.mtime = this.k.time(); } else v.put(path, { data: x.text });
   }
@@ -37,7 +38,7 @@ function gcc(W, fs, args) {
   const err = (t) => { io.err += t + '\n'; };
   const ret = (code) => Object.assign(io, { code });
   const opts = { Wall: false, Wextra: false, lm: false, model: 'LP64', defines: [] };
-  let out = null, mode = 'link';
+  let out = null, mode = 'link', O2 = false;
   const inputs = [], libs = [];
   // l'éditeur de liens lit la ligne dans l'ordre : -lm ne sert qu'aux fichiers placés AVANT lui
   const lmPos = [], inPos = new Map();
@@ -49,6 +50,7 @@ function gcc(W, fs, args) {
     else if (/^-o./.test(a)) out = a.slice(2);
     else if (a === '-c') { if (mode !== 'E') mode = 'c'; }
     else if (a === '-E') mode = 'E';
+    else if (a === '-S') { if (mode !== 'E') mode = 'S'; }
     else if (a === '-D') { const d = args[++i]; if (!d) return fatal('gcc: error: macro name missing after ‘-D’\ngcc: fatal error: no input files\ncompilation terminated.'); opts.defines.push(d); }
     else if (/^-D./.test(a)) opts.defines.push(a.slice(2));
     else if (a === '-I' || a === '-L') i++;
@@ -60,6 +62,7 @@ function gcc(W, fs, args) {
     else if (a === '-Werror') opts.Werror = true;
     else if (a === '-Wvla') opts.Wvla = true;
     else if (a === '-m32') opts.model = 'ILP32';
+    else if (/^-O([123s]?|fast)$/.test(a)) O2 = true;
     else if (/^-(std=|g$|g\d$|O\d?$|pedantic|W|fPIC$|v$|pthread$)/.test(a)) { /* accepté, sans effet ici */ }
     else if (a.startsWith('-')) return fatal(`gcc: error: unrecognized command-line option ‘${a}’`);
     else { inputs.push(a); inPos.set(a, i); }
@@ -93,8 +96,8 @@ function gcc(W, fs, args) {
     io.out += all.map((x) => x.s).join('\n') + '\n';
     return ret(0);
   }
-  if (mode === 'c') {
-    // compilation seule : un .o par fichier .c, sans édition de liens
+  if (mode === 'c' || mode === 'S') {
+    // compilation seule : un .o (ou, avec -S, un fichier .s en assembleur) par fichier .c, sans édition de liens
     const cs = inputs.filter((f) => /\.c$/.test(f));
     if (out && inputs.length > 1) return fatal('gcc: fatal error: cannot specify ‘-o’ with ‘-c’, ‘-S’ or ‘-E’ with multiple files\ncompilation terminated.');
     for (const f of inputs) if (/\.o$/.test(f)) { err(`gcc: warning: ${f}: linker input file unused because linking not done`); }
@@ -109,9 +112,10 @@ function gcc(W, fs, args) {
         return ret(1);
       }
       if (r.text) err(r.text);
-      const o = out || f.replace(/^.*\//, '').replace(/\.c$/, '.o');
-      W.emit({ type: 'gcc', ok: r.ok, mode: 'c', build: r, args, out: o, file: f });
+      const o = out || f.replace(/^.*\//, '').replace(/\.c$/, mode === 'S' ? '.s' : '.o');
+      W.emit({ type: 'gcc', ok: r.ok, mode, build: r, args, out: o, file: f });
       if (!r.ok) { st = 1; continue; }
+      if (mode === 'S') { fs.put(o, { text: CC.asmFile(src, f, CC.build([{ name: f, src }].concat(hdrFiles().filter((h) => h.name !== f)), Object.assign({}, opts, { noLink: true })).prog, O2) }); continue; }
       // le .o garde une copie du code tel qu'il était au moment de la compilation
       fs.put(o, { obj: true, unit: { name: f, src, headers: Object.assign({}, headers) }, model: opts.model });
     }
@@ -188,7 +192,14 @@ const DOC = {
   pthread_cond_wait: 'libère le mutex et attend la condition, puis reprend le mutex.', pthread_cond_signal: 'réveille un thread en attente de la condition.', pthread_cond_broadcast: 'réveille tous les threads en attente.', pthread_barrier_init: 'initialise une barrière pour count threads.', pthread_barrier_wait: 'attend que count threads soient arrivés.', pthread_cancel: 'demande l\'annulation d\'un thread.', pthread_kill: 'envoie un signal à un thread.',
   perror: 'affiche le message, puis la raison de la dernière erreur (errno).', strerror: 'renvoie le texte d\'un code d\'erreur.', system: 'lance une commande dans un shell (sh -c) et attend sa fin.', exit: 'termine le processus après avoir vidé les tampons ; le code va de 0 à 255.'
 };
+// commandes du terminal : quelques lignes, avec les options utiles ici
+const DOCCMD = {
+  size: ['size [fichier…]', 'affiche la taille des sections d\'un exécutable (a.out par défaut), en octets.\n       text : le code et les constantes (.text, .rodata…)\n       data : les variables initialisées (.data)\n       bss  : les variables non initialisées ou initialisées à 0 (.bss)\n       dec, hex : le total, en décimal puis en hexadécimal\n       (Dans ce terminal simulé, data et bss sont ceux du vrai gcc 13 ; text peut différer de quelques octets.)'],
+  ls: ['ls [options] [fichier…]', 'liste les fichiers.\n       -l : détails (droits, propriétaire, taille en octets, date)\n       -h : avec -l, tailles lisibles (16K, 3.9M)\n       -a : montre aussi les fichiers cachés'],
+  gcc: ['gcc [options] fichier.c…', 'compile un programme C.\n       -o nom : nom du fichier produit\n       -c : s\'arrête au fichier objet (.o), sans édition de liens\n       -S : s\'arrête à l\'assembleur (fichier .s)\n       -E : préprocesseur seul\n       -O2 : optimise le code\n       -Wall : affiche les avertissements utiles']
+};
 UI.manPage = function (name) {
+  if (DOCCMD[name]) return `${name.toUpperCase()}\n\nSYNOPSIS\n       ${DOCCMD[name][0]}\n\nDESCRIPTION\n       ${DOCCMD[name][1]}\n`;
   let proto = null, hdr = null;
   for (const [hd, src] of Object.entries(CC.HEADER_DECLS)) {
     for (const l of src.split('\n')) if (new RegExp('[ *]' + name + '\\(').test(l) && !new RegExp('\\w' + name + '\\(').test(l)) { proto = l; hdr = hd; break; }
@@ -201,6 +212,7 @@ UI.manPage = function (name) {
 };
 const HELP = `Terminal Linux simulé. Ce que tu peux taper :
   gcc prog.c -o prog      ./prog      ./prog &      man fork
+  gcc -S prog.c (assembleur)      size prog (sections)
   ps   ps aux   ps -ef   ps -eo pid,ppid,stat,cmd   pstree -p   top
   kill PID   kill -SIGUSR1 PID   kill -9 PID   killall prog   jobs   fg   bg
   ls -l   cat   echo $?   echo $!   mkfifo   mkdir   rm   sleep   grep   wc   …

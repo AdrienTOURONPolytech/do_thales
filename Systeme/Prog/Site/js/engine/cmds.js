@@ -74,6 +74,8 @@ const user = (n) => (n === 0 ? 'root' : 'etudiant');
 
 /* ---------- fichiers ---------- */
 const sizeOf = (n) => (n.buf ? n.buf.length : n.data ? n.data.length : n.size || (n.type === 'dir' ? 4096 : 0));
+// taille lisible (ls -h) : arrondie vers le haut, une décimale sous 10
+const human = (n) => { let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return i ? (Math.ceil(n * 10) / 10 < 10 ? (Math.ceil(n * 10) / 10).toFixed(1) : Math.ceil(n)) + 'KMGT'[i - 1] : String(n); };
 const modeStr = (n) => ({ dir: 'd', fifo: 'p', null: 'c', tty: 'c' }[n.type] || '-') + [256, 128, 64, 32, 16, 8, 4, 2, 1].map((b, i) => (n.mode & b ? 'rwx'[i % 3] : '-')).join('').replace(/.$/, (c) => (n.mode & 0o1000 ? 't' : c));
 C.ls = function* (a) {
   const o = a.opts('alAh1idFrtR');
@@ -86,6 +88,7 @@ C.ls = function* (a) {
     if (l.err || !l.node) { yield* a.err(`${a.name}: cannot access '${f}': ${ERR[l.err || E.ENOENT]}\n`); code = 2; continue; }
     if (l.node.type === 'dir' && !o.d) dirs.push([f, l]); else files.push([f, l.node]);
   }
+  files.sort((x, y) => x[0].localeCompare(y[0]));
   const show = function* (list, total) {
     if (o.t) list.sort((x, y) => y[1].mtime - x[1].mtime);
     if (o.r) list.reverse();
@@ -95,9 +98,10 @@ C.ls = function* (a) {
       yield* a.out(tty && !o['1'] ? names.join('  ') + '\n' : names.join('\n') + '\n');
       return;
     }
-    if (total) yield* a.out(`total ${list.reduce((s, x) => s + (x[1].type === 'file' ? Math.ceil(sizeOf(x[1]) / 4096) * 4 : x[1].type === 'dir' ? 4 : 0), 0)}\n`);
-    const w = Math.max(...list.map((x) => String(sizeOf(x[1])).length), 1);
-    for (const [n, nd] of list) { const d = new Date(nd.mtime * 1000); yield* a.out(`${modeStr(nd)} ${nd.type === 'dir' ? 2 : 1} ${padr(user(nd.uid), 8)} ${padr(user(nd.uid), 8)} ${pad(sizeOf(nd), w)} ${MON[d.getMonth()]} ${pad(d.getDate(), 2)} ${p2(d.getHours())}:${p2(d.getMinutes())} ${n}\n`); }
+    const kb = list.reduce((s, x) => s + (x[1].type === 'file' ? Math.ceil(sizeOf(x[1]) / 4096) * 4 : x[1].type === 'dir' ? 4 : 0), 0), sz = (n) => (o.h ? human(sizeOf(n)) : String(sizeOf(n)));
+    if (total) yield* a.out(`total ${o.h ? human(kb * 1024) : kb}\n`);
+    const w = Math.max(...list.map((x) => sz(x[1]).length), 1);
+    for (const [n, nd] of list) { const d = new Date(nd.mtime * 1000); yield* a.out(`${modeStr(nd)} ${nd.type === 'dir' ? 2 : 1} ${padr(user(nd.uid), 8)} ${padr(user(nd.uid), 8)} ${pad(sz(nd), w)} ${MON[d.getMonth()]} ${pad(d.getDate(), 2)} ${p2(d.getHours())}:${p2(d.getMinutes())} ${n}\n`); }
   };
   if (files.length) yield* show(files, false);
   let first = !files.length;

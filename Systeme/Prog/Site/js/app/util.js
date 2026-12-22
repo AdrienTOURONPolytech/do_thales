@@ -1,4 +1,4 @@
-/* Révisions Prog Système : petits outils pour l'interface (création d'éléments, texte enrichi, coloration du C). */
+/* Révisions Systèmes : petits outils pour l'interface (création d'éléments, texte enrichi, coloration du C et de l'assembleur). */
 (function (G) {
 'use strict';
 const UI = G.UI = G.UI || {};
@@ -94,7 +94,7 @@ UI.highlightC = function (src) {
       i = j; continue;
     }
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] || ''))) {
-      const m = /^(0[xX][0-9a-fA-F]+|[0-9]*\.?[0-9]+([eE][+-]?[0-9]+)?)[uUlLfF]*/.exec(src.slice(i));
+      const m = /^(0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]*\.?[0-9]+([eE][+-]?[0-9]+)?)[uUlLfF]*/.exec(src.slice(i));
       out += span('num', m[0]); i += m[0].length; continue;
     }
     if (/[A-Za-z_]/.test(c)) {
@@ -113,8 +113,31 @@ UI.highlightC = function (src) {
   return out;
 };
 
+/* coloration de l'assembleur RISC-V : directives, labels, instructions, registres, nombres, chaînes, commentaires */
+const REGS = /^(zero|ra|sp|gp|tp|fp|a[0-7]|s1[01]|s[0-9]|t[0-6]|x([12]?\d|3[01]))$/;
+UI.highlightAsm = function (src) {
+  const span = (cls, s) => `<span class="tk-${cls}">${UI.esc(s)}</span>`;
+  return src.split('\n').map((line) => {
+    let first = true; // le premier mot après les labels est l'instruction
+    return (line.match(/"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|[#;].*|\.?[A-Za-z_][\w.$]*:?|-?0[xX][0-9a-fA-F]+|-?0[bB][01]+|-?\d+|\s+|./g) || []).map((t) => {
+      if (/^\s/.test(t)) return t;
+      if (/^[#;]/.test(t)) return span('com', t);
+      if (t[0] === '"') return span('str', t).replace(/(\\[nt0\\"])/g, '<span class="tk-esc">$1</span>');
+      if (t[0] === '\'') return span('chr', t);
+      if (/^-?\d/.test(t)) return span('num', t);
+      if (/:$/.test(t)) return span('fn', t);
+      if (/^\./.test(t)) { first = false; return span('pp', t); }
+      if (/^[A-Za-z_]/.test(t)) { if (first) { first = false; return span('kw', t); } return REGS.test(t) ? span('id', t) : span('fn', t); }
+      return UI.esc(t);
+    }).join('');
+  }).join('\n');
+};
+// coloration selon le langage : 'c' (par défaut), 'asm', 'make', 'text'
+UI.highlight = (src, lang) => (lang === 'asm' ? UI.highlightAsm(src) : lang === 'make' ? UI.highlightMake(src) : lang === 'text' ? UI.esc(src) : UI.highlightC(src));
+
 /* ---------- texte enrichi (pour le contenu des leçons, écrit dans le site) ----------
-   **gras**, *italique*, `code`, ```c bloc```, listes « - », titres « ### », encadrés « > [!astuce] » */
+   **gras**, *italique*, `code`, exposant 2^{7}, indice x_{2}, ```c bloc``` (c, asm, make, term), listes « - », titres « ### »,
+   encadrés « > [!astuce] », figure du site « @fig nom » */
 UI.md = function (text) {
   const lines = String(text).replace(/\r/g, '').split('\n');
   let html = '', i = 0;
@@ -128,6 +151,7 @@ UI.md = function (text) {
       .replace(/`([^`]+)`/g, (m, c) => keep(c))
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+      .replace(/\^\{([^{}]*)\}/g, '<sup>$1</sup>').replace(/_\{([^{}]*)\}/g, '<sub>$1</sub>')
       .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<a href="#$2">$1</a>'))
       .replace(/\u0000(\d+)\u0000/g, (m, k) => `<code>${codes[+k]}</code>`);
   };
@@ -140,9 +164,11 @@ UI.md = function (text) {
       while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
       i++;
       const code = buf.join('\n');
-      html += lang === 'c' ? `<pre class="code">${UI.highlightC(code)}</pre>` : lang === 'make' ? `<pre class="code">${UI.highlightMake(code)}</pre>` : `<pre class="code plain${lang === 'term' ? ' term' : ''}">${UI.esc(code)}</pre>`;
+      html += /^(c|make|asm)$/.test(lang) ? `<pre class="code">${UI.highlight(code, lang)}</pre>` : `<pre class="code plain${lang === 'term' ? ' term' : ''}">${UI.esc(code)}</pre>`;
       continue;
     }
+    const fig = /^@fig\s+([\w-]+)\s*$/.exec(l);
+    if (fig) { html += (G.CONTENT_FIGS || {})[fig[1]] || ''; i++; continue; }
     if (/^>\s*\[!(\w+)\]/.test(l)) {
       const kind = /^>\s*\[!(\w+)\]/.exec(l)[1];
       const buf = [l.replace(/^>\s*\[!\w+\]\s*/, '')];
@@ -169,14 +195,15 @@ UI.md = function (text) {
       continue;
     }
     if (/^\s*\d+\.\s/.test(l)) {
-      html += '<ol>';
+      const n0 = +/\d+/.exec(l)[0]; // une liste coupée par un tableau ou un calcul reprend à son numéro
+      html += n0 > 1 ? `<ol start="${n0}">` : '<ol>';
       while (i < lines.length && /^\s*\d+\.\s/.test(lines[i])) html += `<li>${inline(lines[i++].replace(/^\s*\d+\.\s/, ''))}</li>`;
       html += '</ol>';
       continue;
     }
     if (!l.trim()) { i++; continue; }
     const buf = [];
-    while (i < lines.length && lines[i].trim() && !/^(```|#{2,4}\s|\s*[-•]\s|>\s*\[!|\s*\d+\.\s)/.test(lines[i])) buf.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^(```|#{2,4}\s|\s*[-•]\s|>\s*\[!|\s*\d+\.\s|@fig\s+[\w-]+\s*$|\s*\|)/.test(lines[i])) buf.push(lines[i++]);
     html += `<p>${inline(buf.join(' '))}</p>`;
   }
   return html;
@@ -193,6 +220,8 @@ UI.icon = function (name) {
     code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
     exam: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
     chart: 'M4 20V10m6 10V4m6 16v-7m6 7H2',
+    calc: 'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 17h.01M12 17h.01M16 17h.01',
+    chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
     gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2-1.2L14.5 2h-4l-.4 2.6a7.5 7.5 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7.5 7.5 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
     play: 'M7 4v16l13-8z',
     step: 'M5 4v16M9 4l11 8-11 8z',

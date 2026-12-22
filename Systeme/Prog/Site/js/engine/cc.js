@@ -465,7 +465,7 @@ function linkProgram(tus, o, T) {
   }
   // références : fonctions et variables utilisées
   const undefRefs = [];
-  const usedLib = new Map();
+  const usedLib = new Map(), firstRef = new Map(); // variable static d'une fonction → rang de sa première utilisation
   for (const tu of tus) {
     const resolveSym = (s, where, loc, viaCall, args) => {
       if (s.kind === 'func') {
@@ -492,6 +492,7 @@ function linkProgram(tus, o, T) {
       }
     };
     for (const f of tu.funcs) {
+      walkStmt(f.body, (e) => { if (e.op === 'var' && e.sym.staticLocal && !firstRef.has(e.sym)) firstRef.set(e.sym, firstRef.size); });
       walkStmt(f.body, (e) => {
         if (e.op === 'call' && e.fn && e.fn.op === 'addr' && e.fn.e && e.fn.e.op === 'var') {
           resolveSym(e.fn.e.sym, f.name, e.loc, true, e.args);
@@ -535,7 +536,7 @@ function linkProgram(tus, o, T) {
       '/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o: in function `_start\':',
       '(.text+0x1b): undefined reference to `main\''] });
   }
-  if (errors.length) return { errors };
+  if (errors.length && !o.noLink) return { errors }; // noLink : gcc -S, pas d'édition de liens
   // placement (adresses relatives à chaque segment)
   let textOff = 0;
   for (const r of funcs) { r.off = textOff; textOff += r.size; }
@@ -546,17 +547,25 @@ function linkProgram(tus, o, T) {
     for (const b of tu.strings) { offs.push(ro); ro += b.length; }
     strEnt.set(tu.file, { offs, strings: tu.strings });
   }
-  let data = 0, bss = 1; // « completed.0 » au début de .bss
-  for (const v of vars) {
-    const isConst = v.type.cnst && v.init && !(v.init.some((it) => it.cval && it.cval.k === 'addr'));
+  const cnst = (t) => t.cnst || (t.k === 'array' && cnst(t.of)); // const int t[3] : les cases sont constantes
+  // ordre et alignement relevés sur gcc 13 -O0 : les globales dans l'ordre du fichier, puis les static des fonctions
+  // (dans l'ordre d'utilisation ; celles qui ne servent jamais, en dernier et à l'envers) ; dans .bss, tous les static à la fin
+  const rank = (v) => (v.staticLocal ? (firstRef.has(v.sym) ? firstRef.get(v.sym) : 1e6 - vars.indexOf(v)) : -1);
+  let placed = [];
+  for (const tu of tus) placed.push(...vars.filter((v) => v.tu === tu.file).map((v) => [rank(v), v]).sort((x, y) => x[0] - y[0]).map((x) => x[1]));
+  for (const v of placed) {
+    const isConst = cnst(v.type) && v.init && !(v.init.some((it) => it.cval && it.cval.k === 'addr'));
     const zero = !v.init || v.init.every((it) => (it.bytes ? it.bytes.every((b) => b === 0) : it.cval && it.cval.k !== 'addr' && (it.cval.k === 'flt' ? Object.is(it.cval.v, 0) : it.cval.v === 0n)));
-    let a = v.align;
-    if (v.type.k === 'array' || isAgg(v.type)) { if (v.size >= 32 && ps === 8) a = Math.max(a, 32); else if (v.size >= 16 && ps === 8) a = Math.max(a, 16); }
-    if (isConst) { ro = CC.alignUp(ro, a); v.seg = 'rodata'; v.off = ro; ro += v.size; }
-    else if (zero) { bss = CC.alignUp(bss, a); v.seg = 'bss'; v.off = bss; bss += v.size; }
-    else { data = CC.alignUp(data, a); v.seg = 'data'; v.off = data; data += v.size; }
+    v.seg = isConst ? 'rodata' : zero ? 'bss' : 'data';
+    v.al = v.align;
+    if (ps === 8 && (v.type.k === 'array' || isAgg(v.type))) v.al = Math.max(v.al, v.size >= 32 ? 32 : v.size >= 16 ? 16 : v.size >= 8 ? 8 : 1);
   }
-  const prog = { M, T, tus, funcs, vars, gFuncs, gVars, mainRec, strEnt, usedLib, siteCount: 0,
+  const late = (v) => v.seg === 'bss' && !!(v.staticLocal || v.sym.static);
+  placed = placed.filter((v) => !late(v)).concat(placed.filter(late));
+  const put = (seg, off) => { for (const v of placed) if (v.seg === seg) { v.off = off = CC.alignUp(off, v.al); off += v.size; } return off; };
+  ro = put('rodata', ro);
+  const data = put('data', 0), bss = put('bss', 1); // « completed.0 » au début de .bss
+  const prog = { M, T, tus, funcs, vars, placed, gFuncs, gVars, mainRec, strEnt, usedLib, siteCount: 0,
     sizes: { text: textOff, rodata: ro, data: CC.alignUp(data, 16), bss } };
   return { errors: [], prog };
 }
