@@ -214,6 +214,7 @@ UI.procDoing = function (k, p) {
   const f = (t) => {
     if (t.state !== 'block') return 'calcule';
     const w = t.wait || {};
+    if (w.ready && w.ready()) return 'ce qu\'il attendait est arrivé : prêt à continuer';
     let s = w.desc || 'attend';
     if (w.deadline != null) s = s.replace(/ : dort$/, '') + ` : dort encore ${Math.max(0, Math.ceil((w.deadline - k.clock) / 1e6))} s`;
     return s;

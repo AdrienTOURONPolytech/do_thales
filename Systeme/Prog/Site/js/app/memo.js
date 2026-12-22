@@ -54,6 +54,10 @@ UI.tdPage = function (main) {
   page.appendChild(h('h1', 'Le TD, question par question'));
   page.appendChild(h('p.lead', 'Toutes les questions des deux parties du TD, dans l\'ordre du sujet, avec l\'exercice du site qui y répond. C\'est presque sûr que le contrôle porte sur tout le TD : l\'objectif est d\'avoir tout en vert, sans regarder les indices.'));
   page.appendChild(h('div.card', h('div.big', `${pr.ok} / ${pr.n}`), h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, 100 * pr.ok / Math.max(1, pr.n)) + '%' } })), h('p.muted', 'questions du TD réussies')));
+  if (C.chapters.some((c) => !UI.unlocked(c))) {
+    page.appendChild(h('div.card', h('p.muted', 'Les exercices avec un cadenas sont dans des chapitres pas encore ouverts : ils s\'ouvrent au fil du parcours. Tu veux aller directement au TD ?'),
+      h('button.btn', { onclick: () => { UI.Store.state.settings.allOpen = true; UI.Store.changed(); UI.route(); } }, UI.icon('unlock'), 'Ouvrir tous les chapitres')));
+  }
   for (const p of G.CONTENT_TD || []) {
     page.appendChild(h('h2', p.title));
     p.qs.forEach((q, i) => {

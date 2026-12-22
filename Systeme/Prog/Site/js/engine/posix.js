@@ -52,6 +52,13 @@ H['pthread.h'] = { macros: { PTHREAD_MUTEX_INITIALIZER: '{ { 0, 0, 0, 0, 0 } }',
   types: pthT.concat(['size_t', 'pid_t']), includes: ['time.h'] };
 H['mqueue.h'] = { macros: {}, types: ['mqd_t', 'size_t', 'ssize_t'], includes: ['sys/types.h', 'fcntl.h'] };
 H['sys/time.h'] = { macros: {}, types: ['time_t'] };
+// en-tête où trouver chaque nom du système : c'est l'explication à donner quand il manque un #include
+const WHERE = CC.SYS_HEADER = { names: {}, types: { sem_t: 'semaphore.h', mqd_t: 'mqueue.h', sigset_t: 'signal.h', siginfo_t: 'signal.h', sig_atomic_t: 'signal.h', sighandler_t: 'signal.h', clockid_t: 'time.h', useconds_t: 'unistd.h' },
+  tags: { sigaction: 'signal.h', mq_attr: 'mqueue.h', stat: 'sys/stat.h', timespec: 'time.h', timeval: 'sys/time.h' } };
+for (const t of sysT) if (!['size_t', 'time_t', 'clock_t', 'uint', 'ushort', 'ulong'].includes(t)) WHERE.types[t] = 'sys/types.h';
+for (const t of pthT) WHERE.types[t] = 'pthread.h';
+for (const h of ['signal.h', 'fcntl.h', 'sys/mman.h', 'semaphore.h', 'pthread.h', 'sys/stat.h', 'unistd.h', 'errno.h', 'time.h']) for (const m of Object.keys(H[h].macros)) if (!WHERE.names[m] && m !== 'NULL') WHERE.names[m] = h;
+for (const m of Object.keys(waits)) WHERE.names[m] = 'sys/wait.h';
 
 // types définis par ces en-têtes (tailles réelles sur x86-64)
 const INTS = CC.HEADER_INTS = { pid_t: 'int', uid_t: 'uint', gid_t: 'uint', mode_t: 'uint', off_t: 'long', ino_t: 'ulong', dev_t: 'ulong', nlink_t: 'ulong', useconds_t: 'uint', id_t: 'uint', key_t: 'int',
@@ -347,7 +354,7 @@ function mapSeg(rt, len, seg, name) {
   seg.base = rt.mmapTop; seg.end = seg.base + seg.size;
   rt.segs.push(seg);
   const end = seg.node ? Math.min(seg.end, seg.base + pages(seg.node.buf.length)) : seg.end;
-  const o = rt.addStatic({ id: ++rt.objId, kind: 'mmap', base: seg.base, size: seg.size, end, seg, st: LIVE, name, hidden: true, shared: seg.shared });
+  const o = rt.addStatic({ id: ++rt.objId, kind: 'mmap', base: seg.base, size: seg.size, end, seg, st: LIVE, name, len, hidden: true, shared: seg.shared });
   if (seg.node) seg.obj = o;
   return P(seg.base, o);
 }

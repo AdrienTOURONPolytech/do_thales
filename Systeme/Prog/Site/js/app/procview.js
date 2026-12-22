@@ -62,6 +62,24 @@ UI.record = function (prog, opts) {
   const tr = [], nm = namer(), last = new Map(), pipes = new Map();
   let K = null, outN = 0, log = [], cut = false, main = null;
   const text = [];
+  // mémoire partagée : relue à chaque étape, car un autre processus peut l'avoir changée
+  const kept = new Map();
+  const shared = () => {
+    const m = new Map();
+    for (const p of K.procs.values()) {
+      if (p.sys || !p.rt) continue;
+      for (const o of p.rt.statics) {
+        if (o.kind !== 'mmap' || !o.shared || o.st) continue;
+        const k = o.seg.key || o.seg, b = o.seg.u8.subarray(0, Math.min(o.len || o.size, 512));
+        if (m.has(k) && m.get(k).length >= b.length) continue;
+        let old = kept.get(k);
+        if (!old || old.length !== b.length || old.some((x, i) => x !== b[i])) kept.set(k, old = b.slice());
+        m.set(k, old);
+      }
+    }
+    return m;
+  };
+  const awake = (t) => t.state === 'run' || (t.state === 'block' && !!t.wait && !!t.wait.ready && t.wait.ready());
   const view = () => {
     const l = [];
     for (const p of K.procs.values()) {
@@ -69,10 +87,11 @@ UI.record = function (prog, opts) {
       const fds = [];
       for (const [n, f] of [...p.fds].sort((a, b) => a[0] - b[0])) { if (n > 2 || f.of.type === 'pipe') fds.push([n, fdName(f.of)]); if (f.of.type === 'pipe' && !pipes.has(f.of.pipe)) pipes.set(f.of.pipe, f.of.pipe.name || 'tube ' + f.of.pipe.id); }
       const x = last.get(p.pid) || {};
-      l.push({ pid: p.pid, ppid: p.ppid, name: nm.of(p.pid), comm: p.comm, state: p.state === 'Z' ? 'Z' : p.stopped ? 'T' : p.threads.some((t) => t.state === 'run') ? 'R' : 'S', doing: UI.procDoing(K, p), exit: p.exit, fds,
+      l.push({ pid: p.pid, ppid: p.ppid, name: nm.of(p.pid), comm: p.comm, state: p.state === 'Z' ? 'Z' : p.stopped ? 'T' : p.threads.some(awake) ? 'R' : 'S', doing: UI.procDoing(K, p), exit: p.exit, fds,
+        tids: p.threads.map((t) => [t.id, t.n, t.tid]),
         ths: p.rt ? p.threads.filter((t) => t.state !== 'end').map((t) => ({ n: t.n, line: t.frames && t.frames.length ? t.frames[t.frames.length - 1].line : 0, block: t.state === 'block', frames: (x.ths && x.ths.get(t.n)) || null })) : [], globals: x.globals || [] });
     }
-    return { procs: l, pipes: [...pipes].filter(([p]) => p.r || p.w || p.len).map(([p, n]) => ({ name: n, len: p.len, r: p.r, w: p.w, txt: CC.decodeUtf8(p.q.slice(p.h, p.h + 60)).replace(/\0/g, '\\0').replace(/\n/g, '\\n') })) };
+    return { procs: l, sh: shared(), pipes: [...pipes].filter(([p]) => p.r || p.w || p.len).map(([p, n]) => ({ name: n, len: p.len, r: p.r, w: p.w, txt: CC.decodeUtf8(p.q.slice(p.h, p.h + 60)).replace(/\0/g, '\\0').replace(/\n/g, '\\n') })) };
   };
   const push = (o) => { tr.push(Object.assign({ out: outN, log, t: K.clock }, view(), o)); log = []; };
   const r = CC.run(prog, Object.assign({ seed: 1, stdinClosed: true, maxSteps: 4e5, maxMs: 3000 }, opts, {
@@ -84,8 +103,11 @@ UI.record = function (prog, opts) {
     onTick: (p, th, site, F, kind) => {
       if (cut || p.sys || !p.rt) return;
       if (tr.length >= MAX) { cut = true; return; }
+      if (!nm.names.size) nm.root(p.pid); // la première instruction arrive avant spawned()
       let x = last.get(p.pid); if (!x || x.rt !== p.rt) last.set(p.pid, x = { ths: new Map(), rt: p.rt });
       x.ths.set(th.n, p.rt.snapFrames(p.rt.frames)); x.globals = p.rt.snapGlobals();
+      // un thread peut modifier les variables d'un autre : on les relit toutes
+      if (p.threads.length > 1) for (const t of p.threads) if (t !== th && t.state !== 'end' && t.frames) x.ths.set(t.n, p.rt.snapFrames(t.frames));
       push({ pid: p.pid, tid: th.n, line: site.loc.line, kind, fn: F.fn.name });
     }
   }));
@@ -176,6 +198,7 @@ class ProcView {
     const grid = h('div.mv-grid');
     if (this.src) grid.appendChild(h('div.mv-code', this.code(s)));
     const col = h('div.mv-mem');
+    this.sh = s.sh;
     for (const p of s.procs) col.appendChild(this.proc(p, s));
     if (!s.procs.length) col.appendChild(h('p.mv-dim', 'Plus aucun processus.'));
     for (const t of s.pipes) col.appendChild(h('div.pv-pipe', h('div.pv-pipe-t', t.name, h('span.mv-dim', ` ${t.w} écrivain${t.w > 1 ? 's' : ''} → ${t.r} lecteur${t.r > 1 ? 's' : ''}`)), h('div.pv-pipe-c' + (t.len ? '' : '.vide'), t.len ? `"${t.txt}${t.len > 60 ? '…' : ''}"  (${t.len} octet${t.len > 1 ? 's' : ''})` : 'vide')));
@@ -201,6 +224,7 @@ class ProcView {
       h('div.pv-ph', h('strong', p.name), h('span.mv-dim', ` PID ${p.pid}, père ${p.ppid}`), h('span.pv-st.st-' + p.state, STATE[p.state])));
     box.appendChild(h('div.pv-do', p.state === 'Z' ? (p.exit && p.exit.sig ? `tué par ${CC.SIGNAME[p.exit.sig]}` : `code de sortie ${p.exit ? p.exit.code : '?'}`) + ' : attend le wait() de son père' : p.doing + (p.comm !== 'main' && !p.ths.length ? ` (programme ${p.comm})` : '')));
     if (p.state === 'Z') return box;
+    this.cur = p;
     this.all = [];
     for (const t of p.ths) for (const f of t.frames || []) for (const v of f.vars) this.all.push(v);
     this.all.push(...p.globals);
@@ -214,7 +238,11 @@ class ProcView {
     return box;
   }
   row(v) {
-    const val = v.str != null ? JSON.stringify(v.str) : this.valStr(v, 0, v.type), [main, note] = val.split('\u0001');
+    const x = v.type && v.type.k === 'ptr' && v.to && v.to[0];
+    let val = x && x.key ? this.block(x, v.type.to) : v.str != null ? JSON.stringify(v.str) : this.valStr(v, 0, v.type);
+    if (x && x.kind) val = val.split('\u0001')[0] + '\u0001' + (x.kind === 'heap' ? `bloc de ${x.size} octets (malloc)` : `${x.name}, ${x.size} octets`);
+    else if (v.type && v.type.td === 'pthread_t') { const t = (this.cur.tids || []).find((y) => y[1] && y[0] === Number(val)); if (t) val += '\u0001identifiant du thread ' + t[1]; }
+    const [main, note] = val.split('\u0001');
     return h('div.mv-var.pv-var' + (val === '?' ? '.mv-uninit' : ''), h('span.mv-name', v.name || '?'), h('span.mv-val', main === '?' ? '? (pas initialisée)' : main, note ? h('span.mv-note', note) : ''));
   }
   get ps() { return 8; }
@@ -232,10 +260,48 @@ class ProcView {
         return o.kind === 'heap' ? `${base} + ${off}` : `&${base} + ${off} octets`;
       }
     }
-    return 'adresse inconnue';
+    return '0x' + a.toString(16);
+  }
+  // types du système : on montre ce qu'ils veulent dire, pas leurs octets
+  sysVal(o, off, t) {
+    const at = (i) => (o.init[off + i] ? new DataView(o.bytes.buffer, o.bytes.byteOffset).getInt32(off + i, true) : null);
+    const f = (n) => { const x = (t.fields || []).find((y) => y.name === n); return x ? this.valStr(o, off + x.offset, x.type).split('\u0001')[0] : '?'; };
+    if (off + t.size > o.bytes.length) return null;
+    switch (t.td || t.tag) {
+      case 'sem_t': return at(8) === 0x5e3a ? 'sémaphore à ' + at(0) : '? (sem_init pas encore fait)';
+      case 'pthread_mutex_t': { if (at(0) === null) return '? (pas initialisé)'; if (!at(0)) return 'mutex libre'; const w = (this.cur.tids || []).find((x) => x[2] === at(8)); return 'mutex pris' + (w ? (w[1] ? ' par le thread ' + w[1] : ' par le thread principal') : ''); }
+      case 'pthread_cond_t': return at(0) === null ? '? (pas initialisée)' : 'condition';
+      case 'sigset_t': {
+        if (at(0) === null) return '? (pas initialisé)';
+        const l = [];
+        for (let s = 1; s <= 31; s++) if (o.bytes[off + ((s - 1) >> 3)] >> ((s - 1) & 7) & 1) l.push(CC.SIGNAME[s]);
+        return l.length > 28 ? '{tous les signaux}' : l.length ? '{' + l.join(', ') + '}' : 'ensemble vide';
+      }
+      case 'sigaction': {
+        const fl = (t.fields || []).find((y) => y.name === 'sa_flags'), v = fl ? at(fl.offset) : null, F = [[1, 'SA_NOCLDSTOP'], [2, 'SA_NOCLDWAIT'], [4, 'SA_SIGINFO'], [0x10000000, 'SA_RESTART'], [0x40000000, 'SA_NODEFER'], [0x80000000, 'SA_RESETHAND']];
+        const h0 = at(0) === null ? '?' : at(0) === 0 && !at(4) ? 'SIG_DFL' : at(0) === 1 && !at(4) ? 'SIG_IGN' : o.to && o.to[off] && o.to[off].fn || '?';
+        return `{.${v !== null && v & 4 ? 'sa_sigaction' : 'sa_handler'} = ${h0}, .sa_mask = ${f('sa_mask')}, .sa_flags = ${v === null ? '?' : F.filter((x) => (v & x[0]) !== 0).map((x) => x[1]).join(' | ') || v}}`;
+      }
+      case 'stat': return `{.st_mode = ${at(24) === null ? '?' : '0' + (at(24) >>> 0).toString(8)}, .st_size = ${f('st_size')}, …}`;
+    }
+    return null;
+  }
+  // ce qu'il y a au bout d'un pointeur (mémoire partagée, malloc)
+  block(x, t) {
+    const sh = x.key && this.sh && this.sh.get(x.key);
+    if (sh) {
+      x = Object.assign({}, x, { bytes: sh.slice(x.off, x.off + x.n), str: null });
+      if (t && t.isChar) { const e = x.bytes.indexOf(0), c = x.bytes.slice(0, e < 0 ? 0 : e); if (e >= 0 && c.every((y) => y >= 32 || (y > 8 && y < 14))) return JSON.stringify(CC.decodeUtf8(c)); }
+    }
+    if (x.str != null) return JSON.stringify(x.str);
+    if (!t || !t.size || t.k === 'void') return `${x.size} octets`;
+    const n = Math.floor(x.n / t.size);
+    if (n < 1) return '?';
+    return this.valStr(x, 0, n === 1 ? t : { k: 'array', of: t, n, size: n * t.size });
   }
   valStr(o, off, t) {
     if (!t) return '?';
+    if (t.k === 'struct' || t.k === 'union') { const s = this.sysVal(o, off, t); if (s) return s; }
     if (t.k === 'array') {
       const n = t.n || 0;
       if (t.of.isChar) {
@@ -261,13 +327,18 @@ class ProcView {
       return '{' + parts.join(', ') + (n > 16 ? ', …' : '') + '}';
     }
     if (t.k === 'struct' || t.k === 'union') {
-      return '{' + (t.fields || []).map((f) => `.${f.name} = ${this.valStr(o, off + f.offset, f.type).split('\u0001')[0]}`).join(', ') + '}';
+      return '{' + (t.fields || []).filter((f) => !/^__/.test(f.name)).map((f) => `.${f.name} = ${this.valStr(o, off + f.offset, f.type).split('\u0001')[0]}`).join(', ') + '}';
     }
     const r = readVal(o.bytes, o.init, off, t, this.ps);
     if (r.uninit) return '?';
     const v = r.v;
     if (v === null || v === undefined) return '?';
-    if (t.k === 'ptr') return v === 0 ? 'NULL' : this.target(v);
+    if (t.k === 'ptr') {
+      const x = o.to && o.to[off];
+      if (v === 0) return 'NULL';
+      if (!x) return this.target(v);
+      return x.fn ? x.fn : x.list ? '{' + x.list.map((s) => (s === null ? 'NULL' : JSON.stringify(s))).join(', ') + '}' : x.kind ? this.block(x, t.to) : JSON.stringify(x.str);
+    }
     if (t.k === 'float') return fmtFloat(v, t);
     if (t.isChar) { const c = charRepr(v & 255); return c ? `${v} ${c}` : String(v); }
     return String(v);

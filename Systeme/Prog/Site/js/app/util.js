@@ -4,9 +4,13 @@
 const UI = G.UI = G.UI || {};
 
 /* h('div.classe#id', {attributs}, enfants…) : fabrique un élément. Les chaînes deviennent du texte (jamais du HTML). */
+// typographie française : espaces insécables devant : ; ? ! », après «, et entre un nombre et son unité
+UI.fr = (s) => s.replace(/« /g, '«\u00a0').replace(/ (»|[:;?!](?=\s|$|[)»*<]))/g, '\u00a0$1').replace(/(\d) (?=(?:h|s|ms|min|%|octets?|secondes?|minutes?)(?![\wÀ-ÿ]))/g, '$1\u00a0').replace(/(\u00a0h) (?=\d\d(?!\d))/g, '$1\u00a0');
+const FR_TAGS = new Set(['p', 'li', 'h1', 'h2', 'h3', 'summary', 'label', 'button']);
 UI.h = function (sel, attrs, ...kids) {
   const m = /^([a-z0-9-]+)?((?:[.#][\w-]+)*)$/i.exec(sel) || [];
   const el = document.createElement(m[1] || 'div');
+  const fr = FR_TAGS.has(m[1]);
   for (const part of (m[2] || '').match(/[.#][\w-]+/g) || []) {
     if (part[0] === '.') el.classList.add(part.slice(1)); else el.id = part.slice(1);
   }
@@ -24,7 +28,7 @@ UI.h = function (sel, attrs, ...kids) {
   const add = (k) => {
     if (k == null || k === false) return;
     if (Array.isArray(k)) { k.forEach(add); return; }
-    el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+    el.appendChild(k instanceof Node ? k : document.createTextNode(fr ? UI.fr(String(k)) : String(k)));
   };
   kids.forEach(add);
   return el;
@@ -118,13 +122,13 @@ UI.md = function (text) {
     // le contenu des `code` est mis de côté : ni gras ni italique dedans (« *** missing separator »)
     const codes = [];
     const keep = (c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; };
-    return UI.esc(s)
+    return UI.fr(UI.esc(s)
       // ``code contenant un ` `` (messages de l'éditeur de liens : `sqrt')
       .replace(/``\s?(.+?)\s?``/g, (m, c) => keep(c.replace(/`/g, '&#96;')))
       .replace(/`([^`]+)`/g, (m, c) => keep(c))
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
-      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<a href="#$2">$1</a>')
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '<a href="#$2">$1</a>'))
       .replace(/\u0000(\d+)\u0000/g, (m, k) => `<code>${codes[+k]}</code>`);
   };
   while (i < lines.length) {
@@ -144,8 +148,10 @@ UI.md = function (text) {
       const buf = [l.replace(/^>\s*\[!\w+\]\s*/, '')];
       i++;
       while (i < lines.length && /^>/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ''));
-      const label = { astuce: 'Astuce', attention: 'Attention', examen: 'À l’examen', retenir: 'À retenir', pourquoi: 'Pourquoi ?' }[kind] || kind;
-      html += `<div class="callout callout-${kind}"><div class="callout-t">${label}</div>${UI.md(buf.join('\n'))}</div>`;
+      // « > [!attention] Titre » suivi d'autres lignes : la première est le titre de l'encadré
+      const title = buf.length > 1 ? buf.shift().trim() : '';
+      const label = { astuce: 'Astuce', attention: 'Attention', examen: 'À l’examen', retenir: 'À retenir', pourquoi: title ? 'Pour comprendre' : 'Pourquoi ?' }[kind] || kind;
+      html += `<div class="callout callout-${kind}"><div class="callout-t">${label}${title ? `<span class="callout-s">${inline(title)}</span>` : ''}</div>${UI.md(buf.join('\n'))}</div>`;
       continue;
     }
     if (/^\s*\|/.test(l)) {
@@ -193,6 +199,7 @@ UI.icon = function (name) {
     back: 'M19 4v16M15 4 4 12l11 8z',
     stop: 'M6 6h12v12H6z',
     lock: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z',
+    unlock: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z',
     check: 'M4 12l5 5L20 6',
     dot: 'M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0',
     bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',

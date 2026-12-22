@@ -485,7 +485,13 @@ P.undeclared = function (t) {
   const hdr = KNOWN_IN_HEADER[name];
   if (hdr) {
     this.enote(L(t), `« ${name} » est défini dans <${hdr}> : as-tu oublié « #include <${hdr}> » ?`, `'${name}' is defined in header '<${hdr}>'; did you forget to '#include <${hdr}>'?`);
-    this.err(L(t), `« ${name} » n'est pas déclaré : il faut ajouter « #include <${hdr}> » en haut du fichier.`, `'${name}' undeclared ${this.fn ? '(first use in this function)' : 'here (not in a function)'}`);
+    this.err(L(t), `« ${name} » n'est pas déclaré : il faut ajouter « #include <${hdr}> » en haut du fichier${name === 'NULL' ? ' (ou <stdio.h>, <stdlib.h>, <unistd.h>…, qui définissent aussi NULL)' : ''}.`, `'${name}' undeclared ${this.fn ? '(first use in this function)' : 'here (not in a function)'}`);
+  }
+  // constante ou type du système (SIGINT, O_RDONLY, sem_t…) : gcc ne cite pas l'en-tête, on le donne en français
+  const W = CC.SYS_HEADER, sh = W && (W.names[name] || W.types[name]);
+  if (sh) {
+    if (this.fn) this.enote(L(t), '', 'each undeclared identifier is reported only once for each function it appears in');
+    this.err(L(t), `« ${name} » n'est pas déclaré : il manque « #include <${sh}> » en haut du fichier.`, `'${name}' undeclared ${this.fn ? '(first use in this function)' : 'here (not in a function)'}`);
   }
   const sug = this.fuzzySuggest(name, 'name');
   let fr = `La variable « ${name} » n'est pas déclarée`;

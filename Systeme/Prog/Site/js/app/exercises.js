@@ -38,7 +38,8 @@ class Workspace {
     const names = this.o.files && this.o.files.length > 1 ? this.o.files : null;
     const fileBar = names ? h('div.ws-files', names.map((n) => (this.ftabs[n] = h('button.ws-ftab' + (n === this.file ? '.on' : ''), { onclick: () => this.open(n), title: 'Ouvrir ' + n }, n)))) : h('span.ws-file', this.file);
     this.edHead = h('div.ws-edhead', fileBar, this.actions);
-    this.el = h('div.workspace', h('div.ws-editor', this.edHead, this.ed.el), h('div.ws-bottom', this.tabBar, this.panes));
+    this.bottom = h('div.ws-bottom', this.tabBar, this.panes);
+    this.el = h('div.workspace', h('div.ws-editor', this.edHead, this.ed.el), this.bottom);
     this.tab(this.terms[0].id);
     this.world.on((ev) => this.onWorld(ev));
     this.el.addEventListener('keydown', (e) => { if (this.cur === 'steps' && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) this.steps.key(e); });
@@ -72,6 +73,13 @@ class Workspace {
     if (id === 'procs') this.tree.render();
     if (id.startsWith('term')) this.shell.scroll();
   }
+  // le résultat est sous l'éditeur : on fait défiler la page juste ce qu'il faut pour le voir
+  reveal() {
+    const m = this.el.closest('.main') || document.scrollingElement, r = this.bottom.getBoundingClientRect(), v = m.getBoundingClientRect ? m.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    const top = Math.max(0, v.top), bot = Math.min(innerHeight, v.bottom);
+    if (r.bottom <= bot && r.top >= top) return;
+    m.scrollBy({ top: r.height > bot - top ? r.top - top - 6 : r.bottom - bot + 10, behavior: 'smooth' });
+  }
   // affiche un autre fichier dans l'éditeur
   open(name) {
     if (name === this.file) return;
@@ -99,6 +107,7 @@ class Workspace {
     this.tab(i >= 0 ? this.terms[i].id : 'term');
     this.shell.restart(typeof this.o.runCmd === 'function' ? this.o.runCmd(this.file) : this.o.runCmd || `gcc -Wall ${this.file} -o ${out} && ./${out}`);
     this.shell.input.focus({ preventScroll: true });
+    this.reveal();
   }
   onWorld(ev) {
     if (ev.type === 'tick') { if (this.cur === 'procs' && Date.now() - (this.treeT || 0) > 250) { this.treeT = Date.now(); this.tree.render(); } return; }
@@ -231,11 +240,19 @@ UI.smallSlip = smallSlip;
 /* ---------- rendu de chaque type ---------- */
 const R = UI.Ex = {};
 
+// le code qu'ouvre « Essayer dans le bac à sable » : un programme, ou plusieurs fichiers
+function wholeCode(code) {
+  const files = Object.entries(typeof code === 'string' ? { 'main.c': code } : code);
+  return files.map(([name, src]) => [files.length > 1 ? h('div.test-l', name) : null, UI.codeView(src.replace(/\s+$/, ''))]);
+}
+
 R.lesson = function (ex, done) {
   const el = h('div.ex-lesson');
   el.appendChild(h('div.md', { html: UI.md(ex.body || '') }));
   if (ex.annot) el.appendChild(annotated(ex.annot, ex.annotMode));
+  if (ex.tryCode && ex.showCode) el.appendChild(h('div.lesson-code', wholeCode(ex.tryCode)));
   if (ex.after) el.appendChild(h('div.md', { html: UI.md(ex.after) }));
+  if (ex.tryCode && !ex.showCode) el.appendChild(h('details.solution', h('summary', 'Voir le programme complet'), wholeCode(ex.tryCode)));
   el.appendChild(h('div.ex-foot',
     ex.tryCode && UI.openSandbox ? h('button.btn', { onclick: () => UI.openSandbox(ex.tryCode) }, UI.icon('code'), 'Essayer ce code dans le bac à sable') : '',
     h('button.btn.btn-primary', { onclick: () => { Store().record(ex.id, 1, ex.skills || [], { kind: 'lesson' }); done(true); } }, UI.icon('check'), 'J\'ai compris, on continue')));
@@ -674,6 +691,7 @@ R.code = function (ex, done, ctx) {
   const check = () => {
     unlock();
     ws.tab('tests');
+    setTimeout(() => ws.reveal(), 0);
     UI.clear(ws.testsEl);
     const g = gradeExercise(ex, myCode());
     const { b, res, pass, total, reqFails, warns, allOk } = g;

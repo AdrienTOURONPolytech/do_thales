@@ -869,6 +869,22 @@ class Runtime {
     }
     return null;
   }
+  // ce que montre un pointeur (visualiseur) : une fonction, une chaîne, un tableau de chaînes, un bloc (mmap ou malloc)
+  peek(a, t) {
+    if (!a) return null;
+    if (t && t.k === 'ptr' && t.to && t.to.isChar) {
+      const l = [];
+      for (let b = a, g; l.length < 12 && (g = this.segAt(b, this.ps)) && g.init[b - g.base]; b += this.ps) { const q = this.rawReadPtr(g, b); if (!q) { l.push(null); break; } const s = this.peekStr(q); if (s === null) break; l.push(s); }
+      return l.length ? { list: l } : null;
+    }
+    const s = t && t.isChar ? this.peekStr(a) : null, o = this.findObj(a);
+    if (o && o.kind === 'func') return { fn: o.name };
+    if (o && o.st === LIVE && (o.kind === 'mmap' || o.kind === 'heap')) {
+      const off = a - o.base, i = a - o.seg.base, m = Math.max(0, Math.min((o.len || o.size) - off, 512));
+      return { kind: o.kind, name: o.name, shared: !!o.shared, key: o.shared ? o.seg.key || o.seg : null, size: o.len || o.size, off, n: m, bytes: o.seg.u8.slice(i, i + m), init: o.seg.init.slice(i, i + m), str: s };
+    }
+    return s !== null ? { str: s } : null;
+  }
   snapObj(o) {
     const seg = o.seg;
     const i = o.base - seg.base;
@@ -886,6 +902,15 @@ class Runtime {
       }
       if (pv.length) r.ptrs = pv;
     }
+    // ce que montrent les pointeurs contenus dans cette variable (tableau et structure compris)
+    const to = {};
+    let any = false;
+    const walk = (t, off, d) => {
+      if (!t || off >= n) return;
+      if (t.k === 'ptr') { if (r.init[off]) { const x = this.peek(this.rawReadPtr(seg, o.base + off), t.to); if (x) { to[off] = x; any = true; } } } else if (t.k === 'array' && d < 3) { if (t.of.k === 'ptr' || t.of.k === 'struct') for (let j = 0; j < Math.min(t.n || 0, 16); j++) walk(t.of, off + j * t.of.size, d + 1); } else if ((t.k === 'struct' || t.k === 'union') && d < 3) for (const f of t.fields || []) walk(f.type, off + f.offset, d + 1);
+    };
+    walk(o.type, 0, 0);
+    if (any) r.to = to;
     // char * : la chaîne pointée, pour l'affichage
     if (o.type && o.type.k === 'ptr' && o.type.to && o.type.to.isChar && r.init[0]) { const s = this.peekStr(this.rawReadPtr(seg, o.base)); if (s !== null) r.str = s; }
     return r;

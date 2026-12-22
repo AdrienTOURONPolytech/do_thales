@@ -83,7 +83,13 @@ function renderStatus() {
   if (S.state.examDate) {
     const d = Math.ceil((new Date(S.state.examDate + 'T08:00:00') - Date.now()) / 86400000);
     if (d >= 0) st.appendChild(h('a.st-item', { href: '#reglages' }, UI.icon('exam'), d === 0 ? 'Examen aujourd\'hui' : `Examen dans ${d} jour${d > 1 ? 's' : ''}`));
-  } else st.appendChild(h('a.st-item.st-dim', { href: '#reglages' }, UI.icon('exam'), 'Date d\'examen ?'));
+  } else {
+    // date exacte inconnue : on affiche la période annoncée tant qu'elle n'est pas passée
+    const w = G.CONTENT_EXAM_PERIOD;
+    const d = w ? Math.ceil((new Date(w.from + 'T08:00:00') - Date.now()) / 86400000) : -1;
+    st.appendChild(h('a.st-item' + (w && d > 0 ? '' : '.st-dim'), { href: '#reglages', title: 'Indique la date exacte dans les réglages' }, UI.icon('exam'),
+      w && d > 0 ? h('span', 'Examen ', h('span.no-m', `${w.label} : dans ${d} jour${d > 1 ? 's' : ''}`), h('span.only-m', `dans ${d} j`), ' au plus tôt') : w && Date.now() < new Date(w.to + 'T20:00:00') ? `Examen ${w.label}` : 'Date d\'examen ?'));
+  }
   const sync = { local: 'Sauvegardé dans ce navigateur', sync: 'Synchronisation…', ok: 'Sauvegardé en ligne', err: 'Échec de la sauvegarde en ligne' }[S.syncStatus] || '';
   st.appendChild(h('span.st-item.st-dim', sync));
 }
@@ -177,14 +183,6 @@ function homePage() {
         h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100) + '%' } })),
         h('p.muted', 'Calculée sur tout le programme de l\'examen : réussite, nombre d\'exercices différents réussis, et oubli (une notion non revue depuis longtemps perd des points).')),
       h('div.card',
-        h('div.card-t', 'Comment ça marche'),
-        h('ul.plain',
-          h('li', 'Chaque chapitre suit le cours et les TD, et les solutions sont écrites comme dans le corrigé du prof.'),
-          h('li', 'Les chapitres s\'ouvrent au fur et à mesure (60 % du précédent).'),
-          h('li', 'Les explications sont très détaillées au début, puis de plus en plus courtes.'),
-          h('li', 'Le bouton « Exécuter » compile avec gcc et lance ton programme ; l\'onglet « Pas à pas » montre chaque processus instruction par instruction, l\'onglet « Processus » l\'arbre en direct.'),
-          h('li', 'Tu connais déjà un chapitre ? Son test de saut le valide en quelques minutes.'))),
-      h('div.card',
         h('div.card-t', 'Le TD, question par question'),
         h('div.big', `${UI.tdProgress().ok} / ${UI.tdProgress().n}`),
         h('p.muted', 'Toutes les questions du TD, avec l\'exercice qui y répond. C\'est presque sûr que le contrôle porte dessus.'),
@@ -196,7 +194,19 @@ function homePage() {
       h('div.card',
         h('div.card-t', 'Oral'),
         h('p.muted', '10 questions posées à voix haute, auxquelles tu réponds en parlant : Claude corrige, relance si besoin, puis fait le bilan.'),
-        h('a.btn', { href: '#oral' }, UI.icon('mic'), 'Passer un oral'))
+        h('a.btn', { href: '#oral' }, UI.icon('mic'), 'Passer un oral')),
+      h('div.card',
+        h('div.card-t', 'Aide-mémoire'),
+        h('p.muted', 'Les prototypes, les en-têtes et les valeurs de retour de toutes les fonctions du cours. Il est aussi à côté de chaque exercice.'),
+        h('a.btn', { href: '#memo' }, UI.icon('book'), 'Ouvrir l\'aide-mémoire')),
+      h('div.card.card-wide',
+        h('div.card-t', 'Comment ça marche'),
+        h('ul.plain',
+          h('li', 'Chaque chapitre suit le cours et les TD, et les solutions sont écrites comme dans le corrigé du prof.'),
+          h('li', 'Les chapitres s\'ouvrent au fur et à mesure (60 % du précédent).'),
+          h('li', 'Les explications sont très détaillées au début, puis de plus en plus courtes.'),
+          h('li', 'Le bouton « Exécuter » compile avec gcc et lance ton programme ; l\'onglet « Pas à pas » montre chaque processus instruction par instruction, l\'onglet « Processus » l\'arbre en direct.'),
+          h('li', 'Tu connais déjà un chapitre ? Son test de saut le valide en quelques minutes.')))
     )));
 }
 
@@ -366,7 +376,7 @@ function settingsPage() {
   const page = h('div.page');
   page.appendChild(h('h1', 'Réglages'));
   const date = h('input', { type: 'date', value: S.state.examDate || '' });
-  page.appendChild(h('div.card', h('div.card-t', 'Date de l\'examen'), h('p.muted', 'Pour afficher le compte à rebours et organiser les révisions.'),
+  page.appendChild(h('div.card', h('div.card-t', 'Date de l\'examen'), h('p.muted', 'Pour afficher le compte à rebours.' + (G.CONTENT_EXAM_PERIOD ? ` Pour l'instant, on sait seulement que l'examen a lieu ${G.CONTENT_EXAM_PERIOD.label}.` : '')),
     h('div.row', date, h('button.btn.btn-primary', { onclick: () => { S.state.examDate = date.value || null; S.changed(); renderStatus(); } }, 'Enregistrer'))));
   const allOpen = h('input', { type: 'checkbox', checked: !!S.state.settings.allOpen, onchange: (e) => { S.state.settings.allOpen = e.target.checked; S.changed(); } });
   page.appendChild(h('div.card', h('div.card-t', 'Chapitres'), h('label.row', allOpen, 'Ouvrir tous les chapitres sans attendre (si tu connais déjà le début)')));

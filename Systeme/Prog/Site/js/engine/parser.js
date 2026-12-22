@@ -344,7 +344,7 @@ class Parser {
   }
   structSpec(kind, kwTok) {
     let tag = null, tagTok = null;
-    if (this.isIdent()) { tagTok = this.next(); tag = tagTok.s; }
+    if (this.isIdent()) { tagTok = this.next(); tag = tagTok.s; this.lastTag = L(tagTok); }
     if (!this.is('{')) {
       if (!tag) this.err(L(this.tok), `Après « ${kind} » il faut un nom de structure ou une accolade « { ».`, `expected '{' ${tokDescGcc(this.tok)}`);
       const found = this.lookupTag(tag);
@@ -613,6 +613,8 @@ class Parser {
 
   unknownTypeName(t) {
     const name = t.s;
+    const sh = CC.SYS_HEADER && CC.SYS_HEADER.types[name];
+    if (sh) this.err(L(t), `Type inconnu « ${name} » : il manque « #include <${sh}> » en haut du fichier.`, `unknown type name '${name}'`);
     const hdr = HEADER_OF_TYPE[name];
     if (hdr) {
       this.enote(L(t), `« ${name} » est défini dans l'en-tête <${hdr}> : as-tu oublié « #include <${hdr}> » ?`, `'${name}' is defined in header '<${hdr}>'; did you forget to '#include <${hdr}>'?`);
@@ -813,9 +815,11 @@ class Parser {
     }
     if (sym.defined && !isExtern) this.checkComplete(sym, d.tok, true);
   }
+  // structure du système jamais définie : l'en-tête qui manque
+  tagHeader(t) { const h = t.tag && CC.SYS_HEADER && CC.SYS_HEADER.tags[t.tag]; return h ? `il manque « #include <${h}> » en haut du fichier.` : ''; }
   checkComplete(sym, tok, isGlobal) {
     const t = sym.type;
-    if (isAgg(t) && !t.complete) this.err(tok, `La variable « ${sym.name} » a le type ${CC.typeStr(t)}, qui n'est pas encore défini (taille inconnue). Définis la structure avant, ou utilise un pointeur.`, `storage size of '${sym.name}' isn't known`);
+    if (isAgg(t) && !t.complete) this.err(tok, `La variable « ${sym.name} » a le type ${CC.typeStr(t)}, qui n'est pas encore défini (taille inconnue)` + (this.tagHeader(t) ? ' : ' + this.tagHeader(t) : '. Définis la structure avant, ou utilise un pointeur.'), `storage size of '${sym.name}' isn't known`);
     if (isVoid(t)) this.err(tok, `La variable « ${sym.name} » est déclarée void : void n'est pas un type de variable (seulement de fonction ou de pointeur void *).`, `variable or field '${sym.name}' declared void`);
     if (t.k === 'array' && t.n == null && !t.vla && !(isGlobal && sym.tentative)) this.err(tok, `La taille du tableau « ${sym.name} » est manquante : écris-la entre crochets ou initialise le tableau.`, `array size missing in '${sym.name}'`);
     if (t.k === 'array' && t.n == null && !t.vla && isGlobal && !sym.init) {
@@ -982,7 +986,7 @@ class Parser {
       return max;
     }
     if (isAgg(ty)) {
-      if (!ty.complete) this.err(L(this.tok), `Impossible d'initialiser ${CC.typeStr(ty)} : la structure n'est pas définie.`, `variable '${this.initCtx.name}' has initializer but incomplete type`);
+      if (!ty.complete) this.err(this.lastTag || L(this.tok), `Impossible d'initialiser ${CC.typeStr(ty)} : ` + (this.tagHeader(ty) || 'la structure n\'est pas définie.'), `variable '${this.initCtx.name}' has initializer but incomplete type`);
       let fi = 0;
       const fields = ty.fields;
       let count = 0;
@@ -1134,7 +1138,7 @@ class Parser {
     }
     // « Int x = 3; » : type inconnu
     if (this.isIdent(t) && !this.lookup(t.s) && this.peek(1).k === 'id' && !CC.KEYWORDS.has(this.peek(1).s)) this.unknownTypeName(t);
-    if (this.isIdent(t) && !this.lookup(t.s) && this.isAt(1, '*') && this.peek(2).k === 'id' && (this.isAt(3, '=') || this.isAt(3, ';')) && /^[A-Z]/.test(t.s)) this.unknownTypeName(t);
+    if (this.isIdent(t) && !this.lookup(t.s) && this.isAt(1, '*') && this.peek(2).k === 'id' && (this.isAt(3, '=') || this.isAt(3, ';') || this.isAt(3, ',') || this.isAt(3, '['))) this.unknownTypeName(t);
     items.push(this.stmt());
   }
   stmt() {

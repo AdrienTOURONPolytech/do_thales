@@ -64,5 +64,7 @@ G.CONTENT_SKILLS = [
   { id: 'thr.mutex', ch: 'threads', name: 'Mutex', w: 2 },
   { id: 'thr.cond', ch: 'threads', name: 'Conditions, barrières, annulation', w: 1 }
 ];
+// période annoncée de l'examen (la date exacte se règle dans les réglages du site)
+G.CONTENT_EXAM_PERIOD = { from: '2027-01-04', to: '2027-01-21', label: 'entre le 4 et le 21 janvier' };
 G.CONTENT_FICHES = G.CONTENT_FICHES || {};
 })(typeof globalThis !== 'undefined' ? globalThis : this);

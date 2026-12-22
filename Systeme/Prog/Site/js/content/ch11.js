@@ -89,6 +89,7 @@ Dans le programme ci-dessous, le père et le fils ajoutent chacun 500 fois 1. On
 
 > [!attention] printf n'y est pour rien
 > Le \`wait(NULL)\` est bien là, et la mémoire est bien partagée. Le problème est uniquement que les deux écrivent **en même temps**.`,
+    showCode: true,
     tryCode: COMPTEUR(false)
   },
   {
