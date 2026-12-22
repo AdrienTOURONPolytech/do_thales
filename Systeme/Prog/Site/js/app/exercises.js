@@ -511,7 +511,15 @@ UI.crashText = function (r) {
           : i.why === 'null' || i.why === 'callnull' ? 'un pointeur vaut NULL' : i.why === 'ro' || i.why === 'text' ? 'écriture dans une zone en lecture seule' : 'adresse invalide (pointeur non initialisé, ou qui n\'est pas à nous)';
     l.push(`${who} plante${n ? ` à la ligne ${n}` : ''} : ${why}.`);
   }
-  return [...new Set(l)];
+  // erreurs de mémoire et de synchronisation repérées par le simulateur (gcc, lui, ne dirait rien)
+  for (const e of r.events || []) { const m = MEM[e.kind]; if (m && e.site && e.site.loc && e.site.loc.line) l.push(`Ligne ${e.site.loc.line} : ${m}.`); }
+  return [...new Set(l)].slice(0, 4);
+};
+const MEM = {
+  uninit: 'on lit une valeur qui n\'a jamais été initialisée', oob: 'on dépasse la fin d\'un tableau ou d\'une zone', uaf: 'on utilise une zone déjà libérée par free()',
+  dangling: 'on utilise une variable locale d\'une fonction déjà terminée', scope: 'on utilise une variable d\'un bloc déjà terminé',
+  semshared: 'ce sémaphore n\'est pas en mémoire partagée : après le fork, chaque processus a le sien', seminit: 'ce sémaphore est utilisé sans avoir été initialisé (sem_init)',
+  mutex: 'ce mutex est déverrouillé par un thread qui ne l\'a pas verrouillé'
 };
 /* correction d'un exercice de code : compile le code avec les fichiers fournis, lance les tests (avec plusieurs
    ordonnancements s'il y a des fork), vérifie les exigences (ex.must) et les avertissements (ex.noWarnings).

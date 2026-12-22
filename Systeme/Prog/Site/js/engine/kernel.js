@@ -607,7 +607,9 @@ class Kernel {
       for (let i = 0; i < this.waiting.length; i++) {
         const th = this.waiting[i], w = th.wait;
         if (th.proc.stopped) continue;
-        if ((w && w.deadline != null && w.deadline <= this.clock) || (w && w.ready && w.ready()) || (!th.gen && !(w && w.nosig) && this.deliverable(th)) || (th.gen && th.proc.pend.size)) { this.wake(th, this.sched === 'hasard' ? this.rnd() * 60 : 20); i--; }
+        // si l'appel système peut aboutir, il se termine avant que la routine d'un signal soit appelée (comme sous Linux)
+        const done = !!(w && w.ready && w.ready());
+        if ((w && w.deadline != null && w.deadline <= this.clock) || done || (!th.gen && !(w && w.nosig) && this.deliverable(th)) || (th.gen && th.proc.pend.size)) { th.finish = done && !th.gen; this.wake(th, this.sched === 'hasard' ? this.rnd() * 60 : 20); i--; }
       }
       // premier fil prêt
       let th = null, next = Infinity;
@@ -640,9 +642,10 @@ class Kernel {
     this.switchTo(rt, th);
     try {
       while (n > 0) {
-        if (this.deliverable(th)) { this.deliver(rt, th); if (!p.alive || p.stopped) return; continue; }
+        if (!th.finish && this.deliverable(th)) { this.deliver(rt, th); if (!p.alive || p.stopped) return; continue; }
         const s0 = rt.steps;
-        const r = rt.exec(n, 0);
+        const r = rt.exec(th.finish ? 1 : n, 0);
+        th.finish = false;
         const d = rt.steps - s0;
         n -= Math.max(1, d);
         this.cost(th, d);

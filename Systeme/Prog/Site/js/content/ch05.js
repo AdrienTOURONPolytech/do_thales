@@ -687,7 +687,7 @@ int main()
     return 0;
 }
 `,
-    solExpl: 'Le corrigé : « si on définit une routine pour un signal avant une duplication, le fils va hériter de cette gestion du signal ».'
+    solExpl: 'Le corrigé : « si on définit une routine pour un signal avant une duplication, le fils va hériter de cette gestion du signal ». Sur ta machine, le signal arrive souvent **avant** que le fils s\'endorme : le message s\'affiche, puis il dort quand même ses 100 secondes. C\'est normal (`Ctrl+C` pour l\'arrêter).'
   },
   {
     id: 'sig-bug-course', type: 'bug', title: 'Parfois ça marche, parfois non', skills: ['sig.action', 'fork.ret'],
