@@ -42,7 +42,6 @@ class Workspace {
     this.el = h('div.workspace', h('div.ws-editor', this.edHead, this.ed.el), this.bottom);
     this.tab(this.terms[0].id);
     this.world.on((ev) => this.onWorld(ev));
-    this.el.addEventListener('keydown', (e) => { if (this.cur === 'steps' && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) this.steps.key(e); });
     this.world.o_detached = () => !this.el.isConnected;
     // la machine reprend quand on revient sur la page
     this.el.addEventListener('pointerdown', () => { if (!this.world.timer && this.world.user().length) this.world.start(); });

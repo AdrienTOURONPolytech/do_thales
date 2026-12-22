@@ -150,6 +150,8 @@ class ProcView {
     this.o = o || {};
     this.el = h('div.memview.procview');
     this.idx = 0; this.sched = 'pere'; this.rec = null;
+    // ← et → (dans le curseur, le navigateur s'en charge déjà)
+    this.el.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && !/^(INPUT|SELECT)$/.test(e.target.tagName)) this.go(this.idx + d); });
     this.args = h('input.pv-args', { type: 'text', spellcheck: 'false', placeholder: 'arguments', 'aria-label': 'Arguments du programme' });
     this.render();
   }
@@ -170,31 +172,45 @@ class ProcView {
     this.render();
   }
   go(i) { if (!this.rec) return; this.idx = Math.max(0, Math.min(this.rec.tr.length - 1, i)); this.render(); }
-  key(e) { if (e.key === 'ArrowLeft') this.go(this.idx - 1); else if (e.key === 'ArrowRight') this.go(this.idx + 1); }
   // prochaine étape d'un processus donné (ou premier événement)
   jump(f) { const t = this.rec.tr; for (let i = this.idx + 1; i < t.length; i++) if (f(t[i])) { this.go(i); return; } this.go(t.length - 1); }
   head() {
     const sel = h('select.sel', { 'aria-label': 'Ordonnancement', onchange: (e) => { this.sched = e.target.value; if (this.last) this.play(this.last[0], this.last[1]); } }, [['pere', 'après un fork, le père continue d\'abord'], ['fils', 'après un fork, le fils passe d\'abord'], ['hasard', 'ordre au hasard']].map(([v, t]) => h('option', { value: v, selected: v === this.sched }, t)));
     return h('div.pv-head', this.o.get ? h('button.btn.btn-small', { onclick: () => this.start() }, UI.icon('play'), this.rec ? 'Relancer' : 'Lancer pas à pas') : '', this.o.get ? this.args : '', sel);
   }
-  render() {
-    UI.clear(this.el);
-    this.el.appendChild(this.head());
-    if (this.err) { this.el.appendChild(h('pre.code.plain', this.err)); return; }
-    if (!this.rec) { this.el.appendChild(h('p.mv-empty', 'Exécute ton programme instruction par instruction et vois ce que fait chaque processus : sa ligne, ses variables, ses descripteurs, le contenu des tubes.')); return; }
-    const { tr, text } = this.rec, n = tr.length, s = tr[this.idx];
-    this.el.appendChild(h('div.mv-bar',
+  // les boutons et le curseur restent en place d'une étape à l'autre : on peut faire glisser le curseur et enchaîner au clavier
+  bar(n) {
+    const range = h('input.mv-range', { type: 'range', min: 0, max: n - 1, value: this.idx, 'aria-label': 'Étape', oninput: (e) => this.go(Number(e.target.value)) }), step = h('span.mv-step');
+    this.pos = () => { range.value = this.idx; step.textContent = `étape ${this.idx + 1}/${n}${this.rec.cut ? '+' : ''}`; };
+    return h('div.mv-bar',
       h('button.btn.btn-icon', { title: 'Début', onclick: () => this.go(0) }, UI.icon('back')),
       h('button.btn.btn-icon', { title: 'Étape précédente (←)', onclick: () => this.go(this.idx - 1) }, UI.icon('prev')),
       h('button.btn.btn-icon', { title: 'Étape suivante (→)', onclick: () => this.go(this.idx + 1) }, UI.icon('next')),
       h('button.btn.btn-small', { title: 'Aller au prochain événement : fork, fin d\'un processus, signal…', onclick: () => this.jump((x) => x.log.length) }, 'événement suivant'),
-      h('input.mv-range', { type: 'range', min: 0, max: n - 1, value: this.idx, 'aria-label': 'Étape', oninput: (e) => this.go(Number(e.target.value)) }),
-      h('span.mv-step', `étape ${this.idx + 1}/${n}${this.rec.cut ? '+' : ''}`)));
+      range, step);
+  }
+  render() {
+    if (!this.rec || this.shown !== this.rec) this.frame();
+    if (this.rec) this.step();
+  }
+  frame() {
+    this.shown = this.rec;
+    UI.clear(this.el);
+    this.el.appendChild(this.head());
+    if (this.err) { this.el.appendChild(h('pre.code.plain', this.err)); return; }
+    if (!this.rec) { this.el.appendChild(h('p.mv-empty', 'Exécute ton programme instruction par instruction et vois ce que fait chaque processus : sa ligne, ses variables, ses descripteurs, le contenu des tubes.')); return; }
+    this.el.appendChild(this.bar(this.rec.tr.length));
+    this.el.appendChild(this.body = h('div'));
+  }
+  step() {
+    const { tr, text } = this.rec, s = tr[this.idx], el = this.body;
+    this.pos();
+    UI.clear(el);
     const cur = s.procs.find((p) => p.pid === s.pid);
     const where = s.kind === 'fin' ? (this.rec.cut ? 'Arrêté ici : l\'exécution est trop longue pour être montrée en entier.' : this.rec.r.deadlock ? 'Plus rien ne bouge : tous les processus attendent (interblocage).' : this.rec.r.why === 'ops' ? 'Arrêté par le simulateur : boucle infinie.' : 'Fin : tous les processus sont terminés.')
       : `${cur ? cur.name[0].toUpperCase() + cur.name.slice(1) : ''}${s.tid ? `, thread ${s.tid}` : ''} — ligne ${s.line}${s.fn && s.fn !== 'main' ? ` (dans ${s.fn})` : ''}`;
-    this.el.appendChild(h('div.mv-where', { 'aria-live': 'polite' }, h('span.pv-dot.' + this.color(s.pid)), where, s.t >= 1e5 ? h('span.mv-dim', `   après ${(s.t / 1e6).toFixed(1).replace('.', ',')} s`) : ''));
-    if (s.log.length) this.el.appendChild(h('ul.pv-log', s.log.slice(-6).map((x) => h('li', x))));
+    el.appendChild(h('div.mv-where', { 'aria-live': 'polite' }, h('span.pv-dot.' + this.color(s.pid)), where, s.t >= 1e5 ? h('span.mv-dim', `   après ${(s.t / 1e6).toFixed(1).replace('.', ',')} s`) : ''));
+    if (s.log.length) el.appendChild(h('ul.pv-log', s.log.slice(-6).map((x) => h('li', x))));
     const grid = h('div.mv-grid');
     if (this.src) grid.appendChild(h('div.mv-code', this.code(s)));
     const col = h('div.mv-mem');
@@ -203,10 +219,10 @@ class ProcView {
     if (!s.procs.length) col.appendChild(h('p.mv-dim', 'Plus aucun processus.'));
     for (const t of s.pipes) col.appendChild(h('div.pv-pipe', h('div.pv-pipe-t', t.name, h('span.mv-dim', ` ${t.w} écrivain${t.w > 1 ? 's' : ''} → ${t.r} lecteur${t.r > 1 ? 's' : ''}`)), h('div.pv-pipe-c' + (t.len ? '' : '.vide'), t.len ? `"${t.txt}${t.len > 60 ? '…' : ''}"  (${t.len} octet${t.len > 1 ? 's' : ''})` : 'vide')));
     grid.appendChild(col);
-    this.el.appendChild(grid);
-    this.el.appendChild(h('div.mv-title', 'Sortie à cet instant'));
-    this.el.appendChild(h('pre.mv-out', text.slice(0, s.out).map((x) => x[1]).join('') || ' '));
-    const l = this.el.querySelector('.pv-cur'); if (l && l.scrollIntoView) { const b = l.closest('.codeview'); if (b) b.scrollTop = Math.max(0, l.offsetTop - b.offsetTop - 120); }
+    el.appendChild(grid);
+    el.appendChild(h('div.mv-title', 'Sortie à cet instant'));
+    el.appendChild(h('pre.mv-out', text.slice(0, s.out).map((x) => x[1]).join('') || ' '));
+    const l = el.querySelector('.pv-cur'); if (l && l.scrollIntoView) { const b = l.closest('.codeview'); if (b) b.scrollTop = Math.max(0, l.offsetTop - b.offsetTop - 120); }
   }
   color(pid) { const i = [...this.rec.nm.names.keys()].indexOf(pid); return i < 0 ? 'pc-x' : 'pc-' + (i % 7); }
   // le code, avec une étiquette par processus en face de sa ligne
