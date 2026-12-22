@@ -76,9 +76,11 @@ class Workspace {
   // le résultat est sous l'éditeur : on fait défiler la page juste ce qu'il faut pour le voir
   reveal() {
     const m = this.el.closest('.main') || document.scrollingElement, r = this.bottom.getBoundingClientRect(), v = m.getBoundingClientRect ? m.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-    const top = Math.max(0, v.top), bot = Math.min(innerHeight, v.bottom);
+    const b = document.querySelector('.mp-bubble'), bub = b && !b.hidden ? b.getBoundingClientRect() : null;
+    // le bas du terminal reste au-dessus de la bulle « Aide-mémoire »
+    const top = Math.max(0, v.top), bot = Math.min(innerHeight, v.bottom, bub ? bub.top : Infinity);
     if (r.bottom <= bot && r.top >= top) return;
-    m.scrollBy({ top: r.height > bot - top ? r.top - top - 6 : r.bottom - bot + 10, behavior: 'smooth' });
+    m.scrollBy({ top: r.height > bot - top ? r.top - top - 6 : r.bottom - bot + 8, behavior: 'smooth' });
   }
   // affiche un autre fichier dans l'éditeur
   open(name) {
@@ -685,7 +687,6 @@ R.code = function (ex, done, ctx) {
   };
   renderHints();
   if (!(ctx && ctx.noHints)) left.appendChild(hintBox);
-  if (UI.memoBox) left.appendChild(UI.memoBox(ex.skills));
   el.appendChild(h('div.ex-split', left, ws.el));
   let lastFeedback = '';
   const check = () => {
@@ -778,7 +779,6 @@ R.shell = function (ex, done) {
     const rh = () => { UI.clear(hb); ex.hints.slice(0, shown).forEach((t, i) => hb.appendChild(h('div.hint.md', { html: UI.md(`**Indice ${i + 1}/${ex.hints.length} :** ` + t) }))); if (shown < ex.hints.length) hb.appendChild(h('button.btn', { onclick: () => { shown++; rh(); } }, UI.icon('bulb'), shown ? 'Indice suivant' : 'Un indice ?')); else if (ex.sol) hb.appendChild(h('details.solution', h('summary', 'Voir les commandes'), h('pre.code.plain', shSol(ex.sol)))); };
     rh(); left.appendChild(hb);
   }
-  if (ex.memo !== false && UI.memoBox && (ex.editFiles || ex.edit)) left.appendChild(UI.memoBox(ex.skills));
   if (ex.noRunButton) ws.runBtn.style.display = 'none';
   if (ex.noEditor) ws.el.classList.add('ws-noeditor');
   if (ex.editFiles) ws.actions.appendChild(h('button.btn.btn-icon', { title: 'Revenir aux fichiers de départ', onclick: () => { confirmBox(ws.el, 'Effacer tes modifications et revenir aux fichiers de départ ?', () => {

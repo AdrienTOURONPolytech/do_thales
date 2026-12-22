@@ -259,7 +259,7 @@ function sessionPage(main, e) {
   page.appendChild(bar);
   page.appendChild(h('div.callout.callout-examen', h('div.callout-t', 'Conditions d\'examen'),
     h('div.md', { html: UI.md(`Durée : **${fmtDur(total)}**${d.timed ? ' (la copie est ramassée automatiquement à la fin)' : ''}. Écris comme sur papier : pas de couleurs, pas de compilation, pas d'indices. Tes réponses sont enregistrées au fur et à mesure.\n\n${e.consignes || ''}`) })));
-  if (UI.memoBox) { page.appendChild(UI.memoBox(null, 'Aide-mémoire des fonctions (à n\'ouvrir que si tu bloques)')); page.appendChild(h('p.muted', 'On ne sait pas si les prototypes seront donnés à l\'examen. Le prof a dit : pas de par cœur, il faut savoir manipuler. Essaie d\'abord sans.')); }
+  if (UI.Memo) page.appendChild(h('p.muted', 'On ne sait pas si les prototypes seront donnés à l\'examen. Le prof a dit : pas de par cœur, il faut savoir manipuler. Essaie d\'abord sans ; si tu bloques : ', UI.Memo.chip()));
   if (!d.timed) page.querySelector('.callout').appendChild(h('p.muted', 'Mode entraînement : pas de limite de temps, mais essaie de rester dans les 1 h 30.'));
   for (const p of e.parts) {
     page.appendChild(h('h2.exam-part', p.title));

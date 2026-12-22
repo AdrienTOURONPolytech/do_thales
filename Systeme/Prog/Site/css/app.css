@@ -330,7 +330,7 @@ pre.mv-out { background: #0c0c0c; color: #ccc; padding: 6px 10px; border-radius:
   .status { grid-row: 3; grid-column: 1; }
   .no-m { display: none; }
   .only-m { display: inline; }
-  .page { padding: 16px 14px 40px; }
+  .page { padding: 16px 14px 66px; }
   h1 { font-size: 1.35rem; }
   .st-bar { width: 70px; }
   .test-cols { grid-template-columns: 1fr; }
@@ -531,12 +531,60 @@ button.g-c { cursor: pointer; touch-action: none; } button.g-c:hover { backgroun
 .td-q .md p { margin: 0 0 6px; }
 .td-l { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .td-ex { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; } .td-ex.locked { color: var(--fg3); } .td-ex .ic { width: 13px; height: 13px; }
-.memo { margin: 14px 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg2); } .memo > summary { cursor: pointer; padding: 8px 14px; color: var(--accent); }
-.memo-in { padding: 0 14px 10px; max-height: 60vh; overflow: auto; }
-.memo-t h3 { margin: 18px 0 6px; } .memo-in .memo-t h3 { margin-top: 10px; font-size: 1rem; }
+.memo-t h3 { margin: 18px 0 6px; }
 .memo-inc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; } .memo-inc code { font-size: 12px; }
 .memo-row { padding: 7px 0; border-top: 1px solid var(--line); }
 .memo-p { display: block; font-family: var(--mono); font-size: 13px; background: none; padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .memo-d { color: var(--fg2); font-size: 13.5px; margin-top: 2px; } .memo-d strong { color: var(--fg); }
 .memo-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .btn-small.on { background: var(--bg4); color: var(--white); border-color: var(--accent); }
+
+/* ---------- aide-mémoire à côté de l'exercice : bulle, colonne à droite ou fenêtre, volet du bas sur téléphone ---------- */
+.mp-bubble { position: fixed; right: 18px; bottom: 38px; z-index: 40; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 6px; border-radius: 19px; border: 1px solid #4a4a4f; background: var(--bg3); color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+.mp-bubble:hover { background: var(--bg4); color: var(--white); }
+.mp-bubble:focus-visible, .mp-chip:focus-visible, .mp-x:focus-visible, .mp-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mp-b-ic { width: 28px; height: 28px; border-radius: 50%; background: var(--accent2); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.mp-b-ic .ic { width: 16px; height: 16px; }
+.mp-bubble[hidden], .mp-panel[hidden], .mp-g[hidden], .memo-row[hidden] { display: none; }
+.mp-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12.5px; color: var(--white); background: #0b3352; border: 1px solid var(--accent2); border-radius: 12px; padding: 2px 10px 2px 7px; cursor: pointer; font-weight: 400; }
+.mp-chip:hover { background: #0e4470; }
+.mp-chip .ic { width: 14px; height: 14px; }
+p .mp-chip { vertical-align: middle; }
+/* touches du terminal à gauche : la bulle ne les recouvre jamais */
+.term-bar .tb-key { order: 1; }
+.term-bar .tb-what { order: 2; margin-left: 6px; }
+.mp-panel { position: fixed; top: 0; right: 0; bottom: 26px; z-index: 41; width: 400px; display: flex; flex-direction: column; background: var(--bg2); border-left: 1px solid var(--line); }
+.app.mp-on .main { margin-right: 400px; }
+.mp-panel.float { top: auto; right: 18px; bottom: 38px; width: 420px; max-width: calc(100vw - 24px); height: min(620px, calc(100vh - 60px)); border: 1px solid #4a4a4f; border-radius: 8px; box-shadow: 0 10px 32px rgba(0, 0, 0, .6); }
+.mp-panel.float.moved { right: auto; bottom: auto; }
+.mp-panel.dragging { opacity: .92; user-select: none; }
+.mp-head { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-bottom: 1px solid var(--line); user-select: none; }
+.mp-panel.float .mp-head { cursor: move; touch-action: none; }
+.mp-title { flex: 1; font-weight: 600; color: var(--white); font-size: 13.5px; }
+.mp-mode { font: inherit; font-size: 11.5px; color: var(--fg2); background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 2px 7px; cursor: pointer; }
+.mp-mode:hover { color: var(--white); background: var(--bg4); }
+.mp-x { width: 28px; height: 28px; border: 0; border-radius: 4px; background: transparent; color: var(--fg2); font-size: 20px; line-height: 1; cursor: pointer; }
+.mp-x:hover { background: var(--bg4); color: var(--white); }
+.mp-body { overflow-y: auto; padding: 8px 12px 14px; flex: 1; min-height: 0; }
+.mp-search { width: 100%; font: inherit; font-size: 13px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; }
+.mp-search:focus { outline: none; border-color: var(--accent); }
+.mp-g { border-bottom: 1px solid var(--line); }
+.mp-g > summary { cursor: pointer; padding: 8px 0; color: var(--white); font-size: 13.5px; font-weight: 600; }
+.mp-g .memo-p { font-size: 12.5px; }
+.mp-g .memo-d, .mp-g .md { font-size: 13px; }
+.mp-g .md-table { overflow-x: auto; }
+/* page resserrée par le panneau : l'énoncé passe au-dessus du code */
+@media (max-width: 1500px) {
+  .app.mp-on .ex-split { grid-template-columns: minmax(0, 1fr); }
+  .app.mp-on .ex-statement { position: static; max-height: none; }
+}
+/* téléphone : la bulle au-dessus de la barre des sections, le panneau en volet du bas (la page défile au-dessus) */
+@media (max-width: 800px) {
+  .mp-bubble { bottom: 88px; right: 12px; }
+  .mp-panel, .mp-panel.float { top: auto; left: 0; right: 0; bottom: 76px; width: auto; max-width: none; height: 50vh; border: 1px solid #4a4a4f; border-bottom: 0; border-radius: 10px 10px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .5); }
+  .app.mp-on .main { margin-right: 0; padding-bottom: 50vh; }
+  .mp-mode { display: none; }
+  .mp-search { font-size: 16px; }
+}
+@media (max-width: 520px) { .mp-bubble { padding: 0 5px; } .mp-b-l { display: none; } }
+@media print { .mp-bubble, .mp-panel { display: none !important; } }

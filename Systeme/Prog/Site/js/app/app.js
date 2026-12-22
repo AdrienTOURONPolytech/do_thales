@@ -69,6 +69,7 @@ function layout() {
   document.body.appendChild(app);
   els = { act, side, main, status, app };
   renderStatus();
+  UI.Memo.mount();
 }
 
 function renderStatus() {
@@ -137,6 +138,7 @@ function view(route) {
   for (const a of els.act.querySelectorAll('.act')) a.classList.toggle('on', a.dataset.view === route.view || (route.view === 'c' && a.dataset.view === 'parcours') || (route.view === 'accueil' && a.dataset.view === 'parcours') || (route.view === 'examen' && a.dataset.view === 'examens') || (route.view === 'memo' && a.dataset.view === 'fiches') || (route.view === 'saut' && a.dataset.view === 'parcours'));
   els.app.classList.toggle('no-side', !['parcours', 'c', 'accueil'].includes(route.view));
   renderSide(route.view === 'c' ? { ch: route.a, ex: route.b } : null);
+  UI.Memo.context(route);
   switch (route.view) {
     case 'c': if (route.b) exercisePage(route.a, route.b); else chapterPage(route.a); break;
     case 'td': UI.tdPage(main); break;
@@ -259,7 +261,7 @@ function exercisePage(chId, exId) {
   const wide = ['code', 'bug', 'shell', 'gantt'].includes(ex.type);
   const page = h('div.page' + (wide ? '.page-wide' : ''));
   page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), ` / ${idx + 1} sur ${ch.items.length}`));
-  page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type)));
+  page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type), ['code', 'bug', 'lines'].includes(ex.type) ? UI.Memo.chip() : ''));
   const holder = h('div');
   const render = () => {
     UI.clear(holder);
@@ -343,7 +345,6 @@ function sandboxPage() {
   const ws = two ? sandbox.two : sandbox.one;
   page.appendChild(ws.el);
   if (two) page.appendChild(h('p.muted', 'Clique sur un fichier puis sur « Exécuter » : alice.c se lance dans le terminal « Alice », bob.c dans le terminal « Bob ». Lance les deux pour qu\'ils communiquent.'));
-  page.appendChild(UI.memoBox());
   main.appendChild(page);
   ws.world.start();
 }
