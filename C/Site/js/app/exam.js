@@ -257,7 +257,7 @@ function sessionPage(main, e) {
     if (p.intro) page.appendChild(h('div.md', { html: UI.md(p.intro) }));
     for (const q of p.questions) {
       const box = h('div.exam-q', { id: 'q-' + q.id });
-      box.appendChild(h('div.exam-qh', h('span', `Exercice ${q.num}`), h('span.badge', `${fmtPts(q.pts)} pt${q.pts >= 2 ? 's' : ''}${q.bonus ? ' de bonus' : ''}`)));
+      box.appendChild(h('div.exam-qh', h('span', `Exercice ${q.num}`), h('span.badge', `${fmtPts(q.pts)} pt${q.pts >= 2 ? 's' : ''}${q.bonus ? ' de bonus' : ''}`), UI.Ascii && UI.Ascii.needs(q) ? UI.Ascii.chip() : null));
       box.appendChild(h('div.md', { html: UI.md(q.q) }));
       if (q.kind === 'code') {
         const ed = new UI.Editor({ value: d.answers[q.id] != null ? d.answers[q.id] : (q.starter || ''), paper: true, minLines: q.mode === 'program' ? 10 : 8, mode: 'c', onChange: (v) => { d.answers[q.id] = v; save(); upd(); } });

@@ -68,6 +68,7 @@ function layout() {
   document.body.appendChild(app);
   els = { act, side, main, status, app };
   renderStatus();
+  if (UI.Ascii) UI.Ascii.mount();
 }
 
 function renderStatus() {
@@ -128,6 +129,7 @@ function view(route) {
   for (const a of els.act.querySelectorAll('.act')) a.classList.toggle('on', a.dataset.view === route.view || (route.view === 'c' && a.dataset.view === 'parcours') || (route.view === 'accueil' && a.dataset.view === 'parcours') || (route.view === 'examen' && a.dataset.view === 'examens') || (route.view === 'saut' && a.dataset.view === 'parcours'));
   els.app.classList.toggle('no-side', !['parcours', 'c', 'accueil'].includes(route.view));
   renderSide(route.view === 'c' ? { ch: route.a, ex: route.b } : null);
+  if (UI.Ascii) UI.Ascii.context(route);
   switch (route.view) {
     case 'c': if (route.b) exercisePage(route.a, route.b); else chapterPage(route.a); break;
     case 'fiches': fichesPage(route.a); break;
@@ -239,7 +241,7 @@ function exercisePage(chId, exId) {
   const wide = ['code', 'bug', 'shell'].includes(ex.type);
   const page = h('div.page' + (wide ? '.page-wide' : ''));
   page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), ` / ${idx + 1} sur ${ch.items.length}`));
-  page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type)));
+  page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type), UI.Ascii && UI.Ascii.needs(ex) ? UI.Ascii.chip() : null));
   const holder = h('div');
   const render = () => {
     UI.clear(holder);
