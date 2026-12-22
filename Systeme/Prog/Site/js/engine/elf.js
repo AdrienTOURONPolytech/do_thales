@@ -8,8 +8,26 @@ const up = CC.alignUp;
 const isF = (t) => !!t && /^(float|double)$/.test(t.name || '');
 const small = (v) => Number(v) >= -128 && Number(v) <= 127;
 
+/* ---------- instructions jamais atteintes (après une boucle infinie, un return, un exit) : gcc les enlève, même sans optimisation ---------- */
+const always = (c) => !c || (c.op === 'num' && Number(c.v) !== 0);
+const hasBreak = (s) => !!s && (s.op === 'break' || (!/^(for|while|do|switch)$/.test(s.op) && [s.body, s.then, s.els].concat(s.items || []).some(hasBreak)));
+// range ces instructions dans dead ; renvoie vrai si on peut arriver juste après s
+const flow = (s, dead) => {
+  if (!s) return true;
+  switch (s.op) {
+    case 'block': { let ok = true; for (const x of s.items) { if (!ok && !/^(case|default|label)$/.test(x.op)) { dead.add(x); continue; } ok = flow(x, dead); } return ok; }
+    case 'return': dead.returns = true; return false;
+    case 'break': case 'continue': case 'goto': return false;
+    case 'expr': return !(s.e && s.e.op === 'call' && s.e.sym && /^(_?exit|_Exit|abort|pthread_exit)$/.test(s.e.sym.name));
+    case 'if': { const a = flow(s.then, dead), b = flow(s.els, dead); return a || b; }
+    case 'for': case 'while': case 'do': flow(s.body, dead); return !always(s.c) || hasBreak(s.body);
+    default: flow(s.body, dead); return true;
+  }
+};
+const deadCode = (f) => { const dead = new Set(); dead.end = flow(f.body, dead); return dead; };
+
 /* ---------- code machine (sans optimisation) ---------- */
-function codeSize(f, lay, prog) {
+function codeSize(f, lay, prog, dead) {
   const chk = lay.canary, ps = 8;
   const isLocal = (s) => s.kind !== 'global' && !s.staticLocal && !s.lib;
   const mem = (e) => (e.op === 'var' ? (isLocal(e.sym) ? 0 : 3) : 0);
@@ -62,7 +80,9 @@ function codeSize(f, lay, prog) {
   const cmp = (e) => { const w = e.l.type && e.l.type.size === 8 ? 1 : 0; return e.r.op === 'num' ? (e.l.op === 'var' ? (small(e.r.v) ? 4 : 7) + w + mem(e.l) : val(e.l) + (small(e.r.v) ? 3 : 5) + w) : val(e.l) + (leaf(e.r) ? 3 + w + mem(e.r) : val(e.r) + 4 + w); };
   const cond = (e) => (e.op === 'num' ? 0 : e.op === 'pcmp' || (e.op === 'bin' && /^(<|>|<=|>=|==|!=)$/.test(e.bop)) ? cmp(e) + 2 : e.op === 'land' || e.op === 'lor' ? cond(e.l) + cond(e.r) : e.op === 'not' ? cond(e.e) : val(e) + 4);
   const call = (e) => {
-    const name = CC.elfCall(e), lib = e.sym && prog.usedLib.has(e.sym.name) && !(e.sym.defined && !e.sym.lib);
+    const name = CC.elfCall(e);
+    if (!name) return 5;
+    const lib = e.sym && prog.usedLib.has(e.sym.name) && !(e.sym.defined && !e.sym.lib);
     if (lib && name === 'memcpy') return (e.args || []).slice(0, 2).reduce((n, a) => n + (a.op === 'conv' && a.e.op === 'addr' ? load(a.e.e) : val(a)), 0);
     const args = name === 'puts' || name === 'putchar' ? [e.args[0]] : e.args || [];
     let n = 5;
@@ -71,7 +91,7 @@ function codeSize(f, lay, prog) {
   };
   let calls = false;
   const stmt = (s) => {
-    if (!s) return 0;
+    if (!s || dead.has(s)) return 0;
     switch (s.op) {
       case 'block': return s.items.reduce((n, x) => n + stmt(x), 0);
       case 'decl': return (s.init || []).reduce((n, it) => n + (it.bytes ? up(it.bytes.length, 4) * 2 : it.expr ? store({ l: { op: 'var', sym: s.sym, type: it.type }, r: it.expr }) : 0), 0);
@@ -85,11 +105,12 @@ function codeSize(f, lay, prog) {
       default: return 2 + (s.e ? val(s.e) + 5 : 0) + (s.body ? stmt(s.body) : 0);
     }
   };
-  CC.walkCalls(f, () => { calls = true; });
+  CC.walkCalls(f, () => { calls = true; }, dead);
   let n = 10 + stmt(f.body);
   for (const s of lay.slots) if (s.param) n += s.size === 8 && !isF(s.type) ? 4 : isF(s.type) ? 5 : 3;
-  if (f.name === 'main' && !(f.body.items || []).some((x) => x.op === 'return')) n += 5;
+  if (f.name === 'main' && dead.end) n += 5;
   if (chk) n += 35;
+  if (!dead.end && !dead.returns) n -= chk ? 22 : 2; // on ne sort jamais de la fonction : pas de ret
   if ((calls || chk) && lay.frameSize) n += lay.frameSize < 128 ? 4 : 7;
   return Math.max(n, 11);
 }
@@ -103,9 +124,22 @@ CC.elfCall = (e) => {
     if (s && a.length === 1 && !s.includes(37)) { if (s.length === 2) return 'putchar'; if (s[s.length - 2] === 10) return 'puts'; }
     if (s && a.length === 2) { const t = CC.bytesStr ? CC.bytesStr(Array.from(s).slice(0, -1)) : ''; if (t === '%s\n') return 'puts'; if (t === '%c') return 'putchar'; }
   }
+  if (name === 'strlen' && str(a[0])) return null; // longueur d'un texte connu : gcc met directement le nombre
   return name;
 };
-CC.walkCalls = (f, fn) => { const go = (x, d) => { if (!x || typeof x !== 'object' || d > 60) return; if (Array.isArray(x)) { for (const y of x) go(y, d + 1); return; } if (!x.op) { if (x.expr) go(x.expr, d + 1); return; } if (x.op === 'call') fn(x); for (const k in x) if (!/^(type|sym|rawArgs|loc|tok|fullLoc|folded|fromConv|scope)$/.test(k)) go(x[k], d + 1); }; go(f.body, 0); };
+// appels de fonctions dans le corps de f. Chaque nœud n'est vu qu'une fois : certains renvoient vers l'expression ou la boucle qui les contient
+CC.walkCalls = (f, fn, dead) => {
+  const seen = new Set();
+  const go = (x) => {
+    if (!x || typeof x !== 'object' || seen.has(x) || dead.has(x)) return;
+    seen.add(x);
+    if (Array.isArray(x)) { for (const y of x) go(y); return; }
+    if (!x.op) { if (x.expr) go(x.expr); return; }
+    if (x.op === 'call') fn(x);
+    for (const k in x) if (!/^(type|sym|rawArgs|loc|tok|fullLoc|folded|fromConv|scope)$/.test(k)) go(x[k]);
+  };
+  go(f.body);
+};
 
 /* ---------- tailles ---------- */
 const layoutOf = (prog) => { const g = Object.create(CC.Gen.prototype); g.ps = prog.M.ptr; g.T = prog.T; g.prog = prog; return (r) => g.layout(r.f); };
@@ -115,15 +149,15 @@ CC.elfSizes = function (prog, o) {
   const cg = layoutOf(prog);
   for (const r of prog.funcs) {
     nf++;
-    const lay = cg(r);
-    code += codeSize(r.f, lay, prog);
-    if (lay.canary) libs.add('__stack_chk_fail');
+    const lay = cg(r), dead = deadCode(r.f);
+    code += codeSize(r.f, lay, prog, dead);
+    if (lay.canary && (dead.end || dead.returns)) libs.add('__stack_chk_fail');
     CC.walkCalls(r.f, (e) => {
       const s = e.sym; if (!s || !(prog.usedLib.has(s.name) && !(s.defined && !s.lib))) return;
       const n = CC.elfCall(e), c = e.args && e.args[2];
-      if (n === 'memcpy' && c && c.op === 'num' && Number(c.v) <= 32) return; // copie faite sur place
+      if (!n || (n === 'memcpy' && c && c.op === 'num' && Number(c.v) <= 32)) return; // calculé ou copié sur place
       libs.add(n === 'scanf' ? '__isoc99_scanf' : n);
-    });
+    }, dead);
   }
   // chaînes et constantes
   let ro = 4;
