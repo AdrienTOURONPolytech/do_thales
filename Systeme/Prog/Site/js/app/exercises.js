@@ -481,6 +481,8 @@ UI.runTest = function (ex, prog, t, sched) {
     maxSteps: t.maxSteps || 1.5e6, maxMs: 3000, files: t.files ? Object.entries(t.files).map(([name, data]) => ({ name, data })) : [] });
 };
 const usesFork = (code) => /\b(fork|pthread_create)\s*\(/.test(code);
+// une variable inutilisée n'empêche pas de valider l'exercice (le corrigé du prof en a)
+const serious = (d) => !/-Wunused-(variable|but-set-variable)/.test(d.gcc || '');
 const sortLines = (s) => s.split('\n').sort().join('\n');
 // propreté : ni zombie, ni orphelin, ni blocage (sauf demande contraire)
 UI.procIssues = function (ex, t, r) {
@@ -511,14 +513,15 @@ function gradeExercise(ex, code) {
   const tests = (ex.tests || []).map((t) => t.outSol ? Object.assign({}, t, { out: UI.solutionOutput(ex, t) }) : t);
   for (const t of tests) {
     const scheds = t.scheds || ex.scheds || (usesFork(code) ? ['pere', 'fils', 'hasard'] : ['pere']);
-    let r = null, ok = true, issues = [], got = '';
+    let r = null, ok = true, issues = [], got = '', remark = '';
     for (const sc of scheds) {
       r = UI.runTest(ex, b.prog, t, sc);
       got = r.stdout;
       issues = UI.procIssues(ex, t, r);
       const un = t.unordered !== undefined ? t.unordered : ex.unordered;
       const nm = (s) => (un ? sortLines(UI.normOut(s)) : UI.normOut(s));
-      if (t.out !== undefined && nm(got) !== nm(t.out)) ok = false;
+      // t.alt : [{out, note}] : sortie tolérée (celle du corrigé, par exemple), avec une remarque
+      if (t.out !== undefined && nm(got) !== nm(t.out)) { const a = (t.alt || []).find((x) => nm(got) === nm(x.out)); if (a) remark = a.note; else ok = false; }
       if (t.outRe && !new RegExp(t.outRe).test(got)) ok = false;
       if (t.code !== undefined && r.exitCode !== t.code) { ok = false; issues.push(`Code de retour obtenu : ${r.exitCode}, attendu : ${t.code}.`); }
       if (t.sig && !(r.signal && r.signal.sig === t.sig)) { ok = false; issues.push(`Le programme devait être tué par ${t.sig}.`); }
@@ -528,13 +531,13 @@ function gradeExercise(ex, code) {
       if (!ok) { r.schedName = sc; break; }
     }
     if (ok) pass++;
-    res.push({ t, r, ok, got, issues });
+    res.push({ t, r, ok, got, issues, remark: ok ? remark : '' });
   }
   // exigences sur le code (ex. utiliser une fonction) : [regexp, message] ; regexp précédée de « ! » : interdit
   const reqFails = [], bare = code.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
   for (const m of ex.must || []) { const no = m[0][0] === '!'; if (new RegExp(no ? m[0].slice(1) : m[0], 'm').test(bare) === no) reqFails.push(m[1]); }
   const total = tests.length;
-  const allOk = pass === total && !reqFails.length && !(ex.noWarnings && warns.length);
+  const allOk = pass === total && !reqFails.length && !(ex.noWarnings && warns.some(serious));
   return { b, res, pass, total, reqFails, warns, allOk };
 }
 /* exercice en plusieurs programmes (ex.multi : ['alice.c', 'bob.c']) : code = {fichier: texte}. Chaque programme a son terminal.
@@ -558,8 +561,8 @@ function gradeMulti(ex, codes) {
     let good = true;
     const bad = (m) => { good = false; if (m) issues.push(m); };
     if (r.internal) bad('Erreur interne du simulateur : ' + r.internal);
-    if (t.endless ? false : r.deadlock || (r.why === 'time' && t.until)) bad('Blocage : ' + (r.blocked.slice(0, 3).map((x) => `${x.comm || 'un processus'} (ligne ${x.waits[0] ? x.waits[0].line : '?'}) : ${x.waits[0] ? x.waits[0].desc : ''}`).join(' ; ') || 'un des programmes ne se termine pas') + '.');
-    else if (r.timeout) bad(r.outputLimit ? 'Un programme affiche sans s\'arrêter.' : 'Un programme ne se termine pas : boucle infinie ?');
+    if (!t.endless && (r.deadlock || (r.why === 'time' && t.until))) bad('Blocage : ' + (r.blocked.slice(0, 3).map((x) => `${x.comm || 'un processus'} (ligne ${x.waits[0] ? x.waits[0].line : '?'}) : ${x.waits[0] ? x.waits[0].desc : ''}`).join(' ; ') || 'un des programmes ne se termine pas') + '.');
+    else if (r.timeout && !t.endless) bad(r.outputLimit ? 'Un programme affiche sans s\'arrêter.' : 'Un programme ne se termine pas : boucle infinie ?');
     if (r.signal && !t.sig) bad(`${nm(main)} est tué par ${r.signal.sig}.`);
     const outs = { [main]: r.stdout };
     for (const q of r.peers) outs[q.name.slice(2) + '.c'] = q.stdout;
@@ -572,7 +575,7 @@ function gradeMulti(ex, codes) {
   const bare = ex.multi.map((f) => codes[f] || '').join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
   for (const m of ex.must || []) { const no = m[0][0] === '!'; if (new RegExp(no ? m[0].slice(1) : m[0], 'm').test(bare) === no) reqFails.push(m[1]); }
   const pass = res.filter((x) => x.ok).length, total = ex.tests.length;
-  return { b, res, pass, total, reqFails, warns, allOk: pass === total && !reqFails.length && !(ex.noWarnings && warns.length) };
+  return { b, res, pass, total, reqFails, warns, allOk: pass === total && !reqFails.length && !(ex.noWarnings && warns.some(serious)) };
 }
 const SCHED_FR = { pere: 'le père passe d\'abord après le fork', fils: 'le fils passe d\'abord après le fork', hasard: 'ordre d\'exécution au hasard' };
 UI.gradeExercise = gradeExercise;
@@ -652,17 +655,18 @@ R.code = function (ex, done, ctx) {
       return;
     }
     // tous les tests passent : l'exercice est validé ; les indices lus baissent seulement le score (la maîtrise)
-    const score = (total ? pass / total : 1) * (reqFails.length ? 0.7 : 1) * (ex.noWarnings && warns.length ? 0.8 : 1) * (shown ? Math.max(0.6, 1 - 0.1 * shown) : 1);
+    const score = (total ? pass / total : 1) * (reqFails.length ? 0.7 : 1) * (ex.noWarnings && warns.some(serious) ? 0.8 : 1) * (shown ? Math.max(0.6, 1 - 0.1 * shown) : 1);
     ws.testsEl.appendChild(h('div.fb-' + (allOk ? 'ok' : 'ko'), allOk ? `Bravo, tous les tests passent (${pass}/${total}) !` : `${pass} test${pass > 1 ? 's' : ''} sur ${total} réussi${pass > 1 ? 's' : ''}.`));
     if (warns.length) ws.testsEl.appendChild(h('div.fb-warn', `gcc affiche ${warns.length} avertissement${warns.length > 1 ? 's' : ''} : lis-le${warns.length > 1 ? 's' : ''} (terminal), un avertissement cache souvent un vrai bug.`));
     for (const m of reqFails) ws.testsEl.appendChild(h('div.fb-ko.md', { html: UI.md(m) }));
     res.forEach((x, i) => {
-      const row = h('details.test' + (x.ok ? '.ok' : '.ko'), !x.ok && !res.slice(0, i).some((y) => !y.ok) ? { open: true } : null,
+      const row = h('details.test' + (x.ok ? '.ok' : '.ko'), x.remark || (!x.ok && !res.slice(0, i).some((y) => !y.ok)) ? { open: true } : null,
         h('summary', h('span.test-dot'), `Test ${i + 1}${x.t.name ? ' — ' + x.t.name : ''}`, x.ok ? '' : ' : échec'));
       if (x.t.stdin) row.appendChild(h('div.test-l', 'Entrée tapée : ', h('code', x.t.stdin.replace(/\n/g, '⏎ '))));
       if (x.t.args && x.t.args.length) row.appendChild(h('div.test-l', 'Arguments : ', h('code', x.t.args.join(' '))));
       if (x.t.note) row.appendChild(h('div.test-l', x.t.note));
       for (const m of x.issues) row.appendChild(h('div.fb-ko', m));
+      if (x.remark) row.appendChild(h('div.fb-warn.md', { html: UI.md('**Accepté, mais…** ' + x.remark) }));
       if (!x.ok && x.r.schedName && usesFork(codeText())) row.appendChild(h('div.test-l', `Exécution testée : ${SCHED_FR[x.r.schedName]}.`));
       row.appendChild(h('div.test-cols', h('div', h('div.test-l', multi ? './' + (x.t.main || multi[0]).replace(/\.c$/, '') + ' affiche' : 'Sortie obtenue'), h('pre.code.plain', (x.got || '') + (x.r.shell ? '\n' + x.r.shell : '') + (x.r.timeout ? '\n[arrêté]' : '') || '(rien)')),
         x.t.out !== undefined ? h('div', h('div.test-l', 'Sortie attendue' + ((x.t.unordered !== undefined ? x.t.unordered : ex.unordered) ? ' (ordre des lignes libre)' : '')), h('pre.code.plain', x.t.out)) : x.t.want ? h('div', h('div.test-l', 'Attendu'), h('div.md', { html: UI.md(x.t.want) })) : ''));

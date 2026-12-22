@@ -217,7 +217,8 @@ class Kernel {
     this.init = this.procs.get(1);
     if (o.desktop !== false) { boot(1873, 1, 'gnome-terminal-', ['/usr/libexec/gnome-terminal-server']); this.term = this.procs.get(1873); } else this.term = this.init;
     for (const c of Object.keys(CC.CMDS || {})) this.vfs.put('/usr/bin/' + c, { exe: { cmd: c }, mode: 0o755, uid: 0, size: 35000 + c.length * 4096 });
-    for (const f of o.files || []) this.vfs.put(norm(HOME + '/tp', f.name), { data: Array.from(f.data instanceof Uint8Array ? f.data : CC.strBytes(f.data || '')), mode: f.ro ? 0o444 : f.mode || 0o644 });
+    // fichiers fournis (les dossiers intermédiaires sont créés)
+    for (const f of o.files || []) { const full = norm(HOME + '/tp', f.name), l = []; for (let d = dirname(full); !this.vfs.get(d); d = dirname(d)) l.unshift(d); for (const d of l) this.vfs.put(d, { type: 'dir', mode: 0o755 }); if (f.dir) { this.vfs.put(full, { type: 'dir', mode: 0o755 }); continue; } this.vfs.put(full, { data: Array.from(f.data instanceof Uint8Array ? f.data : CC.strBytes(f.data || '')), mode: f.ro ? 0o444 : f.mode || 0o644 }); }
   }
   time() { return this.epoch + Math.floor((this.clock || 0) / 1e6); }
   event(type, d) { const e = Object.assign({ type, t: this.clock }, d); if (this.events.length < 5000) this.events.push(e); if (this.onEvent) this.onEvent(e); return e; }
