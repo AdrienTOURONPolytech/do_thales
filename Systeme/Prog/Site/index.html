@@ -3,29 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Systèmes — Prog — Révisions</title>
-<link rel="stylesheet" href="../../../assets/style.css">
+<title>Révisions C</title>
+<meta name="claude:search" content="Site de révision du langage C : parcours guidé en treize chapitres, des types aux pointeurs, à malloc, aux structures et au Makefile, avec leçons, QCM et exercices de code. On écrit du C dans un éditeur sombre, un simulateur de gcc et valgrind l'exécute dans le navigateur et montre la mémoire pas à pas. Des examens blancs chronométrés sur papier, notés automatiquement, et une barre de maîtrise par compétence suivent la progression, comme un tutoriel interactif façon cours en ligne.">
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header>
-  <a class="back" href="../../../index.html">← Toutes les matières</a>
-  <h1>Systèmes — Prog</h1>
-  <p class="subtitle">Programmation système : processus, fichiers, signaux</p>
-  <nav><a href="#cours">Fiches de cours</a> <a href="#exercices">Exercices (TD/TP)</a> <a href="#annales">Annales</a></nav>
-</header>
-<main>
-  <section id="cours">
-    <h2>Fiches de cours</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>Systemes/Prog/Cours/</code>.</p>
-  </section>
-  <section id="exercices">
-    <h2>Exercices (TD/TP)</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>Systemes/Prog/TD-TP/</code>.</p>
-  </section>
-  <section id="annales">
-    <h2>Annales</h2>
-    <p class="empty">Bientôt disponible : déposez les documents dans <code>Systemes/Prog/Annales/</code>.</p>
-  </section>
-</main>
+<noscript>Ce site a besoin de JavaScript pour fonctionner.</noscript>
+<!-- moteur : simulateur de C (préprocesseur, analyse, exécution, bibliothèque standard) -->
+<script src="js/engine/core.js"></script>
+<script src="js/engine/lexer.js"></script>
+<script src="js/engine/headers.js"></script>
+<script src="js/engine/names.js"></script>
+<script src="js/engine/parser.js"></script>
+<script src="js/engine/expr.js"></script>
+<script src="js/engine/fmt.js"></script>
+<script src="js/engine/runtime.js"></script>
+<script src="js/engine/codegen.js"></script>
+<script src="js/engine/libc.js"></script>
+<script src="js/engine/cc.js"></script>
+<!-- contenu du cours -->
+<script src="js/content/plan.js"></script>
+<script src="js/content/ch01.js"></script>
+<script src="js/content/ch02.js"></script>
+<script src="js/content/ch03.js"></script>
+<script src="js/content/ch04.js"></script>
+<script src="js/content/ch05.js"></script>
+<script src="js/content/ch06.js"></script>
+<script src="js/content/ch07.js"></script>
+<script src="js/content/ch08.js"></script>
+<script src="js/content/ch09.js"></script>
+<script src="js/content/ch10.js"></script>
+<script src="js/content/ch11.js"></script>
+<script src="js/content/ch12.js"></script>
+<script src="js/content/ch13.js"></script>
+<script src="js/content/exams.js"></script>
+<script src="js/content/oral.js"></script>
+<!-- interface -->
+<script src="js/app/util.js"></script>
+<script src="js/app/editor.js"></script>
+<script src="js/app/valgrind.js"></script>
+<script src="js/app/shell.js"></script>
+<script src="js/app/make.js"></script>
+<script src="js/app/memview.js"></script>
+<script src="js/app/store.js"></script>
+<script src="js/app/exercises.js"></script>
+<script src="js/app/exam.js"></script>
+<script src="js/app/oral.js"></script>
+<script src="js/app/app.js"></script>
 </body>
 </html>
