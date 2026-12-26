@@ -77,6 +77,9 @@ p { margin: 0.5em 0 0.8em; }
 .bar-leg span::before { content: ""; display: inline-block; width: 18px; height: 8px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
 .bar-leg-fill::before { background: linear-gradient(90deg, #4ec9a0, #89d185); }
 .bar-leg-pot::before { background: repeating-linear-gradient(135deg, rgba(137, 209, 133, .55) 0 3px, rgba(137, 209, 133, .2) 3px 6px); }
+.rev-ex { font-size: 12.5px; color: var(--fg3); margin-top: 2px; }
+.callout.callout-revise { border-color: var(--ok); background: #1c2c27; }
+.callout-revise .callout-t { color: var(--ok); }
 .forget p { margin: 0.3em 0 0.6em; font-size: 14px; }
 .forget strong { color: var(--white); }
 .main .st-bar { background: var(--bg4); width: 100%; }

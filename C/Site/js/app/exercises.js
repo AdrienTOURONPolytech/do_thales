@@ -474,7 +474,16 @@ R.code = function (ex, done, ctx) {
   // ex.run : commande d'exécution (ex. « ./main kayak » ou « ./main < mots.txt »), après la compilation
   // ex.runCmd : commande complète (projet en plusieurs fichiers : « gcc main.c stats.c -o notes && ./notes »)
   const runCmd = ex.runCmd || (ex.run ? `gcc -Wall -Wextra ${file} -o ${file.replace(/\.c$/, '')} -lm && ${ex.run}` : undefined);
-  const ws = new Workspace({ file, code: saved != null ? saved : (ex.starter || ''), tests: true, extraFiles: ex.files, runCmd, onChange: (v) => Store().saveCode(ex.id, v), paper: ctx && ctx.paper });
+  // révision : on réécrit le programme depuis le code de départ, l'ancien code reste à portée d'un clic
+  const revise = !!(ctx && ctx.revise) && saved != null && saved !== (ex.starter || '');
+  const ws = new Workspace({ file, code: saved != null && !revise ? saved : (ex.starter || ''), tests: true, extraFiles: ex.files, runCmd, onChange: (v) => Store().saveCode(ex.id, v), paper: ctx && ctx.paper });
+  if (revise) {
+    const box = h('div.callout.callout-revise', h('div.callout-t', 'Révision'),
+      h('p', ex.type === 'bug' ? 'Tu as déjà corrigé ce programme : retrouve le bug sans regarder ta correction. C\'est ce qui ancre la notion pour l\'examen.'
+        : 'Tu as déjà réussi cet exercice : réécris le programme depuis le début, sans regarder ta solution. C\'est ce qui ancre la notion pour l\'examen.'));
+    box.appendChild(h('button.btn.btn-small', { onclick: () => { ws.code = saved; Store().saveCode(ex.id, saved); box.remove(); } }, 'Reprendre mon ancien code'));
+    left.prepend(box);
+  }
   if (ex.run || ex.runCmd) ws.runBtn.title = 'Compiler puis lancer : ' + (ex.runCmd || ex.run) + ' (Ctrl+Entrée)';
   // mode papier : pas de couleurs, et pas d'exécution ni de mémoire avant d'avoir rendu sa copie (comme à l'examen)
   const paper = !!(ctx && ctx.paper);

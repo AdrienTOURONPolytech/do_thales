@@ -286,11 +286,15 @@ function exercisePage(chId, exId) {
   page.appendChild(h('div.crumb', h('a', { href: '#c-' + ch.id }, `Chapitre ${ch.num} — ${ch.title}`), ` / ${idx + 1} sur ${ch.items.length}`));
   page.appendChild(h('div.ex-head', h('h1', ex.title), h('span.badge', TYPE_LABEL[ex.type] || ex.type), UI.Ascii && UI.Ascii.needs(ex) ? UI.Ascii.chip() : null));
   const holder = h('div');
+  // ouvert depuis la page Révisions : on repart du code de départ (au premier affichage seulement)
+  let revise = UI.reviseOnce === ex.id;
+  UI.reviseOnce = null;
   const render = () => {
     UI.clear(holder);
     const fn = UI.Ex[ex.type === 'bug' ? 'code' : ex.type];
     if (!fn) { holder.appendChild(h('p', 'Type d\'exercice inconnu.')); return; }
-    holder.appendChild(fn(ex, (ok, again) => { renderStatus(); if (again) render(); else goNext(); renderSide({ ch: ch.id, ex: ex.id }); }, { paper: paperFor(ex, ch) }));
+    holder.appendChild(fn(ex, (ok, again) => { renderStatus(); if (again) render(); else goNext(); renderSide({ ch: ch.id, ex: ex.id }); }, { paper: paperFor(ex, ch), revise }));
+    revise = false;
   };
   render();
   page.appendChild(holder);
@@ -321,6 +325,22 @@ function fichesPage(chId) {
   main.appendChild(page);
 }
 
+/* l'exercice à refaire pour réviser une notion : toujours dans la partie du parcours que tu as déjà faite
+   (jusqu'à l'exercice le plus loin que tu aies tenté). D'abord un exercice réussi que tu n'as pas refait depuis
+   longtemps, puis un exercice commencé, puis un exercice que tu as sauté ; les exercices de terminal en dernier. */
+function revisionPick(skId) {
+  const all = Content.all();
+  const pos = new Map(all.map((x, i) => [x.id, i]));
+  let furthest = -1;
+  for (const [id, e] of Object.entries(S.state.ex)) if (pos.has(id) && (e.tries || e.status)) furthest = Math.max(furthest, pos.get(id));
+  const ex = (x) => S.state.ex[x.id] || {};
+  const rank = (x) => (ex(x).status === 'done' ? 0 : ex(x).tries ? 2 : 4) + (x.type === 'shell' ? 1 : 0);
+  const cands = all.filter((x) => x.type !== 'lesson' && (x.skills || []).includes(skId) && pos.get(x.id) <= furthest && unlocked(x.ch));
+  cands.sort((a, b) => rank(a) - rank(b) || (ex(a).t || 0) - (ex(b).t || 0));
+  return cands[0] || null;
+}
+UI.revisionPick = revisionPick;
+
 function revisionsPage() {
   const main = els.main;
   const page = h('div.page');
@@ -330,11 +350,11 @@ function revisionsPage() {
   if (!due.length) page.appendChild(h('p.muted', 'Rien à réviser pour l\'instant. Continue le parcours : les révisions apparaîtront ici au bon moment.'));
   for (const sk of due) {
     const m = S.skill(sk.id);
-    const exs = Content.exercisesForSkill(sk.id).filter((x) => x.type !== 'lesson');
-    const pick = exs.slice().sort((a, b) => ((S.state.ex[a.id] || {}).t || 0) - ((S.state.ex[b.id] || {}).t || 0))[0];
+    const pick = revisionPick(sk.id);
     const gain = S.gain(sk.id);
-    page.appendChild(h('div.rev-item', h('div', h('strong', sk.name), h('div.muted', `retenu à ${UI.pct(m.retention)} — maîtrise ${UI.pct(m.mastery)}` + (gain >= 0.0005 ? ` — la réviser te rapporte ${UI.pts(gain)}` : ''))),
-      pick ? h('a.btn.btn-primary', { href: '#e-' + pick.id }, 'Réviser') : ''));
+    page.appendChild(h('div.rev-item', h('div', h('strong', sk.name), h('div.muted', `retenu à ${UI.pct(m.retention)} — maîtrise ${UI.pct(m.mastery)}` + (gain >= 0.0005 ? ` — la réviser te rapporte ${UI.pts(gain)}` : '')),
+      pick ? h('div.rev-ex', `Chapitre ${pick.ch.num} : ${pick.title}`) : null),
+      pick ? h('a.btn.btn-primary', { href: '#e-' + pick.id, onclick: () => { UI.reviseOnce = pick.id; } }, 'Réviser') : ''));
   }
   main.appendChild(page);
 }
