@@ -75,8 +75,14 @@ function renderStatus() {
   const g = S.global();
   const st = els.status;
   UI.clear(st);
-  const bar = h('div.st-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100).toFixed(1) + '%' } }));
-  st.appendChild(h('a.st-item.st-mastery', { href: '#progression', title: 'Ta maîtrise du C, sur tout le programme de l\'examen' }, h('span', 'Maîtrise du C'), bar, h('strong', UI.pct(g))));
+  const pot = S.potential();
+  const bar = UI.masteryBar(g, pot, '', 1);
+  st.appendChild(h('a.st-item.st-mastery', { href: '#progression', title: `Ta maîtrise du C, sur tout le programme de l'examen : ${UI.pct1(g)}.` + (pot > g + 0.0005 ? ` La partie hachurée de la barre, c'est ce que tu regagnerais en revoyant tes notions (${UI.pct1(pot)}).` : '') + ' Clique pour le détail.' }, h('span', 'Maîtrise du C'), bar, h('strong', UI.pct(g))));
+  const se = S.seance();
+  if (se && r1(se.left) - r1(se.arrived) >= 0.0009) {
+    st.appendChild(h('a.st-item', { href: '#progression', title: `Ta dernière séance s'est terminée ${UI.when(se.from)} à ${UI.pct1(se.left)}. Pendant ton absence, l'oubli a fait baisser ta maîtrise à ${UI.pct1(se.arrived)}. Clique pour comprendre pourquoi.` },
+      UI.icon('fade'), `${UI.pts(r1(se.arrived) - r1(se.left)).replace(' points', ' pts').replace(' point', ' pt')} d'oubli ${sinceShort(se.from)}`));
+  }
   const due = Content.skills.filter((s) => S.skill(s.id).due).length;
   if (due) st.appendChild(h('a.st-item', { href: '#revisions' }, UI.icon('review'), `${due} notion${due > 1 ? 's' : ''} à réviser`));
   st.appendChild(h('div.st-sp'));
@@ -86,6 +92,42 @@ function renderStatus() {
   } else st.appendChild(h('a.st-item.st-dim', { href: '#reglages' }, UI.icon('exam'), 'Date d\'examen ?'));
   const sync = { local: 'Sauvegardé dans ce navigateur', sync: 'Synchronisation…', ok: 'Sauvegardé en ligne', err: 'Échec de la sauvegarde en ligne' }[S.syncStatus] || '';
   st.appendChild(h('span.st-item.st-dim', sync));
+}
+
+/* valeur arrondie au dixième de point, comme elle est affichée : les écarts affichés tombent juste (38,2 − 35,8 = 2,4) */
+const r1 = (x) => Math.round(x * 1000) / 1000;
+
+/* « depuis hier », « depuis 9 h 05 », « en 4 jours » */
+function sinceShort(t) {
+  const d = new Date(t), now = new Date();
+  const day0 = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const n = Math.round((day0(now) - day0(d)) / 86400000);
+  if (n <= 0) return `depuis ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+  if (n === 1) return 'depuis hier';
+  if (n === 2) return 'depuis avant-hier';
+  return `en ${n} jours`;
+}
+
+/* l'oubli expliqué avec tes chiffres : ta dernière séance, ce que tu regagnerais en révisant (full : la version de la page Progression) */
+function forgetting(full) {
+  const g = S.global(), pot = S.potential();
+  const out = [];
+  const se = S.seance();
+  if (se && r1(se.left) - r1(se.arrived) >= 0.0009) {
+    const p = h('p', `Ta dernière séance s'est terminée ${UI.when(se.from)} à ${UI.pct1(se.left)}. Pendant ton absence, l'oubli t'a fait perdre `, h('strong', UI.pts(r1(se.arrived) - r1(se.left)).slice(1)), ` : ${UI.pct1(se.arrived)} à ton arrivée.`);
+    if (Math.abs(r1(se.now) - r1(se.arrived)) >= 0.0009) p.appendChild(document.createTextNode(` Depuis, avec tes exercices : ${UI.pts(r1(se.now) - r1(se.arrived))} (${UI.pct1(se.now)} maintenant).`));
+    out.push(p);
+  }
+  if (r1(pot) - r1(g) >= 0.0009) {
+    const due = Content.skills.filter((sk) => S.skill(sk.id).due).length;
+    out.push(h('p', `Si tu revoyais aujourd'hui toutes les notions travaillées, tu remonterais à `, h('strong', UI.pct1(pot)), ` (${UI.pts(r1(pot) - r1(g))}).`,
+      due ? [' Les plus effacées t\'attendent dans ', h('a', { href: '#revisions' }, `Révisions (${due} notion${due > 1 ? 's' : ''})`), '.'] : ''));
+  }
+  if (full && S.lastActivity()) {
+    const now = Date.now();
+    out.push(h('p', 'Sans réviser : ' + [3, 7, 14].map((n) => `${UI.pct1(S.global(now + n * 86400000))} dans ${n} jours`).join(', ') + '.'));
+  }
+  return out;
 }
 
 /* ---------- panneau latéral : plan du parcours ---------- */
@@ -171,8 +213,9 @@ function homePage() {
       h('div.card',
         h('div.card-t', 'Maîtrise du C'),
         h('div.big', UI.pct(g)),
-        h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100) + '%' } })),
-        h('p.muted', 'Calculée sur tout le programme de l\'examen : réussite, nombre d\'exercices différents réussis, et oubli (une notion non revue depuis longtemps perd des points).')),
+        UI.masteryBar(g, S.potential(), '.big-bar', 1),
+        h('div.forget', forgetting(false)),
+        h('p.muted', 'Calculée sur tout le programme de l\'examen : réussite, nombre d\'exercices différents réussis, et oubli (une notion non revue depuis un moment perd des points, ', h('a', { href: '#progression' }, 'voir pourquoi'), ').')),
       h('div.card',
         h('div.card-t', 'Comment ça marche'),
         h('ul.plain',
@@ -289,7 +332,8 @@ function revisionsPage() {
     const m = S.skill(sk.id);
     const exs = Content.exercisesForSkill(sk.id).filter((x) => x.type !== 'lesson');
     const pick = exs.slice().sort((a, b) => ((S.state.ex[a.id] || {}).t || 0) - ((S.state.ex[b.id] || {}).t || 0))[0];
-    page.appendChild(h('div.rev-item', h('div', h('strong', sk.name), h('div.muted', `retenu à ${UI.pct(m.retention)} — maîtrise ${UI.pct(m.mastery)}`)),
+    const gain = S.gain(sk.id);
+    page.appendChild(h('div.rev-item', h('div', h('strong', sk.name), h('div.muted', `retenu à ${UI.pct(m.retention)} — maîtrise ${UI.pct(m.mastery)}` + (gain >= 0.0005 ? ` — la réviser te rapporte ${UI.pts(gain)}` : ''))),
       pick ? h('a.btn.btn-primary', { href: '#e-' + pick.id }, 'Réviser') : ''));
   }
   main.appendChild(page);
@@ -320,8 +364,14 @@ function progressPage() {
   const page = h('div.page');
   const g = S.global();
   page.appendChild(h('h1', 'Progression'));
-  page.appendChild(h('div.card', h('div.card-t', 'Maîtrise globale du C'), h('div.big', UI.pct(g)), h('div.st-bar.big-bar', h('div.st-fill', { style: { width: Math.max(1, g * 100) + '%' } })),
-    h('p.muted', 'Pour chaque notion : maîtrise = réussite × couverture × (0,6 + 0,4 × mémorisation). La réussite favorise tes derniers essais ; la couverture compte les exercices différents réussis ; la mémorisation baisse avec le temps et remonte quand tu révises. La maîtrise globale est la moyenne des notions, pondérée par leur importance à l\'examen.')));
+  const pot = S.potential();
+  page.appendChild(h('div.card', h('div.card-t', 'Maîtrise globale du C'), h('div.big', UI.pct(g)), UI.masteryBar(g, pot, '.big-bar', 1),
+    r1(pot) - r1(g) >= 0.0009 ? h('div.bar-leg', h('span.bar-leg-fill', `maîtrise : ${UI.pct1(g)}`), h('span.bar-leg-pot', `à regagner en révisant : ${UI.pts(r1(pot) - r1(g))}`)) : null,
+    h('p.muted', 'Pour chaque notion : maîtrise = réussite × couverture × (0,6 + 0,4 × mémoire). La réussite favorise tes derniers essais ; la couverture compte les exercices différents réussis ; la mémoire baisse avec le temps et remonte quand tu révises. La maîtrise globale est la moyenne des notions, pondérée par leur importance à l\'examen.')));
+  page.appendChild(h('div.card', { id: 'oubli' }, h('div.card-t', 'L\'oubli : pourquoi ton pourcentage baisse quand tu ne travailles pas'),
+    h('div.forget', forgetting(true)),
+    h('p', 'Le pourcentage estime ce que tu sauras ', h('strong', 'le jour de l\'examen'), ', donc il tient compte de l\'oubli. Chaque notion a une ', h('strong', 'durée de mémorisation'), ' D (3 jours au départ). Sa mémoire vaut 2', h('sup', '−t/D'), ', où t est le nombre de jours depuis ta dernière réussite : elle est divisée par 2 tous les D jours.'),
+    h('p', 'L\'oubli ne peut enlever que 40 % d\'une notion : les 60 % restants sont acquis. Une révision réussie, faite après au moins la moitié de D, ', h('strong', 'double D'), ' (jusqu\'à 120 jours) ; une erreur le divise par 2. En révisant régulièrement, de façon espacée, ton pourcentage baisse donc de moins en moins vite d\'un jour à l\'autre.')));
   let lastCh = null;
   const tbl = h('div.skills');
   for (const sk of Content.skills) {
@@ -330,13 +380,15 @@ function progressPage() {
     const m = S.skill(sk.id);
     tbl.appendChild(h('div.sk-row',
       h('span.sk-name', sk.name, h('span.sk-w', ` ×${sk.w}`)),
-      h('div.st-bar', h('div.st-fill', { style: { width: Math.max(0, m.mastery * 100) + '%' } })),
+      UI.masteryBar(m.mastery, m.potential),
       h('span.sk-p', m.seen ? UI.pct(m.mastery) : '—'),
-      h('span.sk-detail.muted', m.seen ? `réussite ${UI.pct(m.accuracy)} · couverture ${UI.pct(m.coverage)} · mémoire ${UI.pct(m.retention)}` : 'pas encore travaillé')));
+      h('span.sk-detail.muted', m.seen ? `réussite ${UI.pct(m.accuracy)} · couverture ${UI.pct(m.coverage)} · mémoire ${UI.pct(m.retention)} (divisée par 2 tous les ${fmtDays(m.half)})` + (S.gain(sk.id) >= 0.0005 ? ` · en la révisant : ${UI.pts(S.gain(sk.id))} sur ta maîtrise globale` : '') : 'pas encore travaillé')));
   }
   page.appendChild(tbl);
   main.appendChild(page);
 }
+
+const fmtDays = (d) => `${String(Math.round(d * 10) / 10).replace('.', ',')} jour${d >= 2 ? 's' : ''}`;
 
 function settingsPage() {
   const main = els.main;

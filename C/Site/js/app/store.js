@@ -3,7 +3,9 @@
 'use strict';
 const UI = G.UI;
 const KEY = 'revisions-c-progression';
+const SEANCE_KEY = 'revisions-c-seance';
 const DAY = 86400000;
+const PAUSE = 3 * 3600000; // trois heures sans exercice : la prochaine visite est une nouvelle séance
 
 const Store = UI.Store = {
   state: null,
@@ -171,10 +173,10 @@ const Store = UI.Store = {
   },
 
   /* ---------- maîtrise ---------- */
-  // maîtrise d'une compétence = précision × couverture × (0,6 + 0,4 × rétention)
-  skill(id) {
+  // maîtrise d'une compétence = précision × couverture × (0,6 + 0,4 × rétention) ; at : instant du calcul (maintenant par défaut)
+  skill(id, at) {
     const k = this.state.skills[id];
-    if (!k || !k.hist.length) return { mastery: 0, accuracy: 0, coverage: 0, retention: 0, due: false, seen: false };
+    if (!k || !k.hist.length) return { mastery: 0, potential: 0, accuracy: 0, coverage: 0, retention: 0, due: false, seen: false };
     // les derniers essais comptent plus ; une réponse à l'oral pèse moitié moins qu'un exercice (w : 0,5)
     let num = 0, den = 0, w = 1;
     for (let i = k.hist.length - 1; i >= 0 && i >= k.hist.length - 10; i--) { const wi = w * (k.hist[i].w || 1); num += wi * k.hist[i].s; den += wi; w *= 0.75; }
@@ -182,16 +184,46 @@ const Store = UI.Store = {
     const avail = (UI.Content ? UI.Content.exercisesForSkill(id).length : 3) || 1;
     const target = Math.max(1, Math.min(3, avail));
     const coverage = Math.min(1, (k.okEx || []).length / target);
-    const days = k.last ? (Date.now() - k.last) / DAY : 99;
+    const days = k.last ? ((at || Date.now()) - k.last) / DAY : 99;
     const retention = Math.pow(2, -days / (k.half || 3));
     const mastery = accuracy * coverage * (0.6 + 0.4 * retention);
-    return { mastery, accuracy, coverage, retention, due: (k.okEx || []).length > 0 && retention < 0.55, seen: true, half: k.half, last: k.last };
+    // potential : la maîtrise si la notion venait d'être revue avec succès (plus d'oubli)
+    return { mastery, potential: accuracy * coverage, accuracy, coverage, retention, due: (k.okEx || []).length > 0 && retention < 0.55, seen: true, half: k.half || 3, last: k.last };
   },
-  global() {
+  global(at) { return this.average((id) => this.skill(id, at).mastery); },
+  /* la maîtrise si tu revoyais maintenant tout ce qui s'efface */
+  potential() { return this.average((id) => this.skill(id).potential); },
+  /* ce que rapporterait à la maîtrise globale la révision d'une notion */
+  gain(id) { const m = this.skill(id); return this.average((x) => (x === id ? m.potential - m.mastery : 0)); },
+  average(f) {
     const skills = UI.Content ? UI.Content.skills : [];
     let num = 0, den = 0;
-    for (const s of skills) { num += s.w * this.skill(s.id).mastery; den += s.w; }
+    for (const s of skills) { num += s.w * f(s.id); den += s.w; }
     return den ? num / den : 0;
+  },
+  /* instant de ton dernier exercice (ou réponse à l'oral) */
+  lastActivity() {
+    let t = 0;
+    for (const k of Object.values(this.state.skills)) for (const x of k.hist || []) if (x.t > t) t = x.t;
+    return t;
+  },
+  /* ---------- la séance en cours : où tu en étais en partant, et ce que l'oubli a pris pendant ton absence ----------
+     gardé dans ce navigateur seulement (jamais dans la sauvegarde en ligne : elle ne doit pas paraître plus récente) */
+  seance() {
+    const last = this.lastActivity();
+    if (!last) return null;
+    const now = Date.now();
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem(SEANCE_KEY) || 'null'); } catch (e) { v = null; }
+    if (now - last >= PAUSE && (!v || v.from !== last)) {
+      // tu reviens après une pause : valeur à ton départ, valeur à ton arrivée
+      v = { from: last, left: this.global(last + 1000), t: now, arrived: this.global(now) };
+      try { localStorage.setItem(SEANCE_KEY, JSON.stringify(v)); } catch (e) { /* ignoré */ }
+    }
+    if (!v || !(v.from < v.t) || now - v.t > 16 * 3600000) return null;
+    // la séance notée doit suivre ton dernier exercice d'avant (sinon tu as travaillé ailleurs entre-temps)
+    for (const k of Object.values(this.state.skills)) for (const x of k.hist || []) if (x.t > v.from && x.t < v.t) return null;
+    return { from: v.from, left: v.left, t: v.t, arrived: v.arrived, now: this.global(now) };
   },
   chapterProgress(ch) {
     const list = ch.items.filter((x) => x.type !== 'lesson' || x.counts);

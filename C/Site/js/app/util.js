@@ -204,7 +204,8 @@ UI.icon = function (name) {
     menu: 'M4 6h16M4 12h16M4 18h16',
     mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8',
     speaker: 'M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',
-    x: 'M6 6l12 12M18 6 6 18'
+    x: 'M6 6l12 12M18 6 6 18',
+    fade: 'M3 6l6 6 4-4 8 8M21 10v6h-6'
   };
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -230,5 +231,28 @@ UI.normOut = (s) => String(s).replace(/\r/g, '').split('\n').map((l) => l.replac
 
 UI.fmtDate = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 UI.pct = (x) => Math.round(x * 100) + ' %';
+/* avec une décimale : 35,8 % */
+UI.pct1 = (x) => (x * 100).toFixed(1).replace('.', ',') + ' %';
+/* écart en points de pourcentage, signé : « −2,4 points », « +0,8 point » */
+UI.pts = (x) => {
+  const v = Math.round(x * 1000) / 10;
+  return (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1).replace('.', ',') + (Math.abs(v) < 2 ? ' point' : ' points');
+};
+/* « aujourd'hui à 9 h 05 », « hier à 16 h 38 », « avant-hier à … », « il y a 4 jours » */
+UI.when = (t) => {
+  const d = new Date(t), now = new Date();
+  const day0 = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const n = Math.round((day0(now) - day0(d)) / 86400000);
+  const hm = `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+  if (n <= 0) return `aujourd'hui à ${hm}`;
+  if (n === 1) return `hier à ${hm}`;
+  if (n === 2) return `avant-hier à ${hm}`;
+  return `il y a ${n} jours`;
+};
+/* barre de maîtrise : la partie pleine est la maîtrise, la partie claire ce que l'on regagne en révisant
+   (cls : classes en plus, ex. '.big-bar' ; min : largeur minimale en %, pour qu'une barre vide se voie) */
+UI.masteryBar = (m, pot, cls, min) => UI.h('div.st-bar' + (cls || ''),
+  pot > m + 0.0005 ? UI.h('div.st-pot', { style: { width: Math.min(100, pot * 100).toFixed(2) + '%' } }) : null,
+  UI.h('div.st-fill', { style: { width: Math.max(min || 0, m * 100).toFixed(2) + '%' } }));
 
 })(typeof globalThis !== 'undefined' ? globalThis : this);

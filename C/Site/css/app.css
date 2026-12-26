@@ -69,8 +69,16 @@ p { margin: 0.5em 0 0.8em; }
 .st-item .ic { width: 14px; height: 14px; }
 .st-dim { opacity: 0.8; }
 .st-sp { flex: 1; }
-.st-bar { height: 8px; background: rgba(0,0,0,0.25); border-radius: 4px; overflow: hidden; width: 140px; }
-.st-fill { height: 100%; background: linear-gradient(90deg, #4ec9a0, #89d185); border-radius: 4px; transition: width 0.4s; }
+.st-bar { position: relative; height: 8px; background: rgba(0,0,0,0.25); border-radius: 4px; overflow: hidden; width: 140px; }
+.st-fill { position: relative; height: 100%; background: linear-gradient(90deg, #4ec9a0, #89d185); border-radius: 4px; transition: width 0.4s; }
+/* ce que l'on regagne en révisant : hachuré derrière la partie pleine */
+.st-pot { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: repeating-linear-gradient(135deg, rgba(137, 209, 133, .55) 0 3px, rgba(137, 209, 133, .2) 3px 6px); }
+.bar-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--fg2); margin: -4px 0 8px; }
+.bar-leg span::before { content: ""; display: inline-block; width: 18px; height: 8px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+.bar-leg-fill::before { background: linear-gradient(90deg, #4ec9a0, #89d185); }
+.bar-leg-pot::before { background: repeating-linear-gradient(135deg, rgba(137, 209, 133, .55) 0 3px, rgba(137, 209, 133, .2) 3px 6px); }
+.forget p { margin: 0.3em 0 0.6em; font-size: 14px; }
+.forget strong { color: var(--white); }
 .main .st-bar { background: var(--bg4); width: 100%; }
 .big-bar { height: 12px; margin: 6px 0 10px; }
 .big { font-size: 2.2rem; font-weight: 600; color: var(--white); line-height: 1.1; }
