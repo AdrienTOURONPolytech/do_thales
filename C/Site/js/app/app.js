@@ -40,7 +40,7 @@ function paperFor(ex, ch) {
   if (mode === 'always' || ex.paper) return true;
   if (ch && ch.num >= 9) return true;
   const sk = ex.skills || [];
-  return sk.length > 0 && sk.every((id) => S.skill(id).mastery >= 0.5);
+  return sk.length > 0 && sk.every((id) => { const m = S.skill(id); return (m.real || m).mastery >= 0.5; });
 }
 UI.paperFor = paperFor;
 
@@ -325,6 +325,18 @@ function fichesPage(chId) {
   main.appendChild(page);
 }
 
+/* « Je maîtrise déjà les chapitres 1 à N » : leurs notions sortent des révisions et comptent comme acquises */
+function acquiredSelect() {
+  const cur = +(S.state.settings.acquired || 0);
+  const opts = [h('option', { value: '0', selected: !cur }, 'Aucun : tout compte normalement')];
+  for (const c of Content.chapters) if (c.items.length) opts.push(h('option', { value: String(c.num), selected: cur === c.num }, c.num === 1 ? 'Le chapitre 1' : `Les chapitres 1 à ${c.num}`));
+  return h('select.sel', { 'aria-label': 'Chapitres que je maîtrise déjà', onchange: (e) => { S.setAcquired(+e.target.value || 0); renderStatus(); route(); } }, opts);
+}
+function acquiredText() {
+  const n = +(S.state.settings.acquired || 0);
+  return n ? (n === 1 ? 'le chapitre 1' : `les chapitres 1 à ${n}`) : '';
+}
+
 /* l'exercice à refaire pour réviser une notion : toujours dans la partie du parcours que tu as déjà faite
    (jusqu'à l'exercice le plus loin que tu aies tenté). D'abord un exercice réussi que tu n'as pas refait depuis
    longtemps, puis un exercice commencé, puis un exercice que tu as sauté ; les exercices de terminal en dernier. */
@@ -346,6 +358,9 @@ function revisionsPage() {
   const page = h('div.page');
   page.appendChild(h('h1', 'Révisions'));
   page.appendChild(h('p.lead', 'Les notions que tu as réussies mais pas revues depuis un moment : refaire un exercice maintenant les ancre pour l\'examen (répétition espacée).'));
+  page.appendChild(h('div.card.acq-card', h('div.card-t', 'Chapitres que tu maîtrises déjà'),
+    h('p.muted', 'Leurs notions ne passent plus en révision, ne s\'oublient plus et comptent comme acquises (100 %) dans ta maîtrise. Tu peux revenir en arrière quand tu veux.'),
+    acquiredSelect()));
   const due = Content.skills.filter((s) => S.skill(s.id).due);
   if (!due.length) page.appendChild(h('p.muted', 'Rien à réviser pour l\'instant. Continue le parcours : les révisions apparaîtront ici au bon moment.'));
   for (const sk of due) {
@@ -402,7 +417,7 @@ function progressPage() {
       h('span.sk-name', sk.name, h('span.sk-w', ` ×${sk.w}`)),
       UI.masteryBar(m.mastery, m.potential),
       h('span.sk-p', m.seen ? UI.pct(m.mastery) : '—'),
-      h('span.sk-detail.muted', m.seen ? `réussite ${UI.pct(m.accuracy)} · couverture ${UI.pct(m.coverage)} · mémoire ${UI.pct(m.retention)} (divisée par 2 tous les ${fmtDays(m.half)})` + (S.gain(sk.id) >= 0.0005 ? ` · en la révisant : ${UI.pts(S.gain(sk.id))} sur ta maîtrise globale` : '') : 'pas encore travaillé')));
+      h('span.sk-detail.muted', m.acquired ? `acquise : tu as indiqué maîtriser ${acquiredText()} (modifiable dans Réglages ou Révisions)` : m.seen ? `réussite ${UI.pct(m.accuracy)} · couverture ${UI.pct(m.coverage)} · mémoire ${UI.pct(m.retention)} (divisée par 2 tous les ${fmtDays(m.half)})` + (S.gain(sk.id) >= 0.0005 ? ` · en la révisant : ${UI.pts(S.gain(sk.id))} sur ta maîtrise globale` : '') : 'pas encore travaillé')));
   }
   page.appendChild(tbl);
   main.appendChild(page);
@@ -419,6 +434,9 @@ function settingsPage() {
     h('div.row', date, h('button.btn.btn-primary', { onclick: () => { S.state.examDate = date.value || null; S.changed(); renderStatus(); } }, 'Enregistrer'))));
   const allOpen = h('input', { type: 'checkbox', checked: !!S.state.settings.allOpen, onchange: (e) => { S.state.settings.allOpen = e.target.checked; S.changed(); } });
   page.appendChild(h('div.card', h('div.card-t', 'Chapitres'), h('label.row', allOpen, 'Ouvrir tous les chapitres sans attendre (si tu connais déjà le début)')));
+  page.appendChild(h('div.card', h('div.card-t', 'Chapitres que tu maîtrises déjà'),
+    h('p.muted', 'Leurs notions ne passent plus en révision, ne s\'oublient plus et comptent comme acquises (100 %) dans ta maîtrise. Les exercices restent disponibles.'),
+    acquiredSelect()));
   const paperSel = h('select.sel', { onchange: (e) => { S.state.settings.paper = e.target.value; S.changed(); } },
     [['auto', 'Progressif (conseillé) : à partir du chapitre 9, et pour les notions que tu maîtrises'], ['always', 'Toujours'], ['never', 'Jamais']].map(([v, t]) => h('option', { value: v, selected: (S.state.settings.paper || 'auto') === v }, t)));
   page.appendChild(h('div.card', h('div.card-t', 'Mode papier'), h('p.muted', 'L\'examen est sur papier : pas de couleurs, pas de compilation. En mode papier, un exercice de programmation se rend comme une copie, avant de pouvoir l\'exécuter.'), paperSel));

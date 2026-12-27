@@ -175,6 +175,11 @@ const Store = UI.Store = {
   /* ---------- maîtrise ---------- */
   // maîtrise d'une compétence = précision × couverture × (0,6 + 0,4 × rétention) ; at : instant du calcul (maintenant par défaut)
   skill(id, at) {
+    // chapitre indiqué comme déjà maîtrisé (Réglages) : notion acquise, sans oubli ni révision ; real : le calcul habituel
+    if (this.acquired(id)) return { mastery: 1, potential: 1, accuracy: 1, coverage: 1, retention: 1, due: false, seen: true, acquired: true, half: 120, last: 0, real: this.skillReal(id, at) };
+    return this.skillReal(id, at);
+  },
+  skillReal(id, at) {
     const k = this.state.skills[id];
     if (!k || !k.hist.length) return { mastery: 0, potential: 0, accuracy: 0, coverage: 0, retention: 0, due: false, seen: false };
     // les derniers essais comptent plus ; une réponse à l'oral pèse moitié moins qu'un exercice (w : 0,5)
@@ -189,6 +194,20 @@ const Store = UI.Store = {
     const mastery = accuracy * coverage * (0.6 + 0.4 * retention);
     // potential : la maîtrise si la notion venait d'être revue avec succès (plus d'oubli)
     return { mastery, potential: accuracy * coverage, accuracy, coverage, retention, due: (k.okEx || []).length > 0 && retention < 0.55, seen: true, half: k.half || 3, last: k.last };
+  },
+  /* chapitres 1 à N indiqués comme déjà maîtrisés (réglage « acquired », 0 : aucun) */
+  acquired(id) {
+    const n = +((this.state.settings || {}).acquired) || 0;
+    if (!n || !UI.Content) return false;
+    const sk = UI.Content.skill(id);
+    const ch = sk && UI.Content.ch(sk.ch);
+    return !!ch && ch.num <= n;
+  },
+  setAcquired(n) {
+    this.state.settings.acquired = n || 0;
+    // la séance notée a été calculée avec l'ancien réglage : on repart de zéro
+    try { localStorage.removeItem(SEANCE_KEY); } catch (e) { /* ignoré */ }
+    this.changed();
   },
   global(at) { return this.average((id) => this.skill(id, at).mastery); },
   /* la maîtrise si tu revoyais maintenant tout ce qui s'efface */
