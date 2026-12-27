@@ -58,6 +58,7 @@ const Store = UI.Store = {
           for (const f of this.listeners) { try { f(this.state, 'remote'); } catch (e) { console.error(e); } }
         } else if ((this.state.updated || 0) > ((data && data.updated) || 0)) this.dirty = true;
       } else if (this.state.updated) this.dirty = true;
+      await this.loadReglages();
       this.remoteReady = true;
       this.syncStatus = 'ok';
       this.emitStatus();
@@ -69,6 +70,28 @@ const Store = UI.Store = {
     }
   },
   ref() { return this.db.collection('data/users/' + this.uid).doc('progression'); },
+  /* Le réglage « chapitres déjà maîtrisés » est aussi gardé dans un document à part : une page restée
+     ouverte avec une ancienne copie de la progression la réécrit en entier, mais ne touche pas à celui-ci. */
+  reglagesRef() { return this.db.collection('data/users/' + this.uid).doc('reglages'); },
+  async loadReglages() {
+    if (this.acqTouched) { this.saveReglages(); return; } // choisi sur cette page avant la connexion : c'est lui qui compte
+    try {
+      const rs = await this.reglagesRef().get();
+      if (!rs.exists || this.acqTouched) return;
+      const n = +((rs.data() || {}).acquired) || 0;
+      const st = this.state.settings = this.state.settings || {};
+      if (n === (+st.acquired || 0)) return;
+      st.acquired = n;
+      this.state.updated = Date.now();
+      try { localStorage.removeItem(SEANCE_KEY); localStorage.setItem(KEY, JSON.stringify(this.state)); } catch (e) { /* ignoré */ }
+      this.dirty = true;
+      for (const f of this.listeners) { try { f(this.state, 'remote'); } catch (e) { console.error(e); } }
+    } catch (e) { console.warn('Réglages en ligne illisibles', e); }
+  },
+  saveReglages() {
+    if (!this.db || !this.uid) return;
+    this.reglagesRef().set({ acquired: +((this.state.settings || {}).acquired) || 0, updated: Date.now() }).catch((e) => console.warn('Réglages non sauvegardés', e));
+  },
   scheduleRemote() {
     if (!this.db) return;
     this.dirty = true;
@@ -205,8 +228,10 @@ const Store = UI.Store = {
   },
   setAcquired(n) {
     this.state.settings.acquired = n || 0;
+    this.acqTouched = true;
     // la séance notée a été calculée avec l'ancien réglage : on repart de zéro
     try { localStorage.removeItem(SEANCE_KEY); } catch (e) { /* ignoré */ }
+    this.saveReglages();
     this.changed();
   },
   global(at) { return this.average((id) => this.skill(id, at).mastery); },
